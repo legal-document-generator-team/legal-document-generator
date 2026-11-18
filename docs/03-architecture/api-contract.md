@@ -1,0 +1,177 @@
+# 服务端 API 契约（阶段 3 评审草稿）
+
+状态：用户已通过阶段 3 总体设计，并单独批准 [D-17](../00-project/decisions-pending.md) 的三项接口 / 审核修订；D-22 / D-23 的授权与查询规则已由用户和团队确认，已同步至本文。**实现及联调待执行。**面向鸿蒙原生客户端，依据 [SPEC-01–10](../02-specs/README.md)、[模块设计](module-design.md)和[数据设计](data-design.md)。账号完整生命周期、模板字段、会话有效期仍有待决项，阶段通过不等于逐项批准业务需求或冻结所有字段。
+
+## 1. 通用约定
+
+- 基础路径建议为 `/api/v1`；所有 API 经 HTTPS，实际局域网地址、证书及鸿蒙设备信任链待验证，不关闭证书校验。客户端采用 ArkTS / ArkUI 原生应用。
+- 除登录外，使用 `Authorization: Bearer <不透明令牌>`；令牌只通过受保护连接传输，不放 URL、客户端日志或业务数据。服务端每次检查账户、会话和当前权限；认证失败时返回适当的 `WWW-Authenticate: Bearer`。此处采用 Bearer 传递形式，**不表示已接入 OAuth 身份提供商**。
+- 路径中的 `documentId`、`versionId`、`taskId` 等为不透明 UUID 字符串；服务端必须检查层级归属。时间使用 UTC ISO 8601 格式。
+- JSON 请求使用 `Content-Type: application/json`。除 DOCX 流和无正文的 `204` 外，成功响应为 `{"requestId":"...","data":{...}}`，失败为 `{"requestId":"...","error":{"code":"...","message":"...","details":{...}}}`；`204` 不带响应正文，客户端不得尝试解析 JSON。`details` 可为空，不返回凭据、完整正文、堆栈或上游原始响应。请求 ID 只用于安全关联日志。
+- 版本资源含 `versionNo`、`status`、`revision`；写入采用请求体 `expectedRevision`，与服务端当前 `revision` 不符返回 `409 REVISION_CONFLICT`。`versionNo` 是历史版本序号，`revision` 是单个版本内并发控制数值；状态变化也会使 `revision` 增加。
+- 对任务创建要求 `Idempotency-Key` 请求头：1–128 个可见 ASCII 字符，按字节区分大小写。范围为当前请求人 + 任务类型；服务端对有效参数、操作及路径资源生成语义摘要。同键同请求返回原任务；同键不同内容返回 `409 IDEMPOTENCY_KEY_REUSED`。幂等记录与任务共同保留；密钥和摘要不输出到日志。
+- 任务首次受理返回 `202`；相同键重放时活动任务返回 `202`，终态任务返回 `200`，都返回同一个 `taskId`。服务端先检查当前读取权和幂等记录，再对新请求检查 `expectedRevision`；因此原请求成功后的修订号变化不会让相同重放误报冲突。已撤销读取权时不返回原任务。**仅任务创建具备上述幂等保证**；客户端不要自动重放创建文书、派生版本、审核决定、改派或导出等其他有副作用的请求，响应不确定时经授权查询当前状态。
+- 列表只返回请求人当前可见的数据；分页采用 `limit` 和服务端返回的 `nextCursor`，游标不应暴露正文。默认值与最大值待联调确认。
+
+## 2. 状态和数据对象
+
+| 对象 | 字段与语义 |
+|---|---|
+| 文书版本 | `documentId`、`versionId`、`versionNo`、`revision`、`status`、`templateVersionId`、可选 `parentVersionId` 和 `currentSnapshotId`。状态：`DRAFT`、`CONFIRMED`、`PENDING_REVIEW`、`APPROVED`、`REJECTED`。 |
+| 候选要素 | `code`、`value`、`source`；`source.kind` 为 `INPUT`、`MANUAL` 或 `UNKNOWN`。`INPUT` 可含输入快照摘要及 `startUtf16` / `endUtf16`，0 起、左闭右开；`MANUAL` 不伪造原文偏移。具体模板字段和展示口径待核验。 |
+| 模型任务 | `taskId`、`kind`（`EXTRACT` / `GENERATE`）、`status`（`QUEUED` / `RUNNING` / `SUCCEEDED` / `FAILED` / `TIMED_OUT`）、`documentId`、`versionId`、可选 `failureCode`、可选 `result`。生成任务关联 `snapshotId`；提取结果绑定 `sourceRevision`。 |
+| 审核任务 | `reviewTaskId`、`versionId`、当前 `reviewerId`、`status`（`OPEN` / `DECIDED`）；决定为 `APPROVED` 或 `REJECTED`，退回必须填写非空意见。一个版本最多一个任务，一个任务最多一个决定；待审且任务开放时可按授权改派同一任务，改派递增版本 `revision`。 |
+| 导出事件 | `exportId`、`versionId`、生成和服务端写出状态、文件摘要（生成后）。不将服务器写出成功解释为客户端已保存。 |
+
+原文、要素和正文只允许虚构或脱敏数据。`result`、审核意见及版本正文只有当前具备该文书查看权的用户可获取；拒绝响应不能泄露内容或未授权文书是否存在。
+
+## 3. 接口清单
+
+所有路径均以 `/api/v1` 开头。`REV` 表示需要 `expectedRevision`；`IDEM` 表示需要 `Idempotency-Key`。表中响应字段为主要输出；精确权限以当前角色、文书授权、操作和审核分配共同判定。
+
+### 3.1 身份、模板与文书
+
+| 方法与路径 | 请求 / 主要响应 | 权限与规则 | 追踪 |
+|---|---|---|---|
+| `POST /sessions` | 输入 `loginName`、`password`；返回 `accessToken`、`tokenType`、`expiresAt`。 | 仅启用账户可登录；密码只经 HTTPS 发送，错误不区分敏感账号细节。 | SPEC-01 / AC01 |
+| `DELETE /sessions/current` | 撤销当前会话；`204`。 | 令牌失效，后续请求需重新认证。 | SPEC-01 / AC01 |
+| `GET /me` | 返回当前用户 ID、可展示角色。 | 身份有效；不作为文书授权的替代。 | SPEC-01 / AC01 |
+| `GET /templates` | 返回可选择的已发布模板及其版本、适用范围。 | 仅提供当前允许查看与使用的模板，具体适用性须人工核验。 | SPEC-02 / AC02 |
+| `POST /documents` | 输入 `templateVersionId`；返回 `documentId` 与新 `versionId`、`versionNo`、`revision`、`DRAFT`。 | 需要创建权，模板须已发布且适用；创建时同事务建立文书、首个草稿及创建人的查看、编辑、生成、导出四项授权。授权管理权单独授予，审核和导出继续受各自资格及版本状态约束。 | SPEC-01/02 / AC01/02；D-22 |
+| `GET /documents` | 查询获授权文书列表、分页游标。 | 服务端过滤当前可见文书。 | SPEC-01/02 / AC01/02 |
+| `GET /documents/{documentId}/versions` | 返回获授权的版本摘要列表。 | 无权者不返回历史正文或版本清单。 | SPEC-08 / AC08 |
+| `GET /documents/{documentId}/versions/{versionId}` | 返回指定版本、当前 `revision` 及授权范围内内容。 | 文书查看权；核验版本属于文书。 | SPEC-01/02/08 / AC01/02/08 |
+| `GET /documents/{documentId}/versions/{versionId}/trace` | 返回该版本的模板版本、审核结果 / 意见和关联任务的非密钥配置；任务可分页。 | 当前文书查看权；核验版本归属。无记录时如实返回空值 / 空列表，不开放独立的管理审计。 | SPEC-07/08 / AC07/08；D-17 |
+| `GET /documents/{documentId}/eligible-reviewers` | 返回该文书合格审核人的最小识别信息，支持分页。 | 向当前获准发起生成或送审者，以及具有该文书授权管理权的有效用户开放。候选账户须有效，具审核角色与必要文书权限。提交时重新检查资格。 | SPEC-07 / AC07；D-17、D-23 |
+| `PATCH /documents/{documentId}/versions/{versionId}/draft` | **REV**；可含 `factText`、`elements`、`manualBody`；返回新版本状态与 `revision`。 | 有编辑权、可编辑且无活动生成；事实或要素/正文变更使既有确认失效并转 `DRAFT`。`manualBody` 仅用于终态版本派生的新草稿。 | SPEC-02/03/08 / AC02/03/08 |
+
+`PATCH` 中省略的字段保持不变；`elements` 出现时替换该版本的整个要素集合，显式 `null` 仅在字段允许清空时有效。服务端不因一次部分更新清除其他内容。保存冲突时客户端保留本地编辑，不自动覆盖服务端内容。草稿自动保存间隔仍待 Q-12，不在契约中强制五秒。
+
+### 3.2 提取、确认与模型任务
+
+| 方法与路径 | 请求 / 主要响应 | 权限与规则 | 追踪 |
+|---|---|---|---|
+| `POST /documents/{documentId}/versions/{versionId}/extraction-tasks` | **REV + IDEM**；返回 `taskId`、`EXTRACT`、状态、`sourceRevision`。 | 从已保存输入建立快照；结果为候选，不能自动覆盖现有确认信息。输入改变时旧结果不可采用。 | SPEC-03 / AC03 |
+| `POST /documents/{documentId}/versions/{versionId}/validations` | **REV**；返回 `valid` 与缺项 / 已识别冲突的字段代码、位置和提示。 | 按绑定的已发布模板检查；不声称发现所有事实或法律问题。 | SPEC-04 / AC04 |
+| `POST /documents/{documentId}/versions/{versionId}/confirmations` | **REV**；返回 `snapshotId`、`CONFIRMED`、新 `revision`。 | 必须已保存且检查通过；创建不可变确认快照。 | SPEC-03/04 / AC03/04 |
+| `POST /documents/{documentId}/versions/{versionId}/generation-tasks` | **REV + IDEM**；输入 `snapshotId`、`reviewerId`，返回 `taskId`。 | 确认快照当前有效、无活动生成，提交时重新检查指定审核人当前账户、角色和文书权限；成功后系统事务内创建待审版本和审核任务。 | SPEC-05/06/07 / AC05/06/07 |
+| `POST /documents/{documentId}/versions/{versionId}/generation-tasks/{taskId}/retries` | **REV + 新 IDEM**；输入当前 `snapshotId`、`reviewerId`；返回新 `taskId`。 | 原任务为失败或超时，快照未变且无活动生成；新任务关联原任务。费用和外部重复调用风险须在真实调用前确认。 | SPEC-05 / AC05 |
+| `GET /ai-tasks/{taskId}` | 返回当前状态、必要的非敏感错误；获权者可获取提取候选或生成结果摘要。 | 重新检查任务所属文书的当前权限；仅请求人不自动获得已撤销的文书访问权。 | SPEC-03/05/06 / AC03/05/06 |
+
+模型调用被禁用时，不应创建假成功结果；调用受理后的失败和超时通过任务状态反映。真实模型默认不启用，是否允许调用由用户单独决定；已领取任务崩溃后不自动重发。
+
+### 3.3 人工直送审、审核、修订与导出
+
+| 方法与路径 | 请求 / 主要响应 | 权限与规则 | 追踪 |
+|---|---|---|---|
+| `POST /documents/{documentId}/versions/{versionId}/review-submissions` | **REV**；输入 `snapshotId`、`reviewerId`；返回 `reviewTaskId`、`PENDING_REVIEW` 和新 `revision`。 | 仅用于终态版本派生且已人工修订正文的已确认快照；模板、正文、关键要素和审核人当前账户 / 角色 / 文书权限通过检查后原子创建审核任务。模型生成成功由后台事务直接创建审核任务，不要求重复调用此接口。 | SPEC-06/07/08 / AC06/07/08 |
+| `GET /documents/{documentId}/review-management/open-tasks` | 分页返回同一文书开放待审任务的最小信息。 | 仅当前有效且具有该文书授权管理权的用户可查询。只返回 `OPEN` 任务且版本为 `PENDING_REVIEW`，正文及独立审计权仍需分别授予。 | SPEC-07/10 / AC07/10；D-23 |
+| `GET /review-tasks` | 查询当前用户获授权的分配任务，支持状态和分页。 | 不显示他人的任务；撤销文书权后不返回正文。 | SPEC-07 / AC07 |
+| `POST /review-tasks/{reviewTaskId}/decisions` | **REV**；输入 `decision`、`opinion`；返回绑定版本的结论与新 `revision`。 | 版本待审、用户具有审核角色及文书权且本人被分配；`REJECTED` 时 `opinion` 非空。 | SPEC-07 / AC07 |
+| `POST /review-tasks/{reviewTaskId}/reassignments` | **REV**；输入新 `reviewerId`、非空 `reason`；返回同一任务 / 版本、当前审核人和新 `revision`。 | 有效账户且具有该文书授权管理权；版本 `PENDING_REVIEW`、任务 `OPEN` 且尚无决定；目标账户有效、有审核角色及必要文书权限。改派、版本修订号及去敏审计同事务；不自动授权或赋予正文权。 | SPEC-07/08 / AC07/08；D-17 |
+| `POST /documents/{documentId}/versions/{versionId}/revisions` | **REV**；返回新 `versionId`、新 `versionNo`、`DRAFT`、`revision`。 | 从已通过或已退回版本派生；新版本不继承审核结论，原版本和意见不变。 | SPEC-08 / AC08 |
+| `POST /documents/{documentId}/versions/{versionId}/exports` | 成功返回 DOCX 二进制流；失败在响应开始前返回 JSON 错误。 | 每次检查当前导出权，以及**该版本**的 `APPROVED` 状态和通过记录；文件名包含类型和版本号。 | SPEC-09 / AC09 |
+
+DOCX 的 `Content-Type` 为 `application/vnd.openxmlformats-officedocument.wordprocessingml.document`；使用安全的 `Content-Disposition` 文件名和 `Cache-Control: no-store`。服务端生成和服务端写出记录不能证明客户端已保存；流开始后出错不能再改写 HTTP 状态，客户端应提示失败并允许经授权重试。
+
+### 3.4 管理与审计
+
+下列是 FR10 的接口方向，字段、账户完整生命周期及模板发布审批尚未定稿，不能据此增加未经评审的注册、重置密码或通知流程。
+
+| 方法与路径 | 主要用途 | 权限与边界 |
+|---|---|---|
+| `GET /admin/accounts`、`PATCH /admin/accounts/{accountId}` | 查看授权范围内账户，拟支持经确认的状态 / 角色维护。 | 单独账户管理权；不得返回密码哈希或令牌；细节待 Q-11。 |
+| `PUT /admin/documents/{documentId}/grants/{accountId}/{action}` | 设置该文书的动作授权 `active` 状态。 | 需要文书授权管理权；写入和撤销后记录审计，撤权保留历史，创建人已撤销的权限不会因其创建人身份自动恢复。 |
+| `POST /admin/templates/{templateId}/versions` | 为模板创建新版本，提交来源、适用范围、字段规则和栏目定义。 | 模板管理权；已发布或已被引用的旧版本不可覆盖，专业内容仍需核验。 |
+| `POST /admin/template-versions/{templateVersionId}/publications` | 发布经评审的模板版本。 | 模板发布权限与审批过程待确认；发布操作留审计。 |
+| `GET /admin/audit-events` | 按授权范围和目标/时间查询审计元数据。 | 审计读取权独立于账户管理权和正文权；响应不含密码或完整正文。 |
+
+## 4. 关键请求与响应字段
+
+以下为核心业务的字段契约；所有 ID 均为 UUID 字符串，`revision` / `expectedRevision` 为非负整数。表外的模型参数、模板专业字段和管理操作细则仍需评审。
+
+| 操作 | 请求体中的必需字段 | `data` 中的主要响应字段 |
+|---|---|---|
+| 创建文书 | `templateVersionId` | `documentId`、`versionId`、`versionNo`、`status`、`revision`；成功 `201`。 |
+| 读取版本 | 无请求体 | `documentId`、`versionId`、`versionNo`、`revision`、`status`、`templateVersionId`、`parentVersionId`（可空）、`currentSnapshotId`（可空），以及获权时的 `factText`、`elements`、`body`。`body` 可以为空。 |
+| 读取版本追踪 | 无请求体；关联任务可使用 `limit` / `cursor` 分页。 | `documentId`、`versionId`、`templateVersionId`、`review`、`tasks`、`nextCursor`。`review` 在无任务时为 `null`；否则含 `reviewTaskId`、任务 `status` 和可空 `decision`，后者含 `decisionId`、`decision`、`opinion`、`decidedAt`。`tasks` 为该版本关联模型任务数组，每项含 `taskId`、`kind`、`status` 和可空 `modelConfig`；其非空配置只含实际记录的服务商、模型 ID 及安全参数，不含密钥、提示词、完整正文或上游原始响应。无任务返回空数组；每页重复版本 / 模板 / 审核摘要，`nextCursor` 为空表示结束。 |
+| 查询合格审核人 | 无请求体；可使用 `limit` / `cursor` 分页。 | `reviewers` 数组，每项仅含 `reviewerId` 和用于选择的 `displayName`；`nextCursor` 为空表示结束。候选结果可能过期，不代替提交时的服务端资格检查。 |
+| 查询开放待审任务 | 无请求体；可使用 `limit` / `cursor` 分页。 | `tasks` 数组，每项仅含 `reviewTaskId`、`versionNo`、当前 `reviewerId` 和当前版本的 `revision`。无记录时返回空数组，`nextCursor` 为空表示结束。结果排除 `versionId`、正文、事实、审核意见、模型配置及独立审计记录。 |
+| 保存草稿 | `expectedRevision`；另需至少一个允许修改的字段 `factText`、`elements` 或 `manualBody`。 | `versionId`、`status`、新的 `revision`；只有来源为终态版本的新草稿可输入 `manualBody`。 |
+| 创建提取任务 | `expectedRevision`，以及请求头 `Idempotency-Key`。 | `taskId`、`kind=EXTRACT`、`status`、`sourceRevision`。 |
+| 检查 / 确认 | 均需 `expectedRevision`。 | 检查返回布尔 `valid` 和 `issues` 数组；每项含 `code`、`fieldCode`（可空）、`message`，可含安全的位置。确认成功返回 `snapshotId`、`status=CONFIRMED`、新的 `revision`。 |
+| 创建 / 重试生成 | `expectedRevision`、`snapshotId`、`reviewerId`，以及请求头 `Idempotency-Key`；重试路径还包含来源 `taskId`。 | `taskId`、`kind=GENERATE`、`status`；重试返回的新任务还应能追溯 `previousTaskId`。 |
+| 查询任务 | 无请求体。 | 公共字段见第 2 节。成功的 `EXTRACT` 在 `result` 中返回 `sourceRevision` 和 `elements`；成功的 `GENERATE` 返回 `versionId` 和 `reviewTaskId`，正文经版本读取接口取得。失败或超时返回安全的 `failureCode`。领取令牌和密钥永不返回。 |
+| 人工直送审 | `expectedRevision`、`snapshotId`、`reviewerId`。 | `reviewTaskId`、`versionId`、`status=PENDING_REVIEW`、新的 `revision`。 |
+| 审核决定 | `expectedRevision`、`decision`；`REJECTED` 时 `opinion` 必需且非空。此处 `expectedRevision` 是待审**版本**的修订号。 | `reviewTaskId`、`decisionId`、`versionId`、与决定相同的版本 `status`、新的 `revision`。 |
+| 改派待审任务 | 待审版本的 `expectedRevision`、新 `reviewerId`、非空 `reason`；原因不得包含秘密或完整文书正文。 | `reviewTaskId`、`versionId`、当前 `reviewerId`、`taskStatus=OPEN`、`status=PENDING_REVIEW`、新的 `revision`；不返回正文。 |
+| 派生版本 | 来源终态版本的 `expectedRevision`。 | `documentId`、新 `versionId`、`parentVersionId`、新 `versionNo`、`status=DRAFT`、新版本的 `revision`；成功 `201`。 |
+
+字段内容须做长度、类型、模板和权限校验；暂定的字符上限和意见长度须待 Q-05 及需求评审，不在此伪定数值。对于需要机器读取的 `code`，客户端依赖稳定代码而不匹配可变化的提示文字。
+
+改派不改变正文、`versionNo` 或任务标识；当前审核人、版本 `revision` 与包含原 / 新审核人、操作者、时间和原因的去敏审计在同一事务中更新。审核决定与改派按同一版本修订号及锁顺序竞争；相同原始修订号的并发写入最多一个成功。改派后原审核人不再满足本人分配条件。管理端通过同一文书的受限查询获取候选及开放任务信息，再以查询到的 `revision` 提交 `expectedRevision`。查询按当前权限和文书 ID 过滤，每次分页继续判权，游标绑定所查询的文书。已有查询结果或游标不代表当前授权。具体拒绝响应沿用第 6 节。
+
+## 5. 端到端示例（格式演示，字段均为虚构）
+
+### 5.1 保存草稿
+
+`PATCH /api/v1/documents/{documentId}/versions/{versionId}/draft`
+
+```json
+{
+  "expectedRevision": 3,
+  "factText": "示例事实：甲方在约定日期向乙方交付物品。",
+  "elements": [{"code": "example_field", "value": "示例值", "source": {"kind": "MANUAL"}}]
+}
+```
+
+`200`：`{"requestId":"req-demo-01","data":{"versionId":"<version-uuid>","status":"DRAFT","revision":4}}`。字段 `example_field` 仅用于说明 JSON 形状，并不是任何法律文书的已确认字段。
+
+### 5.2 确认后创建生成任务
+
+确认接口请求 `{"expectedRevision":4}`；检查通过后示例响应为 `{"requestId":"req-demo-02","data":{"snapshotId":"<snapshot-uuid>","status":"CONFIRMED","revision":5}}`。
+
+`POST /api/v1/documents/{documentId}/versions/{versionId}/generation-tasks`，请求头示例 `Idempotency-Key: demo-generate-001`：
+
+```json
+{
+  "expectedRevision": 5,
+  "snapshotId": "<snapshot-uuid>",
+  "reviewerId": "<reviewer-uuid>"
+}
+```
+
+`202`：`{"requestId":"req-demo-03","data":{"taskId":"<task-uuid>","kind":"GENERATE","status":"QUEUED"}}`。重复同一请求与键返回同一任务；若同一版本已有其他活动生成，则返回冲突。随后通过 `GET /ai-tasks/{taskId}` 查询，成功时再读取指定版本及审核任务；不能把 `202` 当作生成已成功。
+
+### 5.3 审核退回
+
+`POST /api/v1/review-tasks/{reviewTaskId}/decisions`：
+
+```json
+{"expectedRevision": 7, "decision": "REJECTED", "opinion": "示例意见：请核对事实描述。"}
+```
+
+有审核角色、当前文书授权且被分配的审核人才可执行；响应返回同一版本的 `REJECTED`、结论标识和更新后的 `revision`。需修改时另派生新版本。
+
+## 6. 错误、冲突和重试
+
+| HTTP | `error.code` / 任务 `failureCode` 示例 | 客户端建议处理 |
+|---|---|---|
+| 400 | `INVALID_REQUEST`、`IDEMPOTENCY_KEY_REQUIRED` | 检查必填字段、数据形状与幂等键，不自动重复提交。 |
+| 401 | `UNAUTHENTICATED` | 清理失效会话并重新认证；不保存密码或令牌到日志。 |
+| 403 | `ACTION_FORBIDDEN` | 已能确认可见但无该动作权限时提示无权；不返回正文。 |
+| 404 | `NOT_FOUND` | 资源不存在或请求人既无该资源所需查看权、也无本次操作所需管理权限时统一处理，避免泄露存在性；持文书授权管理权不自动获得正文查看权。 |
+| 409 | `REVISION_CONFLICT`、`ACTIVE_TASK_EXISTS`、`IDEMPOTENCY_KEY_REUSED`、`ILLEGAL_STATE` | 保留本地输入；获权后刷新状态并由用户处理。只有当前有查看权时才返回安全的当前修订号或活动任务 ID。 |
+| 422 | `VALIDATION_FAILED`、`TEMPLATE_NOT_APPLICABLE`、`REJECTION_REASON_REQUIRED`、`REVIEWER_INELIGIBLE` | 显示安全提示；对不存在及不合格的候选人使用相同资格错误，不泄露其他账号信息。不把未覆盖的问题描述为已通过。 |
+| 429 | `RATE_LIMITED` | 如限流启用，按响应的安全提示延后；不能自动重发可能计费的模型请求。 |
+| 503 | `MODEL_DISABLED`、`SERVICE_UNAVAILABLE` | 真实模型未授权、费用保护未落实或服务不可用时提示并保留输入；不启用付费兜底。 |
+| 500 | `INTERNAL_ERROR` | 展示请求 ID，记录去敏日志；不返回堆栈或上游原始内容。 |
+| 任务终态 | `STALE_INPUT`、`MODEL_TIMEOUT`、`PROVIDER_ERROR`、`OUTCOME_UNKNOWN`、`RESULT_VALIDATION_FAILED`、`PERMISSION_REVOKED`、`REVIEWER_INELIGIBLE` | 查询任务并显示可理解的失败；提交待审结果前审核人不再合格时不创建待审成品。生成失败后只有在确认快照未变、无活动任务且用户决定重试时才创建新任务。 |
+
+一个模型调用已经在途时，本地超时、撤权或网络断开不能保证外部服务停止处理或不计费。超时后的迟到结果不改变本系统终态；对于输出流，无法收回已发出的字节。
+
+## 7. 版本兼容和契约验证
+
+`/v1` 内允许经评审新增可选响应字段；客户端应忽略未知字段，并对未知状态显示安全的通用提示而非误判通过。删除或改变既有字段语义、权限、状态含义属于破坏性变更，需更新 Spec / ADR 并评审，必要时使用新主版本；旧版本何时退役由团队决定。
+
+联调前按本清单形成 OpenAPI 或等价可机器验证的契约，并验证：状态 / 字段与[数据设计](data-design.md)一致；FR01–FR10 均可追踪；所有请求在不同权限、冲突与失败条件下符合 Spec；示例不包含真实信息。契约测试、鸿蒙联调和模型调用目前均**未执行**。

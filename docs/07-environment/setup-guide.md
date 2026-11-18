@@ -1,0 +1,138 @@
+# 开发环境与仓库准备指南
+
+- 日期：2026-11-10；2026-11-18 按 D-19 对齐成员并补充 SDD 阶段边界。状态：**用户于 2026-11-13 通过阶段 7 准备方案，安装和实际集成验证尚未完成**。适用于六人课程项目，所列运行命令除只读盘点外均为后续候选步骤；不构成下载、初始化、设置凭证或正式开发的授权。
+- 输入：[技术选型](../03-architecture/technology-selection.md)、[总体设计](../03-architecture/high-level-design.md)、[Git 工作流](../04-collaboration/git-workflow.md)、[测试计划](../06-quality/test-plan.md)、[待决事项](../00-project/decisions-pending.md)。追踪：客户端服务于 SPEC-01～SPEC-10 的鸿蒙交互，服务端与数据库服务于相应 API、权限和数据一致性检查；具体 AC 仍以已评审 Spec 为准。
+- 已确认：客户端必须为鸿蒙原生 ArkTS / ArkUI、Stage 模型；服务端按方案 A，数据库选型基线为 MySQL 8.4.13 LTS；演示方向为开发电脑运行服务，通过局域网连接。只使用虚构或脱敏数据，费用和实际模型调用另行批准。
+- 本文是可复核的环境准备方案；十二类目标范围已经 D-16 确认，但具体 SRS / Spec、模板效力、正式业务代码和未单独授权的环境操作不因此获批。2026-11-18 的 SDD 接入仅执行 A 阶段，接入位置及文件白名单见[准备检查报告第 5 节](../06-quality/readiness-checklist.md#5-sdd-接入基线与文件边界)；不执行 Spec Kit 安装、初始化或创建工程。
+
+## 1. 本机只读盘点
+
+以下为 2026-11-10 一次抽样，路径、监听和进程状态会变化；其他成员电脑未盘点。
+
+| 项目 | 本次观察 | 后续处理 |
+|---|---|---|
+| Git | Git 2.54.0.windows.1 可用；当前资料目录不是 Git 工作树。 | 主仓库与课程提交分工见 D-21。Git 工作目录使用经确认的独立克隆路径。 |
+| Java / Maven | Oracle JDK / `javac` 21.0.10；Maven 3.9.9 使用该 JDK。 | 版本输出满足已选 Spring Boot 的最低要求，但未构建项目。团队目标为 Temurin 21.0.13+9；是否安装另行授权，不修改全局 PATH。 |
+| MySQL | PATH 中 `mysql` 和 `mysqld` 均报告 8.0.40；注册程序含 MySQL Server 8.0.40；名为 `MySQL` 的 Windows 服务显示运行。 | 抽样未看到该服务 PID 的 TCP 监听；服务实际二进制版本、监听方式及数据未核验，不能判断失效，也不能据此认定可作为项目库。保留现有服务和数据。 |
+| 鸿蒙工具 | PATH、注册程序列表和两个常见目录未发现 DevEco Studio；指定用户 SDK 目录未发现。 | 不能排除装在其他位置。先由用户确认；未安装时以华为官方 DevEco Studio 26.0.0 Release 为候选，SDK 版本以设备和兼容性验证为准。 |
+| Docker / Node | PATH 中未发现 Docker 命令；Node.js v24.11.0 可用。 | Docker 是可选项，不预先安装；DevEco 随附工具以安装后版本为准，不用系统 Node 版本推断鸿蒙构建可用。 |
+| 主机资源 | Windows 11 x64；可用物理内存约 15.7 GiB；C 盘空闲约 279.7 GiB、D 盘约 589.8 GiB。 | 与华为安装条件逐项核对；15.7 GiB 是本机报告的可用值，不能单凭它判定名义内存是否满足要求。 |
+| 虚拟化 | 系统分别报告固件虚拟化 `False` 和检测到 Hypervisor；两项不能直接等同。 | 不推断 BIOS 状态；模拟器能否运行需实际验证，也可使用兼容鸿蒙真机。 |
+| 端口 | 抽样未发现 TCP 3306、13306、8080、8443 处于监听；该信息只代表检查时刻。 | 使用前重新查询。端口未监听不代表已有 MySQL 没有其他连接方式或数据。 |
+
+盘点使用过 `git --version`、`java -version`、`javac -version`、`mvn -version`、`mysql --version`、`mysqld --version`、Windows 服务 / 进程与 TCP 监听查询；没有连接数据库、读取秘密或改动服务。后续验证须记录日期、范围、结果和未运行项，不把命令存在、模拟或文档说明记作集成通过。
+
+## 2. GitHub 与课程仓库
+
+1. 按 D-21 使用 GitHub 私有仓库作为主仓库，课程平台依教师要求提交。用户确认团队已核实这一组合。课程项目地址、实际访问权限和提交证据按 Q-23 记录。
+2. 2026-11-12 已按用户授权在 `Cceased` 下创建 [legal-document-generator](https://github.com/Cceased/legal-document-generator) 私有空仓库。创建表单中 README 为 Off、`.gitignore` 和许可证为 None；没有上传本地资料、邀请成员或启用付费功能。GitHub 页面显示 Private 和空仓库快速设置；连接器返回 `visibility=private`、`size=0` 和下方 HTTPS 克隆地址。返回的 `default_branch=main` 是仓库元数据，空仓库尚无提交，不据此声称已有分支引用。
+3. 浏览器连接恢复记录：2026-11-12 初次控制超时；只读诊断发现应用自带插件源 `26.1106.51428` 与启用的 Browser / Chrome `26.1103.60933` 不一致，且有近期复制失败记录。用户授权备份、同步缓存及更新插件；脚本报告两插件更新至 `26.1106.51428`，重查确认源和缓存均为 846 个文件且摘要一致。用户重启后，内置浏览器已完成标签枚举、临时页创建、测试页导航、正文读取、截图和关闭，并实际完成本次建库；AX 读取曾超时，不能据此断言所有浏览器功能正常。备份与结果保存在用户级 Codex 目录，配置备份可能包含私密信息，不得上传。GitHub Free 私有仓库可用情况见 [GitHub 官方方案说明](https://docs.github.com/en/get-started/learning-about-github/githubs-plans)；后续 Actions 或其他资源的额度与费用需另查，不能推定无限免费。
+4. 本次已核对所属账号、Private 可见性、空仓库和实际 HTTPS 地址；六人协作所需邀请、权限与课程要求仍须单独确认。
+5. 2026-11-18 按 D-25 将正式主仓库克隆到 `D:\Code_Space\legal-document-generator`。目标检查时不存在。Git 直连超时后，单次命令沿用已启用的系统代理并成功克隆。核验所用命令如下。
+
+   ```powershell
+   git clone -- 'https://github.com/Cceased/legal-document-generator.git' 'D:\Code_Space\legal-document-generator'
+   git -C 'D:\Code_Space\legal-document-generator' status --short --branch
+   ```
+
+   本地 origin 已核对。远端为空，本地 main 尚无提交。用户批准的迁入清单和后续未决项见 D-25、Q-23。
+
+### SDD 接入 B 阶段隔离验证
+
+2026-11-18 用户指定代码目录 `D:\Code_Space` 和软件目录 `D:\DevlopmentTools`，并要求使用本机 Python。使用 `D:\Python\Python313\python.exe` 3.13.0 创建 `D:\DevlopmentTools\SpecKit\venv`。GitHub 源码克隆长时间没有返回，停止后改从 [官方 PyPI 发行包](https://pypi.org/project/specify-cli/1.4.1/) 安装固定版本 `specify-cli==1.4.1`。
+
+以 `D:\DevlopmentTools\SpecKit\venv\Scripts\specify.exe` 运行命令。独立样板位于 `D:\Code_Space\legal-document-generator-sdd-b`。
+
+| 检查 | 实际结果 |
+|---|---|
+| `pip check`、`specify version --json` | 依赖检查通过。CLI 为 1.4.1，Python 为 3.13.0。 |
+| `specify init --here --non-interactive --integration none --script ps` | 退出码 0。在空样板中生成 `.specify/` 下 20 个文件，含共享模板、宪章模板、PowerShell 脚本和工作流。 |
+| `specify check`、`specify integration status` | 退出码 0，默认集成为 `none`，受管理文件无缺失或修改。 |
+| `check-prerequisites.ps1 -Help`、样板 Git 状态 | PowerShell 脚本可启动并输出帮助。样板目录仍非 Git 仓库。 |
+
+版本、命令输出与文件哈希保存在 `D:\DevlopmentTools\SpecKit\stage-b-evidence`。样板可供下一阶段比对生成路径；正式克隆、初始化、宪章和功能迁移仍需确认。本次验证未涉及业务工程。
+
+### 2.1 拟议仓库目录，待团队评审
+
+以下仅用于讨论，不在本阶段创建这些目录或文件；具体名称须兼容实际课程仓库，鸿蒙工程和服务端工程必须分别按实际工具生成与管理。
+
+```text
+legal-document-generator/     # 独立克隆目录；不等于当前资料目录
+├── client-harmony/           # 拟放鸿蒙原生 ArkTS / ArkUI Stage 工程
+├── server/                   # 拟放 Java / Spring Boot 服务端工程
+├── docs/                     # 仅放逐项审阅后获准纳入的项目文档
+├── .github/                  # 可选：GitHub 审阅模板或 CI 配置，需另行授权
+├── .gitignore                # 按实际工具和秘密保护要求评审
+└── README.md                 # 后续填写经过验证的初始化与运行步骤
+```
+
+课程仓库若规定不同结构，以其实际规则与团队评审为准。原始 `资料/`、`项目报告/` 和本机 `.local/` 不自动复制或上传；上述结构不授权创建工程、移动源资料或提交内容。
+
+## 3. 鸿蒙原生环境
+
+1. 陶、马与用户先确定是否已有 DevEco Studio 的非标准安装路径、可用鸿蒙设备 / 模拟器、系统版本、课程签名与账号条件；不要求在聊天中发送任何账号秘密。
+2. 若确需安装，候选为华为官方 DevEco Studio 26.0.0 Release 及其提供的 HarmonyOS SDK、构建工具和必要模拟器组件。按[华为安装说明](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/ide-software-install)确认版本、磁盘和系统条件；实际下载、安装、账号登录、签名、系统权限以及可能的模拟器组件下载须逐项说明并获得所需授权。登录由用户完成。
+3. 不预先指定设备系统、SDK API Level、签名证书或模拟器类型；陶记录实际 IDE / SDK / 设备型号或模拟器版本，马协作，并在获准后验证创建与构建一个项目所需的条件。此步骤不等于现在创建业务工程。
+4. 演示链路必须最终在兼容鸿蒙真机或模拟器上验证，包括 HAP 构建 / 签名 / 安装、局域网路由及 HTTPS 证书信任。没有设备或 SDK 时标记阻塞；网页、普通浏览器或模拟截图不能替代鸿蒙验证。
+5. 如模拟器提示虚拟化或驱动问题，先保留无敏感信息的错误和环境信息；任何 BIOS、Hyper-V、驱动或安全设置调整先说明影响并获得授权，不为了启动而关闭系统保护。
+
+## 4. 隔离 MySQL 8.4.13 的候选步骤
+
+**当前未下载、初始化或启动该实例。** 马、吕负责准备，徐、陶参与适用集成；仅在用户批准后，才可按下列范围与官方文档执行。安装器、现有数据库、服务、PATH 和已有数据不做改动。
+
+1. 从 [MySQL 官方 8.4 下载页](https://dev.mysql.com/downloads/mysql/8.4.html)选择 Windows ZIP，核对发布版本、来源及官方提供的校验信息。若缺运行库或其他系统组件，先报告，再分别取得安装授权；不自动安装。
+2. 再次确认以下路径均不存在，确认足够空间后在项目下新建：程序目录 `D:\Code_Space\Software Engineering\.local\mysql-8.4.13-winx64`，数据目录 `D:\Code_Space\Software Engineering\.local\mysql-8.4.13-data`。只向新程序目录解压 ZIP；如任一路径已有内容，停止并核实，不覆盖、不删除。不得将 `.local` 或数据库文件上传到仓库。
+3. 再次确认候选 TCP 端口 13306 没有被监听；选用 `127.0.0.1`、禁用 MySQL X 协议，且不注册 Windows 服务、不调整 PATH 或防火墙。检查仅是瞬时结果，启动前仍需判断冲突。[X 协议禁用说明](https://dev.mysql.com/doc/refman/8.4/en/x-plugin-disabling.html)。
+4. 初始化会生成临时 root 密码，可能出现在控制台或错误日志。按照[官方初始化说明](https://dev.mysql.com/doc/refman/8.4/en/data-directory-initialization.html)，**由用户在私密终端亲自执行**以下拟议命令并自行安全保管 / 更改密码；不要发送、截图、上传或粘贴命令输出，Agent 不捕获密码或日志。禁止以无密码 root 的 `--initialize-insecure` 作为捷径。
+
+   ```powershell
+   & 'D:\Code_Space\Software Engineering\.local\mysql-8.4.13-winx64\bin\mysqld.exe' --no-defaults '--basedir=D:\Code_Space\Software Engineering\.local\mysql-8.4.13-winx64' '--datadir=D:\Code_Space\Software Engineering\.local\mysql-8.4.13-data' --initialize --console
+   ```
+
+5. 初始化完成并经用户同意后，可在用户控制的终端使用下列候选命令启动该新实例，然后再修改初始密码；关闭终端可能终止该进程。`--no-defaults` 必须紧跟程序名，避免读取其他实例的配置文件；再次核对程序、数据路径及端口，启动失败时保留不含秘密的错误，不修改原服务。
+
+   ```powershell
+   & 'D:\Code_Space\Software Engineering\.local\mysql-8.4.13-winx64\bin\mysqld.exe' --no-defaults '--basedir=D:\Code_Space\Software Engineering\.local\mysql-8.4.13-winx64' '--datadir=D:\Code_Space\Software Engineering\.local\mysql-8.4.13-data' --port=13306 --bind-address=127.0.0.1 --mysqlx=0 --console
+   ```
+
+6. 用户在独立私密终端使用新实例自带客户端，通过交互式密码提示输入初始化时生成的临时密码，不把密码放在命令行；候选命令如下。首次登录后由用户按[官方初始化说明](https://dev.mysql.com/doc/refman/8.4/en/data-directory-initialization.html)私下更改已过期的临时密码，再执行 `SELECT VERSION(), @@port, @@datadir, @@bind_address;` 核对实例。注意 `--no-defaults` 本身不会禁止读取登录路径，故同时使用 `--no-login-paths`。[官方选项说明](https://dev.mysql.com/doc/refman/8.4/en/option-file-options.html)。只反馈版本、端口、路径是否匹配和成功 / 失败，不反馈秘密、密码修改语句或完整日志。
+
+   ```powershell
+   & 'D:\Code_Space\Software Engineering\.local\mysql-8.4.13-winx64\bin\mysql.exe' --no-defaults --no-login-paths --protocol=TCP --host=127.0.0.1 --port=13306 --user=root --password --connect-expired-password
+   ```
+
+   2026-11-10 的只读版本参数检查显示，现有 PATH 中的 MySQL 8.0.40 客户端对 `--no-login-paths` 报未知选项；上例必须使用单独下载的 8.4 客户端，不得替换成 PATH 中的旧版。该选项由 MySQL 8.2 引入，见[官方说明](https://dev.mysql.com/blog-archive/new-client-option-no-login-paths-turn-off-login-path-file-processing/)；8.4.13 在本机尚未安装，命令组合仍待实测。
+7. 仅在另行批准数据库创建及权限后准备专用项目库与最小权限账号；模式迁移及测试需另行核对副作用。停止新实例时只停止经路径、端口及进程身份核实的该实例；保留新目录和数据，清理 / 删除须另获授权。绝不停止或改动现有 `MySQL` Windows 服务。
+
+## 5. 配置与团队初始化
+
+配置仅为拟议名称，**尚未创建 `.env` 或 `.env.example`，也未实现与 Spring 的绑定**：
+
+| 名称示例 | 用途 | 示例 / 保管方式 |
+|---|---|---|
+| `DB_HOST`, `DB_PORT` | 服务端连接专用数据库。 | 默认候选 `127.0.0.1` / `13306`；以实际授权实例为准。 |
+| `DB_NAME`, `DB_USER` | 专用库与最小权限用户。 | 在项目数据库获得授权后确定；不借用现有服务账号。 |
+| `DB_PASSWORD` | 专用用户密码。 | 用户私下设置，使用本机安全的注入方式；不得进入聊天、仓库、日志或命令行。 |
+| `MODEL_ENABLED` | 控制是否启用模型适配。 | 拟默认关闭；真实调用、账号、免费额度和费用另行授权。 |
+
+后续需要配置模板时先确认与实际工程配置机制一致，模板只含非秘密占位；忽略规则不能清除已提交的秘密。每名成员先确认课程仓库权限、IDE / SDK / JDK 版本、独立数据库和虚构数据，再按实际仓库说明初始化；所有下载与账号动作分别按本项目授权要求执行。吕协调课程，马、吕准备数据库与后端，徐、陶参与集成，陶、马准备鸿蒙环境，陈、王核验模型边界，王组织保存测试和环境证据、陈协作。分工依据 D-19 及[成员职责](../04-collaboration/team-roles.md)，实际能力与工时仍待核实。
+
+## 6. 检查、CI 与费用边界
+
+- 本项目尚无构建文件、业务工程、可执行测试、流水线或实际依赖解析结果。未来获得代码及依赖授权后，先检查实际脚本和副作用，再执行适用构建、单元、API、专用 MySQL 集成、鸿蒙设备和 DOCX 检查；记录版本、命令、结果及未执行项。
+- 仅当真实 Maven 工程和所需缓存均存在时，可评估 `mvn -o -B verify`。`-o` 只限制 Maven 工件解析，**不能阻止测试自身访问网络、数据库或文件**；检查测试代码、配置及数据权限后才能运行。
+- 拟议 CI 顺序：拉取经审阅代码 → 环境版本与依赖校验 → 格式 / 编译 / 单元测试 → 经授权的隔离集成测试 → 汇总不含秘密的结果；鸿蒙签名与设备证据单独核实。实际平台、额度、秘密管理、触发规则和是否付费待确认；流水线尚未创建。
+- Docker Compose 仅作为以后可选的可复现环境，不是当前前提；镜像下载、容器运行、持久卷和可能的网络 / 数据影响须单独评审与授权。模型调用保持关闭，免费额度不可用时不自动切换付费。
+
+## 7. 验收与阻塞
+
+| 验收项 | 当前状态 | 需要的证据 |
+|---|---|---|
+| 环境、隔离和回退方案 | 已形成草案，待团队复核。 | 本文、[部署计划](deployment-plan.md)与相应用户授权。 |
+| GitHub 私有仓库 | **已创建并核验**：账号 `Cceased`、Private、空仓库；未克隆、提交或推送。 | GitHub 仓库页面与连接器元数据；团队权限和课程适用性仍待确认。 |
+| 课程仓库及提交规则 | **方向已确认，实际接入待验证**。 | 记录课程平台项目、仓库权限及提交证据。 |
+| MySQL 8.4.13 隔离实例 | **未安装、未初始化、未连接**。 | 新实例版本、数据路径、端口、隔离和经授权的集成结果。 |
+| 鸿蒙设备 / SDK / 签名 | **未验证**。 | 设备 / 模拟器、SDK、签名及实际运行记录。 |
+| 构建、CI 与真实模型 | **未执行 / 未创建 / 未调用**。 | 相应授权、可复现输出与费用核验。 |
+
+阶段 7 的环境方案可以供用户审阅；以上阻塞和未验证项不会因文档存在自动变成通过。阶段 8 的任务计划与最终开发就绪结论另按用户指令开展。
