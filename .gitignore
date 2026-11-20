@@ -1,0 +1,27 @@
+# Local tools, data, credentials and signing materials
+/.local/
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.p7b
+*.cer
+*.pem
+*.key
+*.p8
+*.csr
+
+# IDE and build outputs
+.idea/
+*.iml
+/server/target/
+/client-harmony/.hvigor/
+/client-harmony/.idea/
+/client-harmony/.deveco/
+/client-harmony/local.properties
+/client-harmony/build/
+/client-harmony/entry/build/
+/client-harmony/**/node_modules/
+/client-harmony/**/oh_modules/

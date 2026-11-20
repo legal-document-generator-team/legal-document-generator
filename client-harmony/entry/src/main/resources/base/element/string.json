@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "法律文书辅助生成系统鸿蒙客户端"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "客户端入口"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "法律文书辅助生成系统"
+    }
+  ]
+}
