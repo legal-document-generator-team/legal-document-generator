@@ -133,7 +133,7 @@ legal-document-generator/     # 独立克隆目录；不等于当前资料目录
 | 课程仓库及提交规则 | **方向已确认，实际接入待验证**。 | 记录课程平台项目、仓库权限及提交证据。 |
 | MySQL 8.4.13 隔离实例 | **未安装、未初始化、未连接**。 | 新实例版本、数据路径、端口、隔离和经授权的集成结果。 |
 | 鸿蒙设备 / SDK / 签名 | **未验证**。 | 设备 / 模拟器、SDK、签名及实际运行记录。 |
-| 构建、CI 与真实模型 | **未执行 / 未创建 / 未调用**。 | 相应授权、可复现输出与费用核验。 |
+| 构建、CI 与真实模型 | 骨架构建有记录。独立构建门禁、业务验证、CI 和模型调用仍待核对。 | 第 8 节骨架证据、非作者复验输出及适用授权。 |
 
 阶段 7 的环境方案可以供用户审阅；以上阻塞和未验证项不会因文档存在自动变成通过。阶段 8 的任务计划与最终开发就绪结论另按用户指令开展。
 
@@ -141,9 +141,22 @@ legal-document-generator/     # 独立克隆目录；不等于当前资料目录
 
 2026-11-18 按 D-27 完成首个共享规范基线。GitHub 私有仓库的 `main` 指向 `7afdfae77faf9563b7fd1e1fa3b84a0ffa9aed6b`，该次提交含 63 个规范与 Spec Kit 文件。用本机已授权账号从 GitHub 克隆到临时目录，复核了提交号、SPEC-09 摘要和 Spec Kit 试点入口。成员可按[Git 工作流](../04-collaboration/git-workflow.md#首次检出的规范验证)复核试点。六名成员各自的仓库读写权限仍待核验。
 
-| 本地工程 | 构建入口 | 本次结果 |
+### 2026-11-18 骨架准备记录
+
+| 本地工程 | 构建入口 | 当日结果 |
 |---|---|---|
 | [Java / Maven 服务端](../../server/pom.xml) | 在仓库根目录运行 `mvn -B -ntp -f server/pom.xml verify`。运行生成的 JAR 时可加 `--server.address=127.0.0.1 --server.port=0` 进行本机启动检查。 | Java 21.0.10、Maven 3.9.9 和 Spring Boot 4.1.2 编译打包成功，JAR 可启动并响应本机 HTTP 请求，已用下载的依赖在独立目录离线重建。业务测试、数据库依赖与接口均待对应任务实施。 |
 | [鸿蒙原生客户端](../../client-harmony/AppScope/app.json5) | 将 `client-harmony` 作为工程根目录，在配套 DevEco Studio 导入；使用配套 Hvigor 时，在该目录运行 `hvigorw assembleHap --mode module -p product=default --no-daemon`。 | 华为 DevEco CLI 1.3.0-stable 生成 ArkTS / ArkUI Stage 的 Empty Ability 骨架。生成器在欠缺 SDK 时以 API 22 写入临时兼容和目标配置。实际运行设备与最终兼容版本由 T08 验证确认。清单、ArkTS 页面入口与资源引用通过静态一致性检查。CLI 构建在检测 DevEco Studio 时停止，未产生 HAP。 |
+
+### 2026-11-19 至 2026-11-20 骨架构建记录
+
+2026-11-19 对评审提交 `cb9b31049fa89437735b52b2272e28aaf030947b` 完成 Java 离线构建与鸿蒙原生打包，原始记录见资料目录《团队协作与开发环境指南》第三节。2026-11-20 在新的独立目录复验同一提交。Java 21.0.10、Maven 3.9.9、Spring Boot 4.1.2 生成 JAR。鸿蒙使用 Command Line Tools 26.0.0.865、Hvigor 6.26.9 与编译 SDK 26.0.0.105，项目兼容与目标 API 均为 22。ArkTS 编译和 HAP 打包通过，构建日志记录跳过签名。
+
+| 工作目录 | 2026-11-20 实际命令 | 产物 |
+|---|---|---|
+| 仓库根目录 | `mvn -o -B -ntp -f server/pom.xml verify` | `server/target/legal-document-generator-0.0.1-SNAPSHOT.jar` |
+| `client-harmony/` | `hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon` | `entry/build/default/outputs/default/entry-default-unsigned.hap` |
+
+以上为本机骨架证据。由非作者另在其电脑复验并留证。签名、安装、真机或模拟器运行、LAN TLS 与业务测试仍待验证。
 
 骨架在本地工作副本中验证，代码共享、成员权限与首轮任务认领继续由 T02 跟踪。首次集成前，马协调服务端构建和迁移入口，陶协调鸿蒙工程及公共路由。成员从共享工程基线建立各自任务分支，按[首类依赖与验收](../05-planning/tasks.md#d01-首类功能子任务依赖)逐项确认开工。当前授权范围见[决策记录](../00-project/decisions-pending.md)。

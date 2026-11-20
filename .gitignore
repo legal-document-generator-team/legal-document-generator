@@ -10,6 +10,8 @@
 *.cer
 *.pem
 *.key
+*.p8
+*.csr
 
 # IDE and build outputs
 .idea/
