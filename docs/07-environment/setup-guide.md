@@ -121,7 +121,7 @@ legal-document-generator/     # 独立克隆目录；不等于当前资料目录
 
 - 2026-11-18 按 D-27 创建前后端骨架，2026-11-29 本机基础单元和拒绝请求检查见第 9 节。真实业务 API、专用 MySQL 集成、鸿蒙设备、DOCX、课程独立构建及远程流水线仍待执行。
 - 仅当真实 Maven 工程和所需缓存均存在时，可评估 `mvn -o -B verify`。`-o` 只限制 Maven 工件解析，**不能阻止测试自身访问网络、数据库或文件**；检查测试代码、配置及数据权限后才能运行。
-- 当前本地工作树的 [GitHub Actions 工作流](../../.github/workflows/ci.yml)支持手动及预算门控的 PR 触发，尚未提交或实际运行。负责人核实额度及授权前，PR 变量保持未启用；跳过的作业不能算验证通过。鸿蒙签名与设备证据单独核实，真实数据库集成未放入流水线。
+- [GitHub Actions 工作流](../../.github/workflows/ci.yml)已随 PR #6 合入，支持手动及预算门控的 PR 触发；该 PR 的 Java 作业实际结论为 `skipped`，不是验证通过。负责人核实额度及授权前不主动启用计费作业；鸿蒙签名、设备及真实数据库集成单独核实。
 - Docker Compose 仅作为以后可选的可复现环境，不是当前前提；镜像下载、容器运行、持久卷和可能的网络 / 数据影响须单独评审与授权。模型调用保持关闭，免费额度不可用时不自动切换付费。
 
 ## 7. 验收与阻塞
@@ -168,3 +168,33 @@ legal-document-generator/     # 独立克隆目录；不等于当前资料目录
 - 从仓库根执行 `pwsh -NoProfile -File scripts/build.ps1 -Module all`，服务端离线构建与测试通过，鸿蒙 ArkTS 编译及未签名 HAP 构建通过；`-Module server` 或 `harmony` 可单独构建。`scripts/test.ps1` 单独运行测试。鸿蒙 SDK 对 `PATCH` 发出版本兼容警告；API 22～25 的草稿保存不应视为可用。
 - `hdc list targets` 返回空列表，签名配置为空；未安装或运行 HAP、未验证证书链。真实设备操作及结果须单独记录。
 - Flyway profile 不自动执行迁移；本次未连接或修改任何数据库，T05 的 11-27 探针与当前业务迁移分开记证。JaCoCo 0.8.13 已经授权下载，本机离线 profile 和报告检查通过；早先缺缓存的失败作为历史记录保留。详细状态见[验收矩阵](../06-quality/readiness-checklist.md#11-2026-11-29-协作开发修复与验收)。
+
+## 10. 成员首次依赖准备与独立复核
+
+本节供成员在**自己的电脑**执行；PR #6 合并前门禁缺证，后续补做只能记作合并后验证。评审补救 PR 时必须检出其实际最新源提交，而不是复制文件快照。仓库是私有的，成员本人先在 GitHub 接受邀请并使用已配置的 Git 凭据管理器或 SSH 完成认证；不要把令牌写入 URL、命令、日志或聊天。吕、王核对六人与账号的对应、仓库写入权限及实际访问；仓库邀请处于待接受状态不等于已有权限。
+
+1. 在自己的新目录克隆完整 Git 工作树，检查 PR 页面实际源 SHA 和目标 main SHA，填入实际 PR 编号后核对两个输出。若源或目标更新影响评审证据，应复验。
+
+   ```powershell
+   git clone https://github.com/Cceased/legal-document-generator.git legal-document-generator-review
+   Set-Location legal-document-generator-review
+   $prNumber = Read-Host '输入待评审 PR 编号'
+   git fetch origin "refs/pull/$prNumber/head"
+   git switch --detach FETCH_HEAD
+   git rev-parse HEAD
+   git fetch origin main
+   git rev-parse origin/main
+   git status --short --branch
+   ```
+
+   第一项 SHA 必须与 PR 当前源提交一致，第二项必须与评审时 PR 目标基线一致；不一致时先查明原因，不沿用旧证据。若只复验已合并的 PR #6，检出 `51d89afd5b51c29f5f9f81bc151802db61dacabd` 并标注为合并后补充验证，不追认合并前门禁。
+
+2. 先检查工具和具体测试副作用：`java --version`、`javac -version`、`mvn --version`、`pwsh --version`；`pwsh -NoProfile -File scripts/check-env.ps1 -Module server` 检查 Java 和 Maven 运行的 JDK。需要鸿蒙构建时，在本人已有的 DevEco Studio / Command Line Tools 内确认配套 SDK，并检查 `Get-Command hvigorw`、`pwsh -NoProfile -File scripts/check-env.ps1 -Module harmony`；测试客户端纯逻辑还需支持 `stripTypeScriptTypes` 的 Node.js。命令存在不证明 SDK、签名或设备可用。
+
+3. **首次 Maven 联网解析**：确认该提交的 POM、测试目标和许可，取得所需下载 / 费用授权后，在仓库根执行 `mvn -B -ntp -f server/pom.xml verify`。此命令会从配置的仓库下载缺失依赖和插件到成员的 Maven 本地缓存，编译并运行测试、写入本工作树的 `server/target/`；如需 JaCoCo，另按授权执行 `mvn -B -ntp -Pcoverage -f server/pom.xml verify`。联网或下载失败时记录实际失败，不关掉测试或伪报成功。不要通过聊天交换仓库认证信息。
+
+4. 缓存已齐且两种工具链具备时，代码 PR 的非作者评审人在自己的电脑运行 `pwsh -NoProfile -File scripts/build.ps1 -Module all`，并运行 `pwsh -NoProfile -File scripts/test.ps1 -Module all`，逐项记录结果。需要单独定位模块时，可以将 `-Module all` 改为 `-Module server` 或 `-Module harmony`；这些分项结果是否满足课程一键构建门禁，按本节最后一段核实。补救 PR 的源提交提供分模块结果汇总，合并后才进入 `main`。服务端入口默认 Maven `-o` 离线解析；`-o` 不阻止测试代码自身访问网络或数据库，先检查该提交的测试及运行条件。
+
+5. 按变更范围执行 `python -m unittest discover -s scripts -p 'test_*.py'`、`python scripts/scan-secrets.py`；如果已获准准备覆盖率插件，执行离线 `mvn -o -B -ntp -Pcoverage -f server/pom.xml verify` 后运行 `python scripts/check-java-reports.py`。秘密扫描只覆盖其说明中的有限范围；依赖漏洞扫描如未具备工具或授权则标记 `NOT_RUN`。HAP 未签名不等于设备运行通过；设备、真实数据库、模型及法律专业核验分别记录。
+
+评审人在 PR 记录真实身份、源 / 目标 SHA、工具版本、每条命令和退出码、各模块 `PASS` / `FAIL` / `BLOCKED` / `NOT_RUN`、测试数及截图或日志位置，并完成真实人类评审。项目与课程现行规定要求适用代码 PR 由非作者评审人在自己的电脑执行一键构建并留证。若一人缺少完整工具链，可由不同非作者分别提供模块证据，但须先由吕、王确认课程和项目门禁接受这种分项方式；未确认前不能据此宣称独立构建门禁已满足。作者本机、AI 静态复核及纯文件快照不替代上述要求。
