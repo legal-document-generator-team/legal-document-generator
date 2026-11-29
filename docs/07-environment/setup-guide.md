@@ -171,7 +171,7 @@ legal-document-generator/     # 独立克隆目录；不等于当前资料目录
 
 ## 10. 成员首次依赖准备与独立复核
 
-本节供成员在**自己的电脑**执行；PR #6 合并前门禁缺证，后续补做只能记作合并后验证。评审补救 PR 时必须检出其实际最新源提交，而不是复制文件快照。仓库是私有的，成员本人先在 GitHub 接受邀请并使用已配置的 Git 凭据管理器或 SSH 完成认证；不要把令牌写入 URL、命令、日志或聊天。吕、王核对六人与账号的对应、仓库写入权限及实际访问；仓库邀请处于待接受状态不等于已有权限。
+本节供成员在**自己的电脑**执行；PR #6 / #7 已合并，其缺失证据后续补做只能记作合并后验证。评审尚未合并的适用 PR 时必须检出其实际最新源提交，而不是复制文件快照。仓库是私有的，成员本人先在 GitHub 接受邀请并使用已配置的 Git 凭据管理器或 SSH 完成认证；不要把令牌写入 URL、命令、日志或聊天。吕、王核对六人与账号的对应、仓库写入权限及实际访问；仓库邀请处于待接受状态不等于已有权限。
 
 1. 在自己的新目录克隆完整 Git 工作树，检查 PR 页面实际源 SHA 和目标 main SHA，填入实际 PR 编号后核对两个输出。若源或目标更新影响评审证据，应复验。
 
@@ -187,13 +187,23 @@ legal-document-generator/     # 独立克隆目录；不等于当前资料目录
    git status --short --branch
    ```
 
-   第一项 SHA 必须与 PR 当前源提交一致，第二项必须与评审时 PR 目标基线一致；不一致时先查明原因，不沿用旧证据。若只复验已合并的 PR #6，检出 `51d89afd5b51c29f5f9f81bc151802db61dacabd` 并标注为合并后补充验证，不追认合并前门禁。
+   第一项 SHA 必须与 PR 当前源提交一致，第二项必须与评审时实际目标 `main` 一致；不一致时先查明原因，不沿用旧证据。若复验已合并的 PR #6 或 #7，还须分别记录原 PR 目标基线和合并提交；合并后当前 `main` 可能已前进，不能把它当成原合并前目标 SHA。
+
+   例如，PR #7 的源 SHA 为 `48335e23094e3756e08594ace29c4387bc136d9b`，原目标基线为 `51d89afd5b51c29f5f9f81bc151802db61dacabd`，合并提交为 `0525ddf12a6a9c8c2bceaf5d486d4cb1b86ce9ed`。在自己的独立复核克隆中，要验证合并结果可在核对并保护工作树后执行：
+
+   ```powershell
+   git show -s --format="%H%n%P%n%s" 0525ddf12a6a9c8c2bceaf5d486d4cb1b86ce9ed
+   git switch --detach 0525ddf12a6a9c8c2bceaf5d486d4cb1b86ce9ed
+   git rev-parse HEAD
+   ```
+
+   记录实际检出的 SHA，并标注为合并后补充验证；不得追认合并前门禁。随后按本节第 2～5 步记录环境、各条命令、退出码和未执行项。
 
 2. 先检查工具和具体测试副作用：`java --version`、`javac -version`、`mvn --version`、`pwsh --version`；`pwsh -NoProfile -File scripts/check-env.ps1 -Module server` 检查 Java 和 Maven 运行的 JDK。需要鸿蒙构建时，在本人已有的 DevEco Studio / Command Line Tools 内确认配套 SDK，并检查 `Get-Command hvigorw`、`pwsh -NoProfile -File scripts/check-env.ps1 -Module harmony`；测试客户端纯逻辑还需支持 `stripTypeScriptTypes` 的 Node.js。命令存在不证明 SDK、签名或设备可用。
 
 3. **首次 Maven 联网解析**：确认该提交的 POM、测试目标和许可，取得所需下载 / 费用授权后，在仓库根执行 `mvn -B -ntp -f server/pom.xml verify`。此命令会从配置的仓库下载缺失依赖和插件到成员的 Maven 本地缓存，编译并运行测试、写入本工作树的 `server/target/`；如需 JaCoCo，另按授权执行 `mvn -B -ntp -Pcoverage -f server/pom.xml verify`。联网或下载失败时记录实际失败，不关掉测试或伪报成功。不要通过聊天交换仓库认证信息。
 
-4. 缓存已齐且两种工具链具备时，代码 PR 的非作者评审人在自己的电脑运行 `pwsh -NoProfile -File scripts/build.ps1 -Module all`，并运行 `pwsh -NoProfile -File scripts/test.ps1 -Module all`，逐项记录结果。需要单独定位模块时，可以将 `-Module all` 改为 `-Module server` 或 `-Module harmony`；这些分项结果是否满足课程一键构建门禁，按本节最后一段核实。补救 PR 的源提交提供分模块结果汇总，合并后才进入 `main`。服务端入口默认 Maven `-o` 离线解析；`-o` 不阻止测试代码自身访问网络或数据库，先检查该提交的测试及运行条件。
+4. 缓存已齐且两种工具链具备时，代码 PR 的非作者评审人在自己的电脑运行 `pwsh -NoProfile -File scripts/build.ps1 -Module all`，并运行 `pwsh -NoProfile -File scripts/test.ps1 -Module all`，逐项记录结果。需要单独定位模块时，可以将 `-Module all` 改为 `-Module server` 或 `-Module harmony`；这些分项结果是否满足课程一键构建门禁，按本节最后一段核实。分模块结果汇总已随 PR #7 合入 `main`；仍以复核时检出的实际脚本为准。服务端入口默认 Maven `-o` 离线解析；`-o` 不阻止测试代码自身访问网络或数据库，先检查该提交的测试及运行条件。
 
 5. 按变更范围执行 `python -m unittest discover -s scripts -p 'test_*.py'`、`python scripts/scan-secrets.py`；如果已获准准备覆盖率插件，执行离线 `mvn -o -B -ntp -Pcoverage -f server/pom.xml verify` 后运行 `python scripts/check-java-reports.py`。秘密扫描只覆盖其说明中的有限范围；依赖漏洞扫描如未具备工具或授权则标记 `NOT_RUN`。HAP 未签名不等于设备运行通过；设备、真实数据库、模型及法律专业核验分别记录。
 
