@@ -6,6 +6,27 @@ param(
 $ErrorActionPreference = 'Stop'
 $missing = @()
 
+# An all-module preflight must report each module even when one is blocked.
+if ($Module -eq 'all') {
+    $results = [ordered]@{}
+    foreach ($name in @('server', 'harmony')) {
+        try {
+            & $PSCommandPath -Module $name
+            $code = $LASTEXITCODE
+        } catch {
+            Write-Host ("{0} preflight error: {1}" -f $name, $_.Exception.Message)
+            $code = 1
+        }
+        $results[$name] = if ($code -eq 0) { 'PASS' } else { 'BLOCKED' }
+    }
+    Write-Host 'Module preflight results:'
+    foreach ($name in $results.Keys) {
+        Write-Host ("{0}: {1}" -f $name, $results[$name])
+    }
+    if ($results.Values -contains 'BLOCKED') { exit 1 }
+    exit 0
+}
+
 function Require-Command([string]$Name, [string]$Hint) {
     if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
         $script:missing += "$Name：$Hint"
