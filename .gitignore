@@ -16,6 +16,8 @@
 # IDE and build outputs
 .idea/
 *.iml
+__pycache__/
+*.py[cod]
 /server/target/
 /client-harmony/.hvigor/
 /client-harmony/.idea/

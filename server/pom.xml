@@ -17,12 +17,20 @@
 
     <properties>
         <java.version>21</java.version>
+        <!-- A matching, locally available JUnit/Surefire pair; Spring's JUnit 6 extension is not used. -->
+        <junit-jupiter.version>5.13.4</junit-jupiter.version>
+        <maven-surefire-plugin.version>3.5.4</maven-surefire-plugin.version>
     </properties>
 
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 
@@ -34,4 +42,67 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- Optional: requires the JaCoCo plugin to be available locally or explicitly fetched. -->
+        <profile>
+            <id>coverage</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <version>0.8.13</version>
+                        <configuration><append>false</append></configuration>
+                        <executions>
+                            <execution>
+                                <goals><goal>prepare-agent</goal></goals>
+                            </execution>
+                            <execution>
+                                <id>report</id>
+                                <phase>verify</phase>
+                                <goals><goal>report</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- No migration execution is bound to a lifecycle. -->
+        <profile>
+            <id>database-migration</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.flywaydb</groupId>
+                        <artifactId>flyway-maven-plugin</artifactId>
+                        <version>12.4.0</version>
+                        <dependencies>
+                            <dependency>
+                                <groupId>org.flywaydb</groupId>
+                                <artifactId>flyway-mysql</artifactId>
+                                <version>12.4.0</version>
+                            </dependency>
+                            <dependency>
+                                <groupId>com.mysql</groupId>
+                                <artifactId>mysql-connector-j</artifactId>
+                                <version>26.10.0</version>
+                            </dependency>
+                        </dependencies>
+                        <configuration>
+                            <url>${env.LEGAL_DB_URL}</url>
+                            <user>${env.LEGAL_DB_USER}</user>
+                            <password>${env.LEGAL_DB_PASSWORD}</password>
+                            <locations>
+                                <location>filesystem:${project.basedir}/src/main/resources/db/migration</location>
+                            </locations>
+                            <cleanDisabled>true</cleanDisabled>
+                            <createSchemas>false</createSchemas>
+                            <baselineOnMigrate>false</baselineOnMigrate>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

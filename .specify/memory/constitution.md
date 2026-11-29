@@ -4,7 +4,7 @@
 
 ## 一、按规格和批准范围工作
 
-每项任务关联 FR、SPEC 和 AC。SRS 维护全局范围，功能 Spec 维护业务行为，API、数据设计和 ADR 维护公共契约。变更已确认的规则时，由负责人列出影响，经人工评审后同步规格、设计、任务与测试。项目仍在开发准备阶段，正式业务开发需用户明确批准。[需求追踪](../../docs/00-project/requirements-traceability.md)
+每项任务关联 FR、SPEC 和 AC。SRS 维护全局范围，功能 Spec 维护业务行为，API、数据设计和 ADR 维护公共契约。变更已确认的规则时，由负责人列出影响，经人工评审后同步规格、设计、任务与测试。2026-11-29 的 D-29 已授权全部正式业务开发，项目进入正式开发阶段；G2 已满足。需求、公共契约、环境操作及模板专业核验仍分别满足适用条件。[需求追踪](../../docs/00-project/requirements-traceability.md)
 
 ## 二、架构与数据边界
 
@@ -16,7 +16,7 @@
 
 ## 四、质量与交付证据
 
-沿用功能分支和 PR 流程。改动由非作者评审，按课程要求在独立机器构建并留证。检查覆盖正常、权限拒绝、失败与恢复路径。记录版本、命令、环境、预期、实际结果及未运行原因，使用真实结果判断 DoD。代码质量、测试与课程留证分别按既有规范执行。[编码规范](../../docs/04-collaboration/coding-standards.md) · [Git 工作流](../../docs/04-collaboration/git-workflow.md) · [评审流程](../../docs/04-collaboration/review-process.md) · [测试计划](../../docs/06-quality/test-plan.md)
+沿用功能分支和 PR 流程。代码、配置和测试记录由吕按 D-28 审查，吕为作者或共同作者时为自审；课程要求的非作者人类审查及代码 PR 在非作者自己电脑独立构建另行留证。检查覆盖正常、权限拒绝、失败与恢复路径。记录版本、命令、环境、预期、实际结果及未运行原因，使用真实结果判断 DoD。代码质量、测试与课程留证分别按既有规范执行。[编码规范](../../docs/04-collaboration/coding-standards.md) · [Git 工作流](../../docs/04-collaboration/git-workflow.md) · [评审流程](../../docs/04-collaboration/review-process.md) · [测试计划](../../docs/06-quality/test-plan.md)
 
 ## 五、维护与评审
 
