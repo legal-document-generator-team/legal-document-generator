@@ -1,14 +1,14 @@
 # 项目开发准备检查报告
 
-更新日期：2026-11-18。
+更新日期：2026-11-29。第 1～4 节已按当前证据修订；第 5～10 节为历次阶段记录，当前验收以第 11 节为准。
 
 ## 1. 检查目的与结论
 
 本报告检查法律文书辅助生成系统的需求、分工、进度、环境和验收准备情况，为开发启动与阶段评审提供依据。相关需求为 SPEC-01–10 / AC01–10，基础测试范围为十二类各七项，共 84 项。
 
-**当前结论：成员分工和目标计划已形成，正式开发准备尚未全部完成。** 成员实际投入、任务新估时、相关需求、专业模板核验、环境及模型条件仍需落实。文档一致性检查与软件、设备或模型测试分别记录。
+**当前结论：D-29 已授权正式业务开发，团队可按已确认范围分工推进；全员端到端开发和验收条件尚未全部满足。** 已有本地工程构建与测试入口，真实登录、权限、业务链路、四名成员的仓库权限、专业模板证据、设备及真实模型条件仍需落实。详细证据和范围见[第 11 节](#11-2026-11-29-协作开发修复与验收)。
 
-2026-11-18 的 [E 阶段验收结果](#10-e-阶段开发准备验收)已登记。SPEC-09 的规格、设计、任务和课程工作项已核对，等待用户审阅。正式开发启动条件仍有缺项。
+2026-11-18 的 [E 阶段验收结果](#10-e-阶段开发准备验收)为历史记录；SPEC-09 已按 D-26 完成当时范围的用户评审，D-29 已满足项目级业务开发授权。未决细节和真实验收不随授权自动完成。
 
 依据：[成员职责](../04-collaboration/team-roles.md)、[开发任务清单](../05-planning/tasks.md)、[里程碑安排](../05-planning/milestones.md)及[决策记录](../00-project/decisions-pending.md)。
 
@@ -25,12 +25,12 @@
 | 接口与权限 | 已确认并同步规范 | D-22 初始授权及 D-23 改派信息查询已获用户和团队确认，已同步规格、契约与测试计划。T-CR-09 / 10 待运行。 | 吕、马组织，徐、陶、陈、王对接 |
 | 文件协作与版本管理 | 工作副本就位，成员访问待核实 | 公共文件负责人及协作要求已明确。六名成员各自的访问和独立构建能力仍待验证。 | 马、吕统筹，陶维护客户端公共文件 |
 | 课程及代码仓库 | 已克隆，课程证据待补 | D-21、D-25 已登记 GitHub 主仓库、课程提交组合及正式工作根。课程项目地址及成员访问仍由 Q-23 跟踪。 | 吕、王 |
-| 鸿蒙设备与网络 | 待准备 | 设备或模拟器、SDK、签名、局域网 HTTPS 及下载尚未形成实际运行记录。 | 陶、马准备，王、陈联调 |
-| 项目数据库与后端环境 | 待准备 | 原有数据库服务记录不足以确认项目实例；专用数据库的初始化、迁移和事务测试尚未执行。 | 马、吕准备，徐、陶参与集成 |
+| 鸿蒙设备与网络 | 部分完成 | 本机 SDK 可构建未签名 HAP；未发现连接设备，签名、安装、LAN HTTPS、下载及 API 22 的 PATCH 行为待验证。 | 陶、马准备，王、陈联调 |
+| 项目数据库与后端环境 | 部分完成 | 11-27 的 T05 专库探针及事务回滚有历史记录；本次未连接数据库，项目迁移 SQL 与真实业务集成尚未验证。 | 马、吕准备，徐、陶参与集成 |
 | 模型及额度 | 待确认 | 账号、免费额度、费用保护、样本和测量口径尚未核实；未执行真实调用。 | 陈、王 |
 | 法律模板专业核验 | 待核验 | 十二类文书已有配置负责人，来源、栏目和适用范围仍需逐类专业核验。 | 吕组织，各类型负责人提供材料 |
-| 构建、测试与演示 | 未执行 | 84 项基础场景、专项、模型测量及演示尚未执行。[CQ-01～CQ-05](test-plan.md#7-课程证据检查)规定了后续课程留证内容，含独立构建、覆盖率、断言检验和扫描截图。 | 王、陈组织，全员实施 |
-| 开发启动确认 | 待确认 | 规划与表述优化不替代正式业务开发、环境操作和模型调用的分别确认。 | 吕协调，按项目管理规定确认 |
+| 构建、测试与演示 | 部分完成 | 本机基础构建和组件测试已执行，84 项业务场景、独立电脑构建、模型测量及设备演示尚未执行。[CQ-01～CQ-05](test-plan.md#7-课程证据检查)继续留证。 | 王、陈组织，全员实施 |
+| 开发启动确认 | G2 已满足 | D-29 已授权正式业务开发；环境操作、真实模型、需求评审和法律专业核验仍分别判断。 | 吕协调，全员按职责执行 |
 
 ## 3. 文档一致性检查
 
@@ -44,8 +44,8 @@
 
 1. 吕、王收集成员实际投入，各任务负责人和协作人员重新估算工时；马复核依赖及个人周负载。
 2. 吕组织需求、课程口径和专业模板核验。马与相关成员按已同步的 D-22 / D-23 契约复核开发任务、工时与 T-CR-09 / 10 的执行条件。
-3. 按项目管理规定确认正式开发、软件与依赖、数据库、设备证书及真实模型调用条件，凭证由持有人配置。
-4. 条件具备后，按第二周 D01 业务流程、第三周十二类集成、第四周测试、第五周回归交付推进，记录偏差与调整结果。
+3. 已满足 D-29 开发授权；按项目管理规定分别确认软件与依赖、数据库、设备证书及真实模型调用条件，凭证由持有人配置。
+4. 依据当前剩余容量，优先推进 D01 业务流程，再按实际结果安排其他类型、测试和回归，记录偏差与调整结果。
 
 各项结果须有实际记录支撑。阶段材料应同时列明完成情况、未完成事项及影响，避免将准备工作与业务实现、文档检查与系统验收混同。
 
@@ -147,7 +147,7 @@
 
 - **通过。** 运行 `check-prerequisites.ps1 -Json -RequireSpec -RequireTasks -IncludeTasks`，退出码为 0，返回试点目录及任务文件。用 `Get-FileHash` 计算规格 SHA-256，再从课程工作项 #61781 的说明和验收条件字段逐项回读。规格路径、计划和任务文件名、摘要及三条 AC 原文均一致。规格摘要为 `09b9750c99e0b0d2e538811f890400de32a88b2755df36aae3fdcbda12258b8e`。
 - **平台实际状态。** #61781 显示“新建”“未指派”，迭代路径为课程项目根。吕是计划中的 T16-D01 负责人。吕、王按 T02 / T36 核对实际认领、冲刺和六人可用工时，马按 Q-04 / Q-21 复核依赖与容量。
-- **阻塞。** 按[总任务表的 G1～G4](../05-planning/tasks.md)和[决策记录 D-26](../00-project/decisions-pending.md)，吕组织补录 D01 模板专业核验来源、文件名与失败提示、导出记录保留期和传输中撤权的具体处置。正式业务开发需用户单独批准。数据库、鸿蒙设备及模型操作按相应任务另行确认范围。
+- **当时的阻塞（2026-11-18）。** 按[总任务表的 G1～G4](../05-planning/tasks.md)和[决策记录 D-26](../00-project/decisions-pending.md)，吕组织补录 D01 模板专业核验来源、文件名与失败提示、导出记录保留期和传输中撤权的具体处置。当时正式业务开发需用户单独批准；此项已由后续 D-29 满足。数据库、鸿蒙设备及模型操作按相应任务另行确认范围。
 - **未运行。** 三条 AC 的业务用例、真实 MySQL 集成、鸿蒙保存、DOCX 打开、独立构建和模型调用均待执行。十二类文书的 84 项基础场景仍为计划数。
 - **失败项。** 本轮已执行的试点文档与工作项一致性检查未发现失败项。项目级启动条件仍未齐备，待补证据和责任人见上两项及第 2 节。
 
@@ -158,10 +158,130 @@
 | 条件 | 本次状态 | 解锁所需证据与责任 |
 |---|---|---|
 | G1 需求与契约评审 | SPEC-09 / AC09 的 C 阶段审核已确认。D-26 的导出细节待补录，T04 相关契约和交接仍待复核。 | 吕登记评审原文中的文件名、失败提示及导出事件保留期。马与徐核对传输中撤权的处置和同版通过记录，必要时走契约变更评审。对应 Q-16、Q-18、Q-19。 |
-| G2 正式业务开发确认 | 待用户明确批准。 | 吕按 T04、T14、T31-D01、T11-D01、T12-D01、T06-D01 的依赖提交可开工范围，由用户明确确认并登记任务边界。 |
+| G2 正式业务开发确认 | 2026-11-18 当时待批准；2026-11-29 已由 D-29 满足。 | 按当前任务边界推进；不重复申请项目级业务开发授权。 |
 | G3 环境与操作授权 | 本机 Java / Maven 可运行。隔离 MySQL、鸿蒙环境及真实模型调用条件待落实。 | 马、吕按 T05 核验独立实例版本、数据目录、端口和迁移；陶、马按 T08 核验 SDK、设备、签名和 LAN TLS；陈、王按 T19 落实获准的模型测量条件。具体操作范围按[环境准备指南](../07-environment/setup-guide.md)确认。 |
 | G4 D01 模板专业核验 | 用户确认已评审。核验来源和记录位置待补，T31-D01 缺少可追溯输入。 | 吕组织 T03，陶为 T31-D01 登记版式和栏目对应的来源、适用范围、许可、核验人及记录位置。对应 Q-02。 |
 
 本机只读核对显示，`java --version`、`javac --version` 均报告 21.0.10，`mvn -v` 报告 Maven 3.9.9 且运行于该 JDK；`mysql --version`、`mysqld --version` 均报告 8.0.40。环境指南的两个 8.4.13 候选目录未创建，抽样端口 13306 无监听。在 PATH 和两个抽样安装位置未找到 DevEco Studio 或鸿蒙工具入口，实际 SDK、设备和签名仍待核实。此次检查覆盖版本、路径和监听情况。
 
 团队侧继续由吕、王按 T02 / T36 补录课程工作项 #61781 的实际认领和迭代，汇总六人可用工时，由马核对依赖和个人周负载。AC09 三项业务用例、独立构建、真实数据库、鸿蒙下载及 DOCX 打开检查均待具备执行条件后记录。
+
+## 11. 2026-11-29 协作开发修复与验收
+
+本节状态针对从 `main` 基线 `2fe1699` 建立的本地 `chore/team-development-readiness` 工作树；初次核验时的修改尚未提交或推送；后续发布进展以实际 Git 状态及本报告中的发布记录为准，不能据此声称已合并。`PASS` 为已验证或有充分证据，`PARTIAL` 为部分完成，`FAIL` 为已执行但失败，`BLOCKED` 为依赖权限、设备、人工确认等条件，`NOT_RUN` 为尚未执行，`NOT_APPLICABLE` 为不适用。历史记录、静态检查、测试夹具和本机单人结果不代替真实业务验收。
+
+### 实际检查
+
+- `pwsh -NoProfile -File scripts/build.ps1 -Module all`：服务端离线编译、JUnit 测试和打包成功；鸿蒙 ArkTS 编译与 HAP 构建成功，跳过签名。编译器对 `PATCH` 的兼容版本发出警告。
+- `pwsh -NoProfile -File scripts/test.ps1 -Module all`：服务端 10 项、客户端纯逻辑 12 项通过。`python -m unittest discover -s scripts -p 'test_*.py'`：9 项通过；`python scripts/scan-secrets.py`：有限范围检查通过。脚本的缺失工具、Maven 错误 JAVA_HOME 和模拟构建失败退出码也已检查。
+- `mvn -o -B -ntp -Pcoverage -f server/pom.xml clean verify`：本轮在用户授权下载 JaCoCo 0.8.13 及必要测试依赖后，清理本机生成目录并离线重新编译、测试和生成报告，执行通过；`python scripts/check-java-reports.py` 核验 Surefire 及 JaCoCo 报告。当前工程测得 65 行中 61 行覆盖，不能代表未实现业务的覆盖率。此前缺少插件缓存导致的失败为历史记录，未抹去。
+- `mvn -o -B -ntp -Pdatabase-migration -f server/pom.xml validate`：配置解析通过但没有执行 Flyway 或 SQL；默认启动测试确认无 DataSource。本轮未连接真实数据库，此检查不能替代真实隔离库迁移 / 事务测试。
+- `hdc list targets`：无连接目标；未签名、安装或运行 HAP。未连接或迁移数据库，未调用真实模型。CI YAML 只做本地语法检查，GitHub Actions 未运行。
+- 课程平台入口的本次 HTTP 只读探测超时，未能回读或更新工作项；#61781 的“新建、未指派”仅是 2026-11-18 的历史记录，当前状态未知。
+- 2026-11-29 远程只读核查：仓库 private，PR #1～#5 已合并、无开放 PR，Actions 无运行；`main` 分支查询为 `protected: false`，rulesets 详情受权限 / 套餐限制不能完整读取。当前账号和马的权限分别查得 admin、write，其余四人未核实。PR #1～#5 无正式 review 记录；现有材料不足以证明一次合并前的跨成员非作者独立构建。后续 Git CLI 直连超时；通过仅本次进程使用的本机回环 CONNECT 隧道，在保留 Git 原有 TLS 证书验证的情况下成功读取远端 main，无全局代理修改。GitHub 只读接口确认 `main` 为 `2fe1699`、Actions 允许且此前运行数为 0；仓库变量列表为空，账号所有者为个人，因此当前 `ENABLE_PR_CI` 未设置。免费额度无法核实，不主动触发计费作业。
+
+### R01–R28 验收矩阵
+
+A：全员使用共享基线前必须满足；B：可随正式开发完成；C：需真实成员、设备、专业人员或外部服务；D：最终业务验收 / 交付条件。一项可同时属于多类；分类不改变原验收标准。
+
+| 编号 | 状态 | 未通过分类 | 当前证据与缺口 |
+|---|---|---|---|
+| R01 | PASS | — | D-29 与 G2 已同步至当前工作树的指令、宪章及任务记录。 |
+| R02 | PASS | — | 根指令和宪章均以 D-29 为现行授权；G1、G3、G4 分别保留。 |
+| R03 | PARTIAL | B/C | 已沿用需求 / Spec / API / ADR 引用及 D01 已确认契约；全部未决规则和跨文件行为尚未逐项评审或实现。 |
+| R04 | PASS | — | 六人首轮 T 编号、Spec / AC、协作和验收边界已登记；不代表本人已认领。 |
+| R05 | PARTIAL | A/C | 已查得 `Cceased` 为 admin、马的账号为 write；其余四人尚未逐人验证。 |
+| R06 | PASS | — | [成员职责](../04-collaboration/team-roles.md#首轮并行任务与文件所有权2026-11-29)定义公共文件负责人和拟议模块边界；部分业务目录尚未创建。 |
+| R07 | PASS | — | Java 21 / Maven 离线 `verify` 成功。 |
+| R08 | PASS | — | 自动测试启动本机回环 Spring 应用并核验 401；默认拒绝包括登录在内的所有请求，不表示认证已实现。 |
+| R09 | PARTIAL | B/C | Flyway 显式 profile 和外部变量入口已配置；尚无业务迁移 SQL，未做当前项目数据库连接或迁移。 |
+| R10 | PASS | — | 本机 ArkTS 编译及未签名 HAP 构建成功；存在 PATCH 兼容警告。 |
+| R11 | PARTIAL | B/C | HTTPS 请求、受限响应头、临时会话和纯逻辑测试已提供；安全持久化、设备行为、公共页面及 API 22～25 的 PATCH 支持未完成。 |
+| R12 | BLOCKED | C/D | 无连接设备、签名配置及安装运行证据。 |
+| R13 | PASS | — | 根目录统一构建命令实际执行；模拟 Hvigor 失败返回 17，缺失工具返回非零。 |
+| R14 | PASS | — | 服务端 10 项、客户端纯逻辑 12 项及验证脚本 9 项测试通过；均非端到端业务、设备或数据库验收。 |
+| R15 | PASS | — | 本机 Surefire 和 JaCoCo 报告均已生成并检查；覆盖范围仅为当前工程代码。 |
+| R16 | PARTIAL | B/C | 工作流有手动及预算门控的 PR 触发，并检查报告；本机复验时无实际远程验证结果，发布状态以 PR 为准。 |
+| R17 | BLOCKED | C | 尚无成功执行的远程 Actions 验证作业；跳过或未运行不能作为通过证据，额度须由获授权人员核查。 |
+| R18 | PARTIAL | A/C | PR 模板与提交规则已写入候选基线；是否正式共享以实际 PR 合并结果为准。 |
+| R19 | PARTIAL | A/C | 人工合并门禁已写入候选文档；远端 `main` 未受分支保护，门禁尚未随基线合入 main 或实证执行。 |
+| R20 | PASS | — | D-28 吕审查、自审区分以及课程非作者独立评审和构建流程已写明；实际证据见 R28。 |
+| R21 | PARTIAL | B | 本地忽略规则、外部环境变量和有限秘密扫描已配置，覆盖常见签名文件及部分项目凭据赋值；扫描不覆盖忽略文件、二进制内容或 Git 历史，也非完整凭证审计。 |
+| R22 | PASS | — | D01 首轮权限、版本、任务、审核和导出依赖与交接已登记；实现和联调尚未完成。 |
+| R23 | PARTIAL | B | 服务端固定测试夹具明确标识 SIMULATED；尚无符合契约的可查询模拟生成任务接口。 |
+| R24 | PARTIAL | C/D | D-26 记录用户确认完成 D01 试点评审；这不足以证明具相应能力人员已完成专业核验。来源、核验人和原始记录位置仍需补录；其他类型分别跟踪。 |
+| R25 | PARTIAL | C | 剩余理论容量、旧估算和关键路径已复核；六人实际可投入时间、当前剩余估时和已用工时仍未知。 |
+| R26 | PASS | — | 本地 README 提供真实可执行的构建、测试、配置与协作入口。 |
+| R27 | PARTIAL | C/D | 课程任务、#61781、CQ-01～CQ-05 和留证要求可追踪；实际认领、非作者构建与业务验收证据未齐。 |
+| R28 | BLOCKED | A/C | 尚无足够证据证明真实跨成员 PR 已由非作者在其电脑独立构建。 |
+
+### 三项独立结论
+
+1. **工程协作基线**：候选可供审查；在经非作者人类评审、独立构建及授权合并前，不是稳定共享基线。
+2. **六人并行开发**：D-29 的项目级开发授权已满足，各人可在已确认范围准备工作；共享基线尚未发布，另有四人仓库权限未核实，不能断言六人均已具备正式并行条件。
+3. **D01 闭环**：未验收。真实认证、文书数据 / 事务、生成、审核、导出、设备、模板及模型证据仍按原任务完成。
+
+### 人工交接与剩余关键路径
+
+1. 吕、王协调其余四名成员本人验证仓库读写、功能分支和 PR 能力；由非作者在自己电脑对真实 PR 执行构建并留证。需要邀请或权限调整时由有权人员按授权操作，只反馈非敏感结果。
+2. 陶、马落实兼容设备、签名和 LAN HTTPS，验证安全存储、重定向及 API 22 的 PATCH 路径；不要以未签名 HAP 或纯逻辑测试替代设备证据。
+3. 吕组织补录 D01 模板来源、适用范围、许可、专业核验人和原始记录；Q-16 / Q-18 / Q-19 中已评审但缺原文的结论按原记录补证，不由模型代定。
+4. 马交接 T05 / T11-D01 后，徐推进 T12-D01 与依赖它的 T06-D01；陈可并行准备 T15，T30-D01 须接收 T12-D01、T15-D01 和 T06-D01 的交接。吕的 T16-D01 接收权限、版本及审核记录；T30 / T16 等就绪后由马组织 T07-D01，再由陶组织 T10。陶、陈可并行准备页面和模拟对接；真实数据库、模型和导出验收在各自条件满足后执行。
+5. 吕、王收集六人实际可用与已用工时，各负责人重新估算剩余任务；11-30～12-18 的三个周段最多 90 人时，若每周六人各开 15 分钟会议则至多剩 85.5 人时用于其他工作。11-29 当周剩余额度未知；旧估算 127～211 人时与当前工作不能直接相减，整体按期完成风险高，仍保留十二类目标，不擅自删减。
+
+### 上一轮本地变更文件清单（本轮新增内容以 Git 状态为准）
+
+以下只列工作树中的仓库文件；构建产物和未改动的其他工作树不在清单内。
+
+**修改的已有文件**
+
+- `.gitignore`
+- `.specify/memory/constitution.md`
+- `AGENTS.md`
+- `client-harmony/entry/src/main/ets/entryability/EntryAbility.ets`
+- `client-harmony/entry/src/main/module.json5`
+- `docs/00-project/decisions-pending.md`
+- `docs/03-architecture/data-design.md`
+- `docs/03-architecture/high-level-design.md`
+- `docs/04-collaboration/agent-collaboration.md`
+- `docs/04-collaboration/coding-standards.md`
+- `docs/04-collaboration/git-workflow.md`
+- `docs/04-collaboration/review-process.md`
+- `docs/04-collaboration/team-roles.md`
+- `docs/05-planning/development-plan.md`
+- `docs/05-planning/milestones.md`
+- `docs/05-planning/risk-register.md`
+- `docs/05-planning/tasks.md`
+- `docs/06-quality/readiness-checklist.md`
+- `docs/06-quality/test-plan.md`
+- `docs/07-environment/deployment-plan.md`
+- `docs/07-environment/setup-guide.md`
+- `server/pom.xml`
+- `specs/001-authorized-export/tasks.md`
+
+**新增、尚未暂存的文件**
+
+- `.github/pull_request_template.md`
+- `.github/workflows/ci.yml`
+- `README.md`
+- `client-harmony/entry/src/main/ets/common/network/ApiClient.ets`
+- `client-harmony/entry/src/main/ets/common/network/AppServices.ets`
+- `client-harmony/entry/src/main/ets/common/network/HarmonyHttpTransport.ets`
+- `client-harmony/entry/src/main/ets/common/network/RequestPolicy.ets`
+- `client-harmony/tests/request-policy.test.mjs`
+- `scripts/build.ps1`
+- `scripts/check-env.ps1`
+- `scripts/scan-secrets.py`
+- `scripts/test.ps1`
+- `scripts/test_secret_scan.py`
+- `server/README.md`
+- `server/src/main/java/com/cceased/legaldocuments/auth/FailClosedAuthenticationFilter.java`
+- `server/src/main/java/com/cceased/legaldocuments/common/IdempotencyKey.java`
+- `server/src/main/java/com/cceased/legaldocuments/document/DraftPatchMerger.java`
+- `server/src/main/java/com/cceased/legaldocuments/model/SimulatedModelAdapter.java`
+- `server/src/main/resources/application.properties`
+- `server/src/main/resources/db/migration/README.md`
+- `server/src/test/java/com/cceased/legaldocuments/FailClosedHttpTest.java`
+- `server/src/test/java/com/cceased/legaldocuments/IdempotencyKeyValidationTest.java`
+- `server/src/test/java/com/cceased/legaldocuments/SimulatedModelAdapterTest.java`
+- `server/src/test/java/com/cceased/legaldocuments/document/DraftPatchMergerTest.java`

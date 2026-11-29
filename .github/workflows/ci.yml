@@ -1,0 +1,48 @@
+name: Java build and limited secret scan
+
+# PR jobs require ENABLE_PR_CI=true; verify that variable and the budget before publishing.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  java:
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.ENABLE_PR_CI == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test local validation scripts
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Scan checked-out files
+        run: python3 scripts/scan-secrets.py
+      - name: Client request policy tests (no HarmonyOS device)
+        run: node --disable-warning=ExperimentalWarning --test client-harmony/tests/request-policy.test.mjs
+      - name: Compile, test and package
+        run: mvn -B -ntp -Pcoverage -f server/pom.xml clean verify
+      - name: Verify test and coverage reports
+        run: python3 scripts/check-java-reports.py
+      - name: Upload test and coverage reports if generated
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: java-reports
+          path: |
+            server/target/surefire-reports/
+            server/target/site/jacoco/
+          if-no-files-found: warn
+          retention-days: 7
