@@ -285,3 +285,11 @@ A：全员使用共享基线前必须满足；B：可随正式开发完成；C�
 - `server/src/test/java/com/cceased/legaldocuments/IdempotencyKeyValidationTest.java`
 - `server/src/test/java/com/cceased/legaldocuments/SimulatedModelAdapterTest.java`
 - `server/src/test/java/com/cceased/legaldocuments/document/DraftPatchMergerTest.java`
+
+
+## 12. 2026-11-29 共享基线发布记录
+
+- 原始 main：`2fe1699ae05dfcf2326a41b7e0af6517b01280cd`；工程候选提交：`42f251c4fbc4aa0a0c971a06300baa1285e5ae22`，分支 `chore/team-development-readiness`。本节与成员任务书属于候选后的文档变更，不能把工程提交误称为包含自身后续文档。实际文档提交及 PR 合并提交以 Git 记录为准。
+- 已以本机回环临时 CONNECT 隧道验证 Git 读取远端，保留 TLS 证书验证且未修改全局网络配置。2026-11-29 仓库 Actions 权限允许，个人私有仓库变量 `ENABLE_PR_CI` 未设置；额度未核实，不主动触发计费作业。跳过、取消或未运行均不计通过，最新状态以 PR 实际作业为准。
+- 候选须经非作者真实人类评审、非作者在自己电脑独立构建并记录，以及明确合并授权；R05 其余四人的访问、R18/R19 的共享流程与 R28 独立构建均按实际证据更新。此处不是对评审、合并或业务验收的虚构确认。
+- 六份任务书和团队总览同指工程候选，仍为未分发草稿；合并后依据实际 main SHA 核对任务状态、路径与命令，再通过正常工作流更新正式分发版。CI、真实数据库、鸿蒙设备、模型和法律专业核验分别保留实际状态。
