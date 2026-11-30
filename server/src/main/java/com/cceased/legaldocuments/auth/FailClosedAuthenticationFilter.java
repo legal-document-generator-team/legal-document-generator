@@ -3,6 +3,7 @@ package com.cceased.legaldocuments.auth;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.Ordered;
@@ -44,14 +45,32 @@ public final class FailClosedAuthenticationFilter extends OncePerRequestFilter {
         };
         // Never infer TLS from caller-controlled forwarding headers or allow business routes.
         if (services.getIfAvailable() != null && request.isSecure() && sessionEndpoint) {
-            filterChain.doFilter(request, response);
+            if (request.getMethod().equals("POST")) {
+                String contentType = request.getContentType();
+                // Reject before MVC can parse multipart files or bypass the controller's body limit.
+                if (contentType == null || !contentType.split(";", 2)[0].trim().equalsIgnoreCase("application/json")) {
+                    error(response, 400, "INVALID_REQUEST", "JSON credentials required");
+                    return;
+                }
+                filterChain.doFilter(request, response);
+            } else {
+                // /me and logout consume no body. Preserve the original behavior of ignoring it:
+                // prevent MVC/form filters from parsing multipart or form bodies before authentication.
+                filterChain.doFilter(new HttpServletRequestWrapper(request) {
+                    @Override public String getContentType() { return null; }
+                }, response);
+            }
             return;
         }
+        error(response, 401, "UNAUTHENTICATED", "Authentication required");
+    }
+
+    private void error(HttpServletResponse response, int status, String code, String message) throws IOException {
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setStatus(401);
-        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        response.setStatus(status);
+        if (status == 401) response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         response.getWriter().write(json.writeValueAsString(Map.of("requestId", UUID.randomUUID().toString(),
-                "error", Map.of("code", "UNAUTHENTICATED", "message", "Authentication required", "details", Map.of()))));
+                "error", Map.of("code", code, "message", message, "details", Map.of()))));
     }
 }

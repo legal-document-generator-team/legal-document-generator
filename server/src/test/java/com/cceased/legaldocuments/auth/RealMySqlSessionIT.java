@@ -199,6 +199,13 @@ class RealMySqlSessionIT {
                 .run("--server.ssl.enabled=true","--server.ssl.key-store="+keys.toUri(),
                         "--server.ssl.key-store-type=PKCS12","--server.ssl.key-store-password="+keyPassword)) {
             String base="https://localhost:"+app.getEnvironment().getProperty("local.server.port");
+            var multipart=client.send(HttpRequest.newBuilder(URI.create(base+"/api/v1/sessions"))
+                    .header("Content-Type","multipart/form-data")
+                    .POST(HttpRequest.BodyPublishers.ofString("invalid multipart")).build(),HttpResponse.BodyHandlers.ofString());
+            assertEquals(400,multipart.statusCode());
+            assertEquals("INVALID_REQUEST",json.readTree(multipart.body()).path("error").path("code").asString());
+            assertNotNull(UUID.fromString(json.readTree(multipart.body()).path("requestId").asString()));
+            assertEquals(0,count("LOGIN_SESSION","user_id",user));
             var request=HttpRequest.newBuilder(URI.create(base+"/api/v1/sessions"))
                     .header("Content-Type","application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(
@@ -219,9 +226,20 @@ class RealMySqlSessionIT {
             assertEquals(user.toString(),json.readTree(me.body()).path("data").path("userId").asString());
             assertTrue(json.readTree(me.body()).path("data").path("roles").isArray());
             assertFalse(me.body().contains(token));assertFalse(me.body().contains("password_hash"));
+            // Bodyless endpoints must not let MVC parse even malformed multipart before authentication.
+            var multipartMe=client.send(HttpRequest.newBuilder(URI.create(base+"/api/v1/me"))
+                    .header("Authorization","Bearer "+token).header("Content-Type","multipart/form-data")
+                    .GET().build(),HttpResponse.BodyHandlers.ofString());
+            assertEquals(200,multipartMe.statusCode());
+            assertEquals(user.toString(),json.readTree(multipartMe.body()).path("data").path("userId").asString());
+            var multipartUnauthenticated=client.send(HttpRequest.newBuilder(URI.create(base+"/api/v1/me"))
+                    .header("Content-Type","multipart/form-data").GET().build(),HttpResponse.BodyHandlers.ofString());
+            assertEquals(401,multipartUnauthenticated.statusCode());
+            assertEquals("UNAUTHENTICATED",json.readTree(multipartUnauthenticated.body()).path("error").path("code").asString());
             String other=login();
             var logout=client.send(HttpRequest.newBuilder(URI.create(base+"/api/v1/sessions/current"))
-                    .header("Authorization","Bearer "+token).DELETE().build(),HttpResponse.BodyHandlers.ofString());
+                    .header("Authorization","Bearer "+token).header("Content-Type","multipart/form-data")
+                    .DELETE().build(),HttpResponse.BodyHandlers.ofString());
             assertEquals(204,logout.statusCode());assertEquals("",logout.body());
             assertEquals("no-store",logout.headers().firstValue("Cache-Control").orElseThrow());
             var rejected=client.send(meRequest,HttpResponse.BodyHandlers.ofString());
