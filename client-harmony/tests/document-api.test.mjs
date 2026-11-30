@@ -175,3 +175,24 @@ test('a 401 during a business call is surfaced as an API failure', async () => {
     return true;
   });
 });
+
+test('session restoration verifies the stored token through /me', async () => {
+  const { api, requests } = makeApi(async () => jsonResponse({
+    requestId: 'r10', data: { userId: 'user-1', roles: ['DRAFTER'] }
+  }));
+  await api.getMe();
+  assert.equal(requests[0].method, 'GET');
+  assert.equal(requests[0].url, 'https://example.test/api/v1/me');
+  assert.equal(requests[0].token, 'token-1');
+});
+
+test('a rejected restored token is reported as a 401 failure', async () => {
+  const { api } = makeApi(async () => jsonResponse({
+    requestId: 'r11', error: { code: 'UNAUTHENTICATED', message: 'Authentication required' }
+  }, 401));
+  await assert.rejects(api.getMe(), (error) => {
+    assert.equal(error.status, 401);
+    assert.equal(error.code, 'UNAUTHENTICATED');
+    return true;
+  });
+});
