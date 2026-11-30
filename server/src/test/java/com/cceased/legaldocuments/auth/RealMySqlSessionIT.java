@@ -2,6 +2,15 @@ package com.cceased.legaldocuments.auth;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import com.cceased.legaldocuments.LegalDocumentApplication;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import tools.jackson.databind.json.JsonMapper;
+import java.net.URI;
+import java.net.http.*;
+import java.nio.file.*;
+import java.security.KeyStore;
+import javax.net.ssl.*;
 import java.sql.*;
 import java.time.Clock;
 import java.util.*;
@@ -165,6 +174,64 @@ class RealMySqlSessionIT {
         assertThrows(JdbcSessionService.Rejected.class,()->sessions.login("absent-"+UUID.randomUUID(),SYNTHETIC_PASSWORD.toCharArray()));
         assertThrows(JdbcSessionService.Rejected.class,()->sessions.login(loginName.toUpperCase(Locale.ROOT),SYNTHETIC_PASSWORD.toCharArray()));
         assertEquals(0,count("LOGIN_SESSION","user_id",user));
+    }
+
+    @Test void restControllerLoginMeAndLogoutUseActualHttpsAndRealMySql(@TempDir Path temporary) throws Exception {
+        Path keys=temporary.resolve("synthetic-session-https.p12");
+        String keyPassword=UUID.randomUUID().toString();
+        Path keytool=Path.of(System.getProperty("java.home"),"bin","keytool");
+        if(!Files.exists(keytool))keytool=keytool.resolveSibling("keytool.exe");
+        Process generator=new ProcessBuilder(keytool.toString(),"-genkeypair","-noprompt","-alias","synthetic",
+                "-keyalg","RSA","-keysize","2048","-validity","2","-dname","CN=localhost",
+                "-ext","SAN=dns:localhost,ip:127.0.0.1","-storetype","PKCS12","-keystore",keys.toString(),
+                "-storepass",keyPassword).redirectErrorStream(true).start();
+        generator.getInputStream().readAllBytes();assertEquals(0,generator.waitFor());
+        KeyStore trust=KeyStore.getInstance("PKCS12");
+        try(var input=Files.newInputStream(keys)){trust.load(input,keyPassword.toCharArray());}
+        TrustManagerFactory managers=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        managers.init(trust);SSLContext tls=SSLContext.getInstance("TLS");
+        tls.init(null,managers.getTrustManagers(),null);
+        HttpClient client=HttpClient.newBuilder().sslContext(tls).build();
+        var json=JsonMapper.builder().build();
+        try(var app=new SpringApplicationBuilder(LegalDocumentApplication.class)
+                .initializers(context->context.getBeanFactory().registerSingleton("testSessionService",sessions))
+                .properties("server.port=0","server.address=127.0.0.1","spring.main.banner-mode=off")
+                .run("--server.ssl.enabled=true","--server.ssl.key-store="+keys.toUri(),
+                        "--server.ssl.key-store-type=PKCS12","--server.ssl.key-store-password="+keyPassword)) {
+            String base="https://localhost:"+app.getEnvironment().getProperty("local.server.port");
+            var request=HttpRequest.newBuilder(URI.create(base+"/api/v1/sessions"))
+                    .header("Content-Type","application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(
+                            Map.of("loginName",loginName,"password",SYNTHETIC_PASSWORD)))).build();
+            var response=client.send(request,HttpResponse.BodyHandlers.ofString());
+            assertEquals(200,response.statusCode());
+            assertEquals("no-store",response.headers().firstValue("Cache-Control").orElseThrow());
+            var data=json.readTree(response.body()).path("data");
+            assertEquals("Bearer",data.path("tokenType").asString());
+            assertTrue(data.has("expiresAt"));assertTrue(data.path("expiresAt").isNull());
+            assertFalse(response.body().contains(SYNTHETIC_PASSWORD));
+            String token=data.path("accessToken").asString();
+            assertEquals(user,sessions.authenticate(token).userId());assertEquals(1,count("LOGIN_SESSION","user_id",user));
+            var meRequest=HttpRequest.newBuilder(URI.create(base+"/api/v1/me"))
+                    .header("Authorization","Bearer "+token).GET().build();
+            var me=client.send(meRequest,HttpResponse.BodyHandlers.ofString());
+            assertEquals(200,me.statusCode());
+            assertEquals(user.toString(),json.readTree(me.body()).path("data").path("userId").asString());
+            assertTrue(json.readTree(me.body()).path("data").path("roles").isArray());
+            assertFalse(me.body().contains(token));assertFalse(me.body().contains("password_hash"));
+            String other=login();
+            var logout=client.send(HttpRequest.newBuilder(URI.create(base+"/api/v1/sessions/current"))
+                    .header("Authorization","Bearer "+token).DELETE().build(),HttpResponse.BodyHandlers.ofString());
+            assertEquals(204,logout.statusCode());assertEquals("",logout.body());
+            assertEquals("no-store",logout.headers().firstValue("Cache-Control").orElseThrow());
+            var rejected=client.send(meRequest,HttpResponse.BodyHandlers.ofString());
+            assertEquals(401,rejected.statusCode());
+            assertEquals("Bearer",rejected.headers().firstValue("WWW-Authenticate").orElseThrow());
+            assertEquals(user,sessions.authenticate(other).userId());
+            var business=client.send(HttpRequest.newBuilder(URI.create(base+"/api/v1/documents"))
+                    .header("Authorization","Bearer "+other).GET().build(),HttpResponse.BodyHandlers.ofString());
+            assertEquals(401,business.statusCode());
+        }
     }
 
     @Test void realCurrentGrantsReviewAssignmentAndRevocationUseMergedAdapter() throws Exception {
