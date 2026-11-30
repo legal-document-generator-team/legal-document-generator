@@ -8,6 +8,7 @@ import { DraftSaveFailure } from './DraftEditSession';
 import type { DraftSaveRequest } from './DraftEditSession';
 import type { ValidationIssue, ValidationResponse } from './DraftValidationGate';
 import type { GenerationSubmitRequest, GenerationSubmitResult, GenerationTaskStatus } from './GenerationTaskTracker';
+import type { ReviewedElement } from './ElementReviewModel';
 
 export interface LoginResult {
   accessToken: string;
@@ -24,6 +25,34 @@ export interface DocumentContext {
 export interface DraftSaveResult {
   revision: number;
   status: string;
+}
+
+// Fields omitted from the patch stay unchanged; an explicit null clears a field only
+// where the contract allows it; `elements` replaces the whole element set.
+export interface DraftPatch {
+  factText?: string;
+  elements?: ReviewedElement[] | null;
+  manualBody?: string | null;
+}
+
+interface DraftPatchBody {
+  expectedRevision: number;
+  factText?: string;
+  elements?: ReviewedElement[] | null;
+  manualBody?: string | null;
+}
+
+interface LoginBody {
+  loginName: string;
+  password: string;
+}
+
+interface CreateDocumentBody {
+  templateVersionId: string;
+}
+
+interface RevisionBody {
+  expectedRevision: number;
 }
 
 export interface ConfirmationResult {
@@ -159,7 +188,7 @@ export class DocumentApi {
   }
 
   async login(loginName: string, password: string): Promise<LoginResult> {
-    const payload: Record<string, string> = { loginName: loginName, password: password };
+    const payload: LoginBody = { loginName: loginName, password: password };
     const response: TransportResponse = await this.client.request({
       method: 'POST',
       path: '/api/v1/sessions',
@@ -187,7 +216,7 @@ export class DocumentApi {
   }
 
   async createDocument(templateVersionId: string): Promise<DocumentContext> {
-    const payload: Record<string, string> = { templateVersionId: templateVersionId };
+    const payload: CreateDocumentBody = { templateVersionId: templateVersionId };
     const response: TransportResponse = await this.client.request({
       method: 'POST',
       path: '/api/v1/documents',
@@ -204,10 +233,23 @@ export class DocumentApi {
   }
 
   async saveDraft(documentId: string, versionId: string, request: DraftSaveRequest): Promise<DraftSaveResult> {
-    const payload: Record<string, string | number> = {
-      factText: request.factText,
-      expectedRevision: request.expectedRevision
-    };
+    return this.patchDraft(documentId, versionId, { factText: request.factText }, request.expectedRevision);
+  }
+
+  // API contract: omitted fields stay unchanged; an explicit null clears only where
+  // allowed; `elements` replaces the whole element set for this version.
+  async patchDraft(documentId: string, versionId: string, patch: DraftPatch,
+    expectedRevision: number): Promise<DraftSaveResult> {
+    const payload: DraftPatchBody = { expectedRevision: expectedRevision };
+    if (patch.factText !== undefined) {
+      payload.factText = patch.factText;
+    }
+    if (patch.elements !== undefined) {
+      payload.elements = patch.elements;
+    }
+    if (patch.manualBody !== undefined) {
+      payload.manualBody = patch.manualBody;
+    }
     const response: TransportResponse = await this.client.request({
       method: 'PATCH',
       path: '/api/v1/documents/' + documentId + '/versions/' + versionId + '/draft',
@@ -227,7 +269,7 @@ export class DocumentApi {
   }
 
   async validate(documentId: string, versionId: string, expectedRevision: number): Promise<ValidationResponse> {
-    const payload: Record<string, number> = { expectedRevision: expectedRevision };
+    const payload: RevisionBody = { expectedRevision: expectedRevision };
     const response: TransportResponse = await this.client.request({
       method: 'POST',
       path: '/api/v1/documents/' + documentId + '/versions/' + versionId + '/validations',
@@ -244,7 +286,7 @@ export class DocumentApi {
   }
 
   async confirm(documentId: string, versionId: string, expectedRevision: number): Promise<ConfirmationResult> {
-    const payload: Record<string, number> = { expectedRevision: expectedRevision };
+    const payload: RevisionBody = { expectedRevision: expectedRevision };
     const response: TransportResponse = await this.client.request({
       method: 'POST',
       path: '/api/v1/documents/' + documentId + '/versions/' + versionId + '/confirmations',

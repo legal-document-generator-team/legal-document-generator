@@ -52,7 +52,16 @@ export class SessionRestorer {
     if (this.checked && this.stateValue === 'authenticated') {
       return this.stateValue;
     }
-    const token: string = await this.storage.read();
+    let token: string;
+    try {
+      token = await this.storage.read();
+    } catch (error) {
+      // Secure storage is unavailable: keep the state unknown instead of
+      // reporting a logged-out user, and leave any stored token untouched.
+      this.stateValue = 'unknown';
+      this.checked = true;
+      return this.stateValue;
+    }
     if (token === '') {
       this.stateValue = 'anonymous';
       this.checked = true;

@@ -2,6 +2,19 @@ import { D01FlowModel } from '../../common/main/D01FlowModel';
 import type { DocumentSummary, ReviewerSummary } from '../../common/main/D01FlowContracts';
 import type { ReviewedElement } from '../../common/main/ElementReviewModel';
 import type { ValidationIssue } from '../../common/main/DraftValidationGate';
+import type { SessionContext } from '../../common/main/SessionRestorer';
+import { ApiClient, MemorySession } from '../../common/network/ApiClient';
+import { HarmonyHttpTransport } from '../../common/network/HarmonyHttpTransport';
+import { DocumentApi } from '../../common/main/DocumentApi';
+import { HarmonyAssetSessionStorage } from '../../common/storage/HarmonyAssetSessionStorage';
+import {
+  D01ApiAuthGateway,
+  D01ApiConfirmationGateway,
+  D01ApiDocumentGateway,
+  D01ApiDraftGateway,
+  D01ApiGenerationGateway,
+  D01ApiValidationGateway
+} from '../../common/main/D01ApiAdapters';
 import {
   FakeD01Backend,
   FakeSessionContext,
@@ -9,8 +22,31 @@ import {
   FakeTokenStorage
 } from '../../common/dev/FakeD01Backend';
 
-// The page is wired to the development fake backend on purpose. It must be replaced
-// with an adapter over DocumentApi before any device or integration test.
+// Demo mode is an explicit, local-only fixture backend. Production mode never falls
+// back to it: a missing or invalid origin is reported as a configuration error.
+
+class ApiSessionContext implements SessionContext {
+  private session: MemorySession;
+  private origin: string;
+
+  constructor(session: MemorySession, origin: string) {
+    this.session = session;
+    this.origin = origin;
+  }
+
+  setToken(token: string): void {
+    this.session.setToken(this.origin, token);
+  }
+
+  getToken(): string {
+    return this.session.getToken(this.origin);
+  }
+
+  clear(): void {
+    this.session.clear();
+  }
+}
+
 function createDemoFlow(): D01FlowModel {
   const token: FakeToken = new FakeToken();
   const backend: FakeD01Backend = new FakeD01Backend(token);
@@ -35,8 +71,35 @@ function createDemoFlow(): D01FlowModel {
   });
 }
 
+function createLiveFlow(origin: string): D01FlowModel {
+  const session = new MemorySession();
+  const client = new ApiClient(origin, new HarmonyHttpTransport(), session);
+  const api = new DocumentApi(client, session, origin);
+  const drafts = new D01ApiDraftGateway(api);
+  const documents = new D01ApiDocumentGateway(api, drafts);
+  let counter: number = 0;
+  const nextKey: () => string = (): string => {
+    counter = counter + 1;
+    return 'd01-' + Date.now().toString() + '-' + counter.toString();
+  };
+  return new D01FlowModel({
+    auth: new D01ApiAuthGateway(api),
+    documents: documents,
+    draft: drafts,
+    validation: new D01ApiValidationGateway(api),
+    confirmation: new D01ApiConfirmationGateway(api),
+    generation: new D01ApiGenerationGateway(api),
+    storage: new HarmonyAssetSessionStorage(),
+    sessionContext: new ApiSessionContext(session, origin),
+    templateVersionId: 'tpl-d01-v1',
+    idempotencyKey: nextKey
+  });
+}
+
 @Component
 export struct D01MainPage {
+  mode: string = 'demo';
+  origin: string = '';
   private model: D01FlowModel = createDemoFlow();
   @State private step: string = 'login';
   @State private sessionState: string = 'unknown';
@@ -58,11 +121,22 @@ export struct D01MainPage {
   @State private statusText: string = '';
   @State private tone: string = 'normal';
   @State private errorText: string = '';
+  @State private configError: string = '';
   @State private busy: boolean = false;
-  @State private loginName: string = 'demo';
-  @State private loginPassword: string = 'demo123';
+  @State private loginName: string = '';
+  @State private loginPassword: string = '';
 
   aboutToAppear(): void {
+    if (this.mode === 'production') {
+      if (this.origin === '') {
+        this.configError = '未配置服务地址，无法进入真实环境；演示模式不会替代真实登录。';
+        return;
+      }
+      this.model = createLiveFlow(this.origin);
+    } else {
+      this.loginName = 'demo';
+      this.loginPassword = 'demo123';
+    }
     this.restoreSession();
   }
 
@@ -206,7 +280,9 @@ export struct D01MainPage {
 
   build() {
     Column() {
-      if (this.sessionState !== 'authenticated') {
+      if (this.configError !== '') {
+        this.configErrorView()
+      } else if (this.sessionState !== 'authenticated') {
         this.loginView()
       } else if (this.step === 'documents') {
         this.documentsView()
@@ -221,20 +297,37 @@ export struct D01MainPage {
   }
 
   @Builder
+  configErrorView() {
+    Column({ space: 12 }) {
+      Text('配置错误')
+        .fontSize(20)
+        .fontWeight(FontWeight.Bold)
+      Text(this.configError)
+        .fontSize(14)
+        .fontColor(Color.Red)
+      Text('请由项目配置提供 HTTPS 服务地址后重新启动；演示模式不会替代真实登录。')
+        .fontSize(12)
+        .fontColor(Color.Gray)
+    }
+    .width('100%')
+    .padding({ top: 48 })
+  }
+
+  @Builder
   loginView() {
     Scroll() {
       Column({ space: 14 }) {
         Text('法律文书辅助生成')
           .fontSize(24)
           .fontWeight(FontWeight.Bold)
-        Text('D01 民事起诉状 · 本地演示流程')
+        Text(this.mode === 'demo' ? 'D01 民事起诉状 · 本地演示模式' : 'D01 民事起诉状 · 真实环境')
           .fontSize(14)
-          .fontColor(Color.Gray)
-        TextInput({ placeholder: '登录名（演示：demo）', text: this.loginName })
+          .fontColor(this.mode === 'demo' ? Color.Gray : Color.Blue)
+        TextInput({ placeholder: '登录名', text: this.loginName })
           .onChange((value: string) => {
             this.loginName = value;
           })
-        TextInput({ placeholder: '密码（演示：demo123）', text: this.loginPassword })
+        TextInput({ placeholder: '密码', text: this.loginPassword })
           .type(InputType.Password)
           .onChange((value: string) => {
             this.loginPassword = value;
@@ -251,7 +344,9 @@ export struct D01MainPage {
         if (this.errorText !== '') {
           Text(this.errorText).fontSize(13).fontColor(Color.Red)
         }
-        Text('当前使用本地模拟后端，不连接真实服务、数据库或模型。')
+        Text(this.mode === 'demo'
+          ? '本地演示模式：使用内置模拟数据，不连接真实服务、数据库或模型。'
+          : '真实环境：请求经 HTTPS 发往 ' + this.origin + '；尚未开放的业务接口会明确提示，不会回退到模拟数据。')
           .fontSize(12)
           .fontColor(Color.Gray)
       }

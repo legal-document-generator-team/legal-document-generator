@@ -196,3 +196,42 @@ test('a rejected restored token is reported as a 401 failure', async () => {
     return true;
   });
 });
+
+test('a draft patch omits untouched fields and replaces the whole element set', async () => {
+  const { api, requests } = makeApi(async () => jsonResponse({
+    requestId: 'r12', data: { revision: 4, status: 'DRAFT' }
+  }));
+  await api.patchDraft('doc-1', 'ver-1', {
+    elements: [{ code: 'plaintiffName', value: '张三', sourceKind: 'MANUAL', pending: false }]
+  }, 3);
+  const body = JSON.parse(requests[0].jsonBody);
+  assert.equal(body.expectedRevision, 3);
+  assert.equal(body.factText, undefined);
+  assert.equal(body.manualBody, undefined);
+  assert.equal(body.elements.length, 1);
+  assert.equal(body.elements[0].code, 'plaintiffName');
+});
+
+test('an explicit null manualBody is preserved instead of being dropped', async () => {
+  const { api, requests } = makeApi(async () => jsonResponse({
+    requestId: 'r13', data: { revision: 4, status: 'DRAFT' }
+  }));
+  await api.patchDraft('doc-1', 'ver-1', { manualBody: null }, 3);
+  const body = JSON.parse(requests[0].jsonBody);
+  assert.equal(body.manualBody, null);
+  assert.equal('factText' in body, false);
+});
+
+test('a patch conflict still maps to a revision conflict without overwriting locally', async () => {
+  const { api } = makeApi(async () => jsonResponse({
+    requestId: 'r14', error: { code: 'REVISION_CONFLICT', message: '版本已更新' }
+  }, 409));
+  await assert.rejects(
+    api.patchDraft('doc-1', 'ver-1', { elements: [] }, 3),
+    (error) => {
+      assert.equal(error.status, 409);
+      assert.equal(error.name, 'DraftSaveFailure');
+      return true;
+    }
+  );
+});
