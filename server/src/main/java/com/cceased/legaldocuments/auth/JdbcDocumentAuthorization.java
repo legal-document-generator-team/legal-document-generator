@@ -73,6 +73,22 @@ public final class JdbcDocumentAuthorization {
         }
     }
 
+    /** Export Source handoff: current permission projection only, never version/body data.
+     * Call in a fresh caller-owned transaction at request entry and again before writing bytes.
+     * Invalid identity returns null (policy maps it to 401). A missing/invisible document returns
+     * an authenticated projection with no grants (policy maps it to 404, not a false 401).
+     * The version/review owner supplies ExportTarget separately; this is not permission to stream.
+     * SQL failures propagate; the caller must roll back and return a sanitized service error.
+     */
+    public Access readCurrentExportAccess(Connection connection, String token, UUID documentId) throws SQLException {
+        Objects.requireNonNull(documentId, "Validated document ID required");
+        try {
+            return currentAccess(connection, token, documentId);
+        } catch (JdbcSessionService.Rejected ex) {
+            return null;
+        }
+    }
+
     /** Call before document creation, while holding the account lock in this transaction.
      * The document owner separately checks a published, applicable template. No rights are written.
      * Invalid sessions throw Rejected; false means an authenticated account lacks the input role.
@@ -96,7 +112,9 @@ public final class JdbcDocumentAuthorization {
         // The common DOCUMENT row coordinates grant changes with protected business writes.
         try (PreparedStatement statement = connection.prepareStatement("SELECT id FROM DOCUMENT WHERE id=? FOR UPDATE")) {
             statement.setString(1, documentId.toString());
-            try (ResultSet result = statement.executeQuery()) { if (!result.next()) return null; }
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) return projection(principal, documentId, Set.of());
+            }
         }
         Set<Grant> grants = EnumSet.noneOf(Grant.class);
         // Locking read sees current grants even in a transaction with an older read snapshot.
@@ -113,6 +131,10 @@ public final class JdbcDocumentAuthorization {
                 }
             }
         }
+        return projection(principal, documentId, grants);
+    }
+
+    private Access projection(JdbcSessionService.Principal principal, UUID documentId, Set<Grant> grants) {
         return new Access(principal.userId(), documentId, true, true,
                 hasAny(principal.roles(), roles.inputCodes()), hasAny(principal.roles(), roles.reviewerCodes()), grants);
     }
