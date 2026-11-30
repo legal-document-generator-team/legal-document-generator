@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { stripTypeScriptTypes } from 'node:module';
+import test from 'node:test';
+
+async function loadModules() {
+  const policySource = await readFile(
+    new URL('../entry/src/main/ets/common/network/RequestPolicy.ets', import.meta.url), 'utf8');
+  const policyUrl = `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(policySource, { mode: 'strip' })).toString('base64')}`;
+  const policy = await import(policyUrl);
+  const clientSource = await readFile(
+    new URL('../entry/src/main/ets/common/network/ApiClient.ets', import.meta.url), 'utf8');
+  const clientCode = stripTypeScriptTypes(clientSource.replace("'./RequestPolicy'", `'${policyUrl}'`), { mode: 'strip' });
+  const clientUrl = `data:text/javascript;base64,${Buffer.from(clientCode).toString('base64')}`;
+  const clientModule = await import(clientUrl);
+  const sessionSource = await readFile(
+    new URL('../entry/src/main/ets/common/main/DraftEditSession.ets', import.meta.url), 'utf8');
+  const sessionCode = stripTypeScriptTypes(sessionSource, { mode: 'strip' });
+  const sessionUrl = `data:text/javascript;base64,${Buffer.from(sessionCode).toString('base64')}`;
+  const sessionModule = await import(sessionUrl);
+  const gateSource = await readFile(
+    new URL('../entry/src/main/ets/common/main/DraftValidationGate.ets', import.meta.url), 'utf8');
+  const gateUrl = `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(gateSource, { mode: 'strip' })).toString('base64')}`;
+  const gateModule = await import(gateUrl);
+  const trackerSource = await readFile(
+    new URL('../entry/src/main/ets/common/main/GenerationTaskTracker.ets', import.meta.url), 'utf8');
+  const trackerUrl = `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(trackerSource, { mode: 'strip' })).toString('base64')}`;
+  const trackerModule = await import(trackerUrl);
+  const apiSource = await readFile(
+    new URL('../entry/src/main/ets/common/main/DocumentApi.ets', import.meta.url), 'utf8');
+  const apiCode = stripTypeScriptTypes(apiSource
+    .replace("'../network/ApiClient'", `'${clientUrl}'`)
+    .replace("'./DraftEditSession'", `'${sessionUrl}'`)
+    .replace("'./DraftValidationGate'", `'${gateUrl}'`)
+    .replace("'./GenerationTaskTracker'", `'${trackerUrl}'`), { mode: 'strip' });
+  const apiModule = await import(`data:text/javascript;base64,${Buffer.from(apiCode).toString('base64')}`);
+  return { ...clientModule, ...sessionModule, ...gateModule, ...trackerModule, ...apiModule };
+}
+
+const modules = await loadModules();
+
+function makeApi(handler, authenticated = true) {
+  const requests = [];
+  const transport = {
+    async send(request) {
+      requests.push(request);
+      return handler(request, requests.length);
+    }
+  };
+  const session = new modules.MemorySession();
+  if (authenticated) {
+    session.setToken('https://example.test', 'token-1');
+  }
+  const client = new modules.ApiClient('https://example.test', transport, session);
+  const api = new modules.DocumentApi(client, session, 'https://example.test');
+  return { api, session, requests };
+}
+
+function jsonResponse(body, status = 200) {
+  return { status, body: JSON.stringify(body), contentType: 'application/json' };
+}
+
+test('login stores the returned token in the memory session', async () => {
+  const { api, session, requests } = makeApi(async () => jsonResponse({
+    requestId: 'r1', data: { accessToken: 'opaque-token', tokenType: 'Bearer', expiresAt: null }
+  }), false);
+  const result = await api.login('demo', 'secret');
+  assert.equal(result.accessToken, 'opaque-token');
+  assert.equal(session.getToken('https://example.test'), 'opaque-token');
+  assert.equal(requests[0].method, 'POST');
+  assert.equal(requests[0].url, 'https://example.test/api/v1/sessions');
+  assert.deepEqual(JSON.parse(requests[0].jsonBody), { loginName: 'demo', password: 'secret' });
+});
+
+test('a failed login surfaces the API error code without storing a token', async () => {
+  const { api, session } = makeApi(async () => jsonResponse({
+    requestId: 'r1', error: { code: 'INVALID_CREDENTIALS', message: '登录信息无效' }
+  }, 401), false);
+  await assert.rejects(api.login('demo', 'wrong'), (error) => {
+    assert.equal(error.status, 401);
+    assert.equal(error.code, 'INVALID_CREDENTIALS');
+    return true;
+  });
+  assert.equal(session.getToken('https://example.test'), '');
+});
+
+test('creating a document returns the new version context', async () => {
+  const { api } = makeApi(async () => jsonResponse({
+    requestId: 'r2',
+    data: { documentId: 'doc-1', versionId: 'ver-1', versionNo: 1, revision: 1, status: 'DRAFT' }
+  }, 201));
+  const created = await api.createDocument('tpl-1');
+  assert.deepEqual(created, {
+    documentId: 'doc-1', versionId: 'ver-1', versionNo: 1, revision: 1, status: 'DRAFT'
+  });
+});
+
+test('saving a draft sends expectedRevision and maps 409 to a revision conflict', async () => {
+  const { api, requests } = makeApi(async () => jsonResponse({
+    requestId: 'r3', error: { code: 'REVISION_CONFLICT', message: '版本已更新' }
+  }, 409));
+  await assert.rejects(
+    api.saveDraft('doc-1', 'ver-1', { factText: '事实', expectedRevision: 3 }),
+    (error) => {
+      assert.equal(error.status, 409);
+      assert.equal(error.name, 'DraftSaveFailure');
+      return true;
+    }
+  );
+  assert.equal(requests[0].method, 'PATCH');
+  assert.equal(requests[0].url, 'https://example.test/api/v1/documents/doc-1/versions/ver-1/draft');
+  assert.deepEqual(JSON.parse(requests[0].jsonBody), { factText: '事实', expectedRevision: 3 });
+});
+
+test('a successful draft save returns the new revision', async () => {
+  const { api } = makeApi(async () => jsonResponse({
+    requestId: 'r4', data: { revision: 4, status: 'DRAFT' }
+  }));
+  const saved = await api.saveDraft('doc-1', 'ver-1', { factText: '事实', expectedRevision: 3 });
+  assert.deepEqual(saved, { revision: 4, status: 'DRAFT' });
+});
+
+test('validation returns missing fields and conflicts for display', async () => {
+  const { api } = makeApi(async () => jsonResponse({
+    requestId: 'r5',
+    data: {
+      valid: false,
+      issues: [{ code: 'plaintiffName', kind: 'MISSING', message: '缺少原告姓名' }],
+      revision: 3
+    }
+  }));
+  const result = await api.validate('doc-1', 'ver-1', 3);
+  assert.equal(result.valid, false);
+  assert.equal(result.issues[0].code, 'plaintiffName');
+  assert.equal(result.revision, 3);
+});
+
+test('confirmation returns the immutable snapshot id', async () => {
+  const { api, requests } = makeApi(async () => jsonResponse({
+    requestId: 'r6', data: { snapshotId: 'snap-1', status: 'CONFIRMED', revision: 4 }
+  }));
+  const result = await api.confirm('doc-1', 'ver-1', 3);
+  assert.equal(result.snapshotId, 'snap-1');
+  assert.equal(result.revision, 4);
+  assert.equal(requests[0].method, 'POST');
+  assert.equal(requests[0].url, 'https://example.test/api/v1/documents/doc-1/versions/ver-1/confirmations');
+});
+
+test('generation requests carry an idempotency key and the snapshot', async () => {
+  const { api, requests } = makeApi(async () => jsonResponse({ requestId: 'r7', data: { taskId: 'task-1' } }, 202));
+  const result = await api.createGenerationTask('doc-1', 'ver-1',
+    { snapshotId: 'snap-1', reviewerId: 'reviewer-1' }, 'idem-key-1');
+  assert.equal(result.taskId, 'task-1');
+  assert.equal(requests[0].method, 'POST');
+  assert.equal(requests[0].idempotencyKey, 'idem-key-1');
+  assert.equal(requests[0].url, 'https://example.test/api/v1/documents/doc-1/versions/ver-1/generation-tasks');
+});
+
+test('task status is read back from the ai-tasks endpoint', async () => {
+  const { api } = makeApi(async () => jsonResponse({
+    requestId: 'r8', data: { taskId: 'task-1', status: 'FAILED', failureCode: 'MODEL_ERROR' }
+  }));
+  const status = await api.getTaskStatus('task-1');
+  assert.equal(status.status, 'FAILED');
+  assert.equal(status.failureCode, 'MODEL_ERROR');
+});
+
+test('a 401 during a business call is surfaced as an API failure', async () => {
+  const { api } = makeApi(async () => jsonResponse({
+    requestId: 'r9', error: { code: 'UNAUTHORIZED', message: '会话失效' }
+  }, 401));
+  await assert.rejects(api.listDocuments(), (error) => {
+    assert.equal(error.status, 401);
+    assert.equal(error.code, 'UNAUTHORIZED');
+    return true;
+  });
+});
