@@ -1,0 +1,254 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { stripTypeScriptTypes } from 'node:module';
+import test from 'node:test';
+
+async function loadModule(relativePath, replacements = {}) {
+  let source = await readFile(
+    new URL(`../entry/src/main/ets/common/${relativePath}`, import.meta.url), 'utf8');
+  for (const [from, to] of Object.entries(replacements)) {
+    source = source.split(from).join(to);
+  }
+  const javascript = stripTypeScriptTypes(source, { mode: 'strip' });
+  const url = `data:text/javascript;base64,${Buffer.from(javascript).toString('base64')}`;
+  return { module: await import(url), url };
+}
+
+const elementModule = await loadModule('main/ElementReviewModel.ets');
+const draftModule = await loadModule('main/DraftEditSession.ets');
+const gateModule = await loadModule('main/DraftValidationGate.ets');
+const confirmationModule = await loadModule('main/ConfirmationCoordinator.ets');
+const trackerModule = await loadModule('main/GenerationTaskTracker.ets');
+const sessionModule = await loadModule('main/SessionRestorer.ets');
+const viewModule = await loadModule('main/MainFlowViewState.ets');
+
+const contractsModule = await loadModule('main/D01FlowContracts.ets', {
+  "'./ElementReviewModel'": `'${elementModule.url}'`,
+  "'./DraftEditSession'": `'${draftModule.url}'`,
+  "'./DraftValidationGate'": `'${gateModule.url}'`,
+  "'./ConfirmationCoordinator'": `'${confirmationModule.url}'`,
+  "'./GenerationTaskTracker'": `'${trackerModule.url}'`,
+  "'./SessionRestorer'": `'${sessionModule.url}'`
+});
+
+const flowModule = await loadModule('main/D01FlowModel.ets', {
+  "'./D01FlowContracts'": `'${contractsModule.url}'`,
+  "'./DraftEditSession'": `'${draftModule.url}'`,
+  "'./DraftValidationGate'": `'${gateModule.url}'`,
+  "'./ConfirmationCoordinator'": `'${confirmationModule.url}'`,
+  "'./GenerationTaskTracker'": `'${trackerModule.url}'`,
+  "'./ElementReviewModel'": `'${elementModule.url}'`,
+  "'./SessionRestorer'": `'${sessionModule.url}'`,
+  "'./MainFlowViewState'": `'${viewModule.url}'`
+});
+
+const fakeModule = await loadModule('dev/FakeD01Backend.ets', {
+  "'../main/D01FlowContracts'": `'${contractsModule.url}'`,
+  "'../main/ElementReviewModel'": `'${elementModule.url}'`,
+  "'../main/DraftEditSession'": `'${draftModule.url}'`,
+  "'../main/DraftValidationGate'": `'${gateModule.url}'`,
+  "'../main/ConfirmationCoordinator'": `'${confirmationModule.url}'`,
+  "'../main/GenerationTaskTracker'": `'${trackerModule.url}'`,
+  "'../main/SessionRestorer'": `'${sessionModule.url}'`
+});
+
+const { D01FlowModel } = flowModule.module;
+const { FakeD01Backend, FakeSessionContext, FakeToken, FakeTokenStorage } = fakeModule.module;
+
+function createFlow(token, backend) {
+  const storage = new FakeTokenStorage(token);
+  const context = new FakeSessionContext(token);
+  let counter = 0;
+  const model = new D01FlowModel({
+    auth: backend,
+    documents: backend,
+    draft: backend,
+    validation: backend,
+    confirmation: backend,
+    generation: backend,
+    storage: storage,
+    sessionContext: context,
+    templateVersionId: 'tpl-d01-v1',
+    idempotencyKey: () => {
+      counter += 1;
+      return `idem-${counter}`;
+    }
+  });
+  return { model, storage, context };
+}
+
+function setup() {
+  const token = new FakeToken();
+  const backend = new FakeD01Backend(token);
+  const flow = createFlow(token, backend);
+  return { token, backend, model: flow.model, storage: flow.storage, context: flow.context };
+}
+
+async function loginAndOpen(flow) {
+  await flow.model.login('demo', 'demo123');
+  await flow.model.openDocument('doc-d01-1', 'ver-d01-1');
+}
+
+test('login lists the seeded document and opens the draft', async () => {
+  const flow = setup();
+  assert.equal(flow.model.sessionState, 'unknown');
+  await flow.model.login('demo', 'demo123');
+  assert.equal(flow.model.sessionState, 'authenticated');
+  assert.equal(flow.model.step, 'documents');
+  assert.equal(flow.model.documents.length, 1);
+  await flow.model.openDocument('doc-d01-1', 'ver-d01-1');
+  assert.equal(flow.model.step, 'draft');
+  assert.match(flow.model.draftText, /虚构示例/);
+});
+
+test('the wrong password is rejected without changing the session', async () => {
+  const flow = setup();
+  await assert.rejects(flow.model.login('demo', 'wrong'), /登录名或密码错误/);
+  assert.equal(flow.model.sessionState, 'unknown');
+  assert.equal(flow.model.step, 'login');
+});
+
+test('saving an edited draft advances to a saved state', async () => {
+  const flow = setup();
+  await loginAndOpen(flow);
+  flow.model.editText('补充的虚构事实');
+  assert.equal(flow.model.draftState, 'dirty');
+  assert.equal(flow.model.canExtract, true);
+  await flow.model.saveDraft();
+  assert.equal(flow.model.draftState, 'saved');
+});
+
+test('extract auto-saves a dirty draft and marks unresolved fields pending', async () => {
+  const flow = setup();
+  await loginAndOpen(flow);
+  flow.model.editText('补充的虚构事实');
+  await flow.model.extract();
+  assert.equal(flow.model.step, 'elements');
+  assert.equal(flow.model.elements.length, 4);
+  const facts = flow.model.elements.find((item) => item.code === 'facts');
+  assert.equal(facts.pending, false);
+  const party = flow.model.elements.find((item) => item.code === 'party');
+  assert.equal(party.pending, true);
+  assert.deepEqual(flow.model.pendingCodes.sort(), ['claim', 'evidence', 'party']);
+});
+
+test('validation reports missing fields and blocks confirmation', async () => {
+  const flow = setup();
+  await loginAndOpen(flow);
+  await flow.model.extract();
+  await assert.rejects(flow.model.validate(), /校验未通过/);
+  assert.equal(flow.model.validationState, 'invalid');
+  assert.equal(flow.model.issues.length, 3);
+  assert.equal(flow.model.canConfirm, false);
+});
+
+test('filling all elements passes validation and creates a confirmable snapshot', async () => {
+  const flow = setup();
+  await loginAndOpen(flow);
+  await flow.model.extract();
+  flow.model.setElement('party', '张某');
+  flow.model.setElement('claim', '返还货款');
+  flow.model.setElement('evidence', '合同与转账记录');
+  await flow.model.validate();
+  assert.equal(flow.model.validationState, 'valid');
+  assert.equal(flow.model.canConfirm, true);
+  await flow.model.confirm();
+  assert.match(flow.model.snapshotId, /^snap-d01-/);
+  assert.equal(flow.model.reviewers.length, 1);
+  assert.equal(flow.model.selectedReviewerId, 'reviewer-1');
+  assert.equal(flow.model.canGenerate, true);
+});
+
+test('repeating confirmation reuses the snapshot without a second request', async () => {
+  const flow = setup();
+  await loginAndOpen(flow);
+  await flow.model.extract();
+  flow.model.setElement('party', '张某');
+  flow.model.setElement('claim', '返还货款');
+  flow.model.setElement('evidence', '合同与转账记录');
+  await flow.model.validate();
+  await flow.model.confirm();
+  const first = flow.model.snapshotId;
+  await flow.model.confirm();
+  assert.equal(flow.model.snapshotId, first);
+  assert.equal(flow.backend.confirmCalls, 1);
+});
+
+test('generation succeeds after two status polls', async () => {
+  const flow = setup();
+  await loginAndOpen(flow);
+  await flow.model.extract();
+  flow.model.setElement('party', '张某');
+  flow.model.setElement('claim', '返还货款');
+  flow.model.setElement('evidence', '合同与转账记录');
+  await flow.model.validate();
+  await flow.model.confirm();
+  await flow.model.generate();
+  assert.equal(flow.model.step, 'generating');
+  assert.equal(flow.model.generationState, 'queued');
+  await flow.model.pollGeneration();
+  assert.equal(flow.model.generationState, 'running');
+  await flow.model.pollGeneration();
+  assert.equal(flow.model.generationState, 'succeeded');
+  assert.equal(flow.model.step, 'done');
+});
+
+test('a failed generation can be retried and then succeeds', async () => {
+  const flow = setup();
+  await loginAndOpen(flow);
+  await flow.model.extract();
+  flow.model.setElement('party', '张某');
+  flow.model.setElement('claim', '返还货款');
+  flow.model.setElement('evidence', '合同与转账记录');
+  await flow.model.validate();
+  await flow.model.confirm();
+  await flow.model.generate();
+  flow.backend.failNextGeneration();
+  await flow.model.pollGeneration();
+  await flow.model.pollGeneration();
+  assert.equal(flow.model.generationState, 'failed');
+  assert.equal(flow.model.generationFailureCode, 'SIMULATED_MODEL_ERROR');
+  assert.equal(flow.model.canRetry, true);
+  await flow.model.retryGeneration();
+  assert.equal(flow.model.step, 'generating');
+  await flow.model.pollGeneration();
+  await flow.model.pollGeneration();
+  assert.equal(flow.model.generationState, 'succeeded');
+  assert.equal(flow.model.step, 'done');
+});
+
+test('a stored token restores the session for a new model instance', async () => {
+  const flow = setup();
+  await flow.model.login('demo', 'demo123');
+  const second = createFlow(flow.token, flow.backend);
+  await second.model.restore();
+  assert.equal(second.model.sessionState, 'authenticated');
+  assert.equal(second.model.step, 'documents');
+  assert.equal(second.model.documents.length, 1);
+});
+
+test('logout clears the session and a new model restores anonymously', async () => {
+  const flow = setup();
+  await flow.model.login('demo', 'demo123');
+  await flow.model.logout();
+  assert.equal(flow.model.sessionState, 'anonymous');
+  assert.equal(flow.model.step, 'login');
+  const second = createFlow(flow.token, flow.backend);
+  await second.model.restore();
+  assert.equal(second.model.sessionState, 'anonymous');
+});
+
+test('an unknown document cannot be opened', async () => {
+  const flow = setup();
+  await flow.model.login('demo', 'demo123');
+  await assert.rejects(flow.model.openDocument('missing', 'ver'), /未找到/);
+});
+
+test('creating a document adds it to the list and opens it', async () => {
+  const flow = setup();
+  await flow.model.login('demo', 'demo123');
+  await flow.model.createDocument();
+  assert.equal(flow.model.documents.length, 2);
+  assert.equal(flow.model.step, 'draft');
+  assert.match(flow.model.currentDocument.label, /新建/);
+});

@@ -62,6 +62,14 @@ export class DraftEditSession {
     return this.currentRevision;
   }
 
+  // Adopt a revision produced by a sibling write (for example the elements PATCH)
+  // so the next draft save and validation use the current server revision.
+  adoptRevision(revision: number): void {
+    if (revision > this.currentRevision) {
+      this.currentRevision = revision;
+    }
+  }
+
   get state(): DraftSaveState {
     return this.stateValue;
   }
