@@ -1,5 +1,6 @@
 package com.cceased.legaldocuments.template;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,6 +30,18 @@ public final class TemplateCatalog {
             }
         }
         this.configurations = Map.copyOf(byVersion);
+    }
+
+    /**
+     * Builds a snapshot with additional versions while retaining every version in this snapshot.
+     * This package-local operation is append-only. Publication, reference tracking and
+     * persistence are the caller's responsibility.
+     */
+    TemplateCatalog withNewVersions(Collection<TemplateConfiguration> newVersions) {
+        Objects.requireNonNull(newVersions, "newVersions");
+        var combined = new ArrayList<>(configurations.values());
+        combined.addAll(newVersions);
+        return new TemplateCatalog(combined);
     }
 
     public Optional<TemplateConfiguration> find(String documentType, String templateId, int versionNo) {
