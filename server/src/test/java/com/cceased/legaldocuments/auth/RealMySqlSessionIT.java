@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.*;
 
 /** Explicit execution only: -Dtest=*Test,RealMySqlSessionIT. Never provisions or cleans a schema.
  * Requires approved test account, exact local verification schema, migrated auth tables and
@@ -43,6 +44,97 @@ class RealMySqlSessionIT {
     }
 
     private String login() {return sessions.login(loginName,SYNTHETIC_PASSWORD.toCharArray()).accessToken();}
+
+    private JdbcDocumentAuthorization exportReader() {
+        return new JdbcDocumentAuthorization(sessions,
+                new JdbcDocumentAuthorization.RoleMapping(Set.of(),Set.of()));
+    }
+
+    private UUID exportDocument(String action) throws SQLException {
+        UUID document=UUID.randomUUID();
+        try(Connection c=open();var d=c.prepareStatement("INSERT INTO DOCUMENT VALUES (?,?)");
+                var g=c.prepareStatement("INSERT INTO DOCUMENT_GRANT VALUES (?,?,?,TRUE,?)")) {
+            d.setString(1,document.toString());d.setString(2,user.toString());d.executeUpdate();
+            g.setString(1,document.toString());g.setString(2,user.toString());
+            g.setString(3,action);g.setString(4,user.toString());g.executeUpdate();
+        }
+        return document;
+    }
+
+    private int activeExports(Connection c,UUID document) throws SQLException {
+        try(var s=c.prepareStatement("SELECT COUNT(*) FROM DOCUMENT_GRANT WHERE document_id=? AND user_id=? AND action='EXPORT' AND active=TRUE")) {
+            s.setString(1,document.toString());s.setString(2,user.toString());
+            try(var r=s.executeQuery()){assertTrue(r.next());return r.getInt(1);}
+        }
+    }
+
+    // Grant writers coordinate through DOCUMENT, following the approved lock order.
+    private void revokeExport(Connection c,UUID document) throws SQLException {
+        try(var s=c.prepareStatement("SELECT id FROM DOCUMENT WHERE id=? FOR UPDATE")) {
+            s.setString(1,document.toString());try(var r=s.executeQuery()){assertTrue(r.next());}
+        }
+        try(var s=c.prepareStatement("UPDATE DOCUMENT_GRANT SET active=FALSE WHERE document_id=? AND user_id=? AND action='EXPORT'")) {
+            s.setString(1,document.toString());s.setString(2,user.toString());assertEquals(1,s.executeUpdate());
+        }
+    }
+
+    @Test void exportProjectionSeparatesIdentityResourceAndExactVersionOnRealMySql() throws Exception {
+        String token=login();UUID document=exportDocument("EXPORT"),managed=exportDocument("MANAGE_GRANTS");
+        UUID version=UUID.randomUUID();var reader=exportReader();var policy=new DocumentAuthorizationPolicy();
+        var approved=new ExportTarget(document,version,true,version);
+        try(Connection c=open()) {
+            c.setAutoCommit(false);
+            assertNull(reader.readCurrentExportAccess(c,"invalid",document));c.rollback();
+            var missing=reader.readCurrentExportAccess(c,token,UUID.randomUUID());
+            assertNotNull(missing);assertEquals(user,missing.userId());assertTrue(missing.grants().isEmpty());c.commit();
+            var access=reader.readCurrentExportAccess(c,token,document);
+            assertEquals(Set.of(Grant.EXPORT),access.grants());
+            assertEquals(Decision.ALLOW,policy.authorizeExport(access,document,version,approved));
+            assertEquals(Decision.NOT_FOUND,policy.authorizeExport(access,document,version,
+                    new ExportTarget(document,version,true,UUID.randomUUID())));c.commit();
+            var management=reader.readCurrentExportAccess(c,token,managed);
+            assertEquals(Set.of(Grant.MANAGE_GRANTS),management.grants());
+            assertEquals(Decision.NOT_FOUND,policy.authorizeExport(management,managed,version,
+                    new ExportTarget(managed,version,true,version)));
+            assertEquals(Decision.NOT_FOUND,policy.authorizeExport(access,managed,version,
+                    new ExportTarget(managed,version,true,version)));c.commit();
+            sessions.logout(token);
+            assertNull(reader.readCurrentExportAccess(c,token,document));c.rollback();
+        }
+    }
+
+    @Test void exportLockingReadSeesCommittedRevocationDespiteOlderRepeatableReadSnapshot() throws Exception {
+        String token=login();UUID document=exportDocument("EXPORT");var reader=exportReader();
+        try(Connection oldSnapshot=open();Connection writer=open()) {
+            oldSnapshot.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+            oldSnapshot.setAutoCommit(false);writer.setAutoCommit(false);
+            assertEquals(1,activeExports(oldSnapshot,document)); // Establish the InnoDB consistent-read snapshot.
+            revokeExport(writer,document);writer.commit();
+            assertEquals(1,activeExports(oldSnapshot,document)); // Prove this ordinary read is still stale.
+            var current=reader.readCurrentExportAccess(oldSnapshot,token,document);
+            assertNotNull(current);assertTrue(current.grants().isEmpty());
+            UUID version=UUID.randomUUID();
+            assertEquals(Decision.NOT_FOUND,new DocumentAuthorizationPolicy().authorizeExport(current,
+                    document,version,new ExportTarget(document,version,true,version)));
+            assertFalse(oldSnapshot.getAutoCommit());oldSnapshot.rollback();
+        }
+    }
+
+    @Test void exportReaderRetainsLocksUntilCallerEndsTransactionThenAllowsRevocation() throws Exception {
+        String token=login();UUID document=exportDocument("EXPORT");var reader=exportReader();
+        try(Connection owner=open();Connection writer=open()) {
+            owner.setAutoCommit(false);writer.setAutoCommit(false);
+            try(var s=writer.createStatement()){s.execute("SET SESSION innodb_lock_wait_timeout=1");}
+            assertEquals(Set.of(Grant.EXPORT),reader.readCurrentExportAccess(owner,token,document).grants());
+            try {
+                SQLException blocked=assertThrows(SQLException.class,()->revokeExport(writer,document));
+                assertEquals(1205,blocked.getErrorCode(),"Expected a real InnoDB lock wait timeout");
+                writer.rollback();assertFalse(owner.getAutoCommit());
+            } finally {owner.rollback();}
+            revokeExport(writer,document);writer.commit();
+            assertTrue(reader.readCurrentExportAccess(owner,token,document).grants().isEmpty());owner.commit();
+        }
+    }
 
     private int count(String table, String column, UUID id) throws SQLException {
         try(Connection c=open();var s=c.prepareStatement("SELECT COUNT(*) FROM "+table+" WHERE "+column+"=?")) {
