@@ -96,13 +96,16 @@ public final class JdbcDocumentStore {
         }
     }
 
-    public DocumentVersionStatus parentStatus(Connection connection, UUID parentVersionId) throws SQLException {
+    /** Parent lookup scoped to the same document; a parent from another document is not valid. */
+    public DocumentVersionStatus parentStatus(Connection connection, UUID documentId, UUID parentVersionId)
+            throws SQLException {
         if (parentVersionId == null) {
             return null;
         }
         try (PreparedStatement statement = connection.prepareStatement(
-                "SELECT status FROM DOCUMENT_VERSION WHERE id=?")) {
-            statement.setString(1, parentVersionId.toString());
+                "SELECT status FROM DOCUMENT_VERSION WHERE document_id=? AND id=?")) {
+            statement.setString(1, documentId.toString());
+            statement.setString(2, parentVersionId.toString());
             try (ResultSet result = statement.executeQuery()) {
                 return result.next() ? DocumentVersionStatus.valueOf(result.getString(1)) : null;
             }
@@ -140,6 +143,22 @@ public final class JdbcDocumentStore {
             if (statement.executeUpdate() != 1) {
                 throw new SQLException("Version update affected no row");
             }
+        }
+    }
+
+    /**
+     * Clears the active generation pointer only when it still names the completing attempt.
+     * Returns false when the pointer changed, so the caller can fail closed instead of
+     * overwriting a newer attempt.
+     */
+    public boolean clearActiveGeneration(Connection connection, UUID versionId, UUID generationTaskId)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE DOCUMENT_VERSION SET active_generation_task_id=NULL "
+                        + "WHERE id=? AND active_generation_task_id=?")) {
+            statement.setString(1, versionId.toString());
+            statement.setString(2, generationTaskId.toString());
+            return statement.executeUpdate() == 1;
         }
     }
 

@@ -326,6 +326,61 @@ class JdbcDraftServiceTest {
         }
     }
 
+    @Test
+    void confirmationSnapshotsStayAppendOnlyAcrossLaterContentChanges() throws Exception {
+        try (var db = new SyntheticDatabase()) {
+            var created = create(db);
+            var service = db.draftService();
+            String token = db.login();
+
+            service.saveDraft(token, created.documentId(), created.versionId(),
+                    DraftPatchParser.parse("{\"expectedRevision\":0,\"factText\":\"fictional original\"}"));
+            var first = service.confirm(token, created.documentId(), created.versionId(), 1);
+
+            service.saveDraft(token, created.documentId(), created.versionId(),
+                    DraftPatchParser.parse("{\"expectedRevision\":2,\"factText\":\"fictional revised\"}"));
+            var second = service.confirm(token, created.documentId(), created.versionId(), 3);
+
+            assertNotEquals(first.snapshotId(), second.snapshotId());
+            assertEquals(2, db.count("CONFIRMED_SNAPSHOT"));
+
+            var firstSnapshot = service.readSnapshot(token, created.documentId(), created.versionId(),
+                    first.snapshotId());
+            assertEquals("fictional original", firstSnapshot.factText());
+            assertEquals(1, firstSnapshot.sourceRevision());
+
+            var secondSnapshot = service.readSnapshot(token, created.documentId(), created.versionId(),
+                    second.snapshotId());
+            assertEquals("fictional revised", secondSnapshot.factText());
+            assertEquals(3, secondSnapshot.sourceRevision());
+            assertEquals(second.snapshotId(),
+                    service.readVersion(token, created.documentId(), created.versionId()).currentSnapshotId());
+        }
+    }
+
+    @Test
+    void manualBodyParentMustBelongToTheSameDocument() throws Exception {
+        try (var db = new SyntheticDatabase()) {
+            var created = create(db);
+            var service = db.draftService();
+            String token = db.login();
+
+            UUID otherDocument = db.newDocument();
+            UUID foreignParent = db.insertVersion(new SyntheticDatabase.VersionSpec(otherDocument, 1,
+                    DocumentVersionStatus.APPROVED, 4, UUID.randomUUID(), null, null, null,
+                    "fictional foreign facts", null, null));
+            UUID child = db.insertVersion(new SyntheticDatabase.VersionSpec(created.documentId(), 2,
+                    DocumentVersionStatus.DRAFT, 0, UUID.randomUUID(), foreignParent, null, null,
+                    null, null, null));
+
+            assertEquals(DocumentCommandException.Code.INVALID_REQUEST,
+                    assertThrows(DocumentCommandException.class, () -> service.saveDraft(token,
+                            created.documentId(), child,
+                            DraftPatchParser.parse("{\"expectedRevision\":0,"
+                                    + "\"manualBody\":\"fictional manual body\"}"))).code());
+        }
+    }
+
     private static JdbcDraftService.CreatedDocument create(SyntheticDatabase db) {
         UUID template = UUID.randomUUID();
         db.publishedTemplates.add(template);

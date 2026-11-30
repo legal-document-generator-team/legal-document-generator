@@ -24,9 +24,10 @@ import java.util.UUID;
  * constraints on version/task and task/decision keep concurrency safe. A duplicate or stale
  * decision never produces a second effective result.</p>
  *
- * <p>Generation results enter review either through {@link #openReviewTask(Connection, UUID, UUID, UUID)}
- * inside 陈's task transaction, or through {@link #submitForReview} for an already confirmed
- * snapshot. Neither path grants document permission.</p>
+ * <p>Generation results enter review either through
+ * {@link #openReviewTask(Connection, GenerationHandoff)} inside 陈's task transaction, or through
+ * {@link #submitForReview} for an already confirmed snapshot. Neither path grants document
+ * permission.</p>
  */
 public final class JdbcReviewService {
     private final JdbcSessionService.Connections connections;
@@ -72,11 +73,14 @@ public final class JdbcReviewService {
      */
     public OpenedReviewTask submitForReview(String token, UUID documentId, UUID versionId,
                                             long expectedRevision, UUID snapshotId, UUID reviewerId) {
-        if (snapshotId == null || reviewerId == null) {
+        if (snapshotId == null || reviewerId == null || expectedRevision < 0) {
             throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
         }
         return inTransaction(connection -> {
             sessions.authenticate(connection, token);
+            // Lock the candidate account/roles before DOCUMENT locks. The authoritative decision
+            // is repeated with locking reads after the actor's own authorization below.
+            eligibility.lockCandidate(connection, reviewerId);
             requireAllowed(authorization.authorize(connection, token, documentId, Operation.SUBMIT_REVIEW, null));
             DocumentVersion version = documents.lockVersion(connection, documentId, versionId);
             if (version == null) {
@@ -94,7 +98,9 @@ public final class JdbcReviewService {
             if (!snapshotId.equals(version.currentSnapshotId())) {
                 throw new DocumentCommandException(Code.ILLEGAL_STATE, "Snapshot is not the current confirmation");
             }
-            if (!eligibility.eligible(connection, documentId, reviewerId)) {
+            // Locking re-check: a disable, role change or REVIEW revocation cannot commit between
+            // this decision and the REVIEW_TASK insert in this transaction.
+            if (!eligibility.eligibleForAssignment(connection, documentId, reviewerId)) {
                 throw ineligibleReviewer();
             }
             if (reviewStore.taskExists(connection, versionId)) {
@@ -109,15 +115,72 @@ public final class JdbcReviewService {
     }
 
     /**
-     * Caller-owned primitive for 陈's generation handoff (T30-D01). Call it in the same
-     * transaction that fixes the generated body and the reviewer decision. A CONFIRMED version
-     * is moved to PENDING_REVIEW with a new revision; an already PENDING_REVIEW version keeps it.
-     * The caller commits; any failure rolls back the task, state and body together.
+     * Generation-result handoff guard. The caller passes the revision, confirmed snapshot and
+     * generation attempt token it observed when the result was produced. A late result whose
+     * version has advanced, whose confirmation pointer moved, or whose attempt token is no longer
+     * the active one is rejected before any review task or version state is written.
      */
+    public record GenerationHandoff(UUID documentId, UUID versionId, UUID snapshotId,
+                                    UUID generationTaskId, long expectedRevision, UUID reviewerId) {
+        public GenerationHandoff {
+            Objects.requireNonNull(documentId, "documentId");
+            Objects.requireNonNull(versionId, "versionId");
+            Objects.requireNonNull(snapshotId, "snapshotId");
+            Objects.requireNonNull(generationTaskId, "generationTaskId");
+            Objects.requireNonNull(reviewerId, "reviewerId");
+            if (expectedRevision < 0) {
+                throw new IllegalArgumentException("expectedRevision must be non-negative");
+            }
+        }
+
+        @Override
+        public String toString() {
+            return "GenerationHandoff[documentId=" + documentId + ", versionId=" + versionId
+                    + ", expectedRevision=" + expectedRevision + ", snapshotAndTask=redacted]";
+        }
+    }
+
+    /**
+     * Legacy primitive retained for source compatibility with 陈's T30-D01 branch. It proves
+     * version ownership, state, reviewer eligibility and the no-duplicate-task rule, but cannot
+     * prove which generation attempt produced the result. New callers must use
+     * {@link #openReviewTask(Connection, GenerationHandoff)}; this overload is rejected while an
+     * active generation pointer is set.
+     */
+    @Deprecated(forRemoval = true)
     public OpenedReviewTask openReviewTask(Connection connection, UUID documentId, UUID versionId,
                                            UUID reviewerId) throws SQLException {
+        return openReviewTask(connection, documentId, versionId, reviewerId, null);
+    }
+
+    /**
+     * Caller-owned guarded primitive for 陈's generation handoff (T30-D01). Call it in the same
+     * transaction that fixes the generated body and clears the generation task. Validation and
+     * writes happen under the locks below; the caller commits, and any exception rolls back the
+     * body, version state, active pointer and review task together.
+     *
+     * <p>Lock order: USER_ACCOUNT(candidate) -> USER_ROLE -> DOCUMENT -> DOCUMENT_GRANT ->
+     * DOCUMENT_VERSION -> REVIEW_TASK. The caller must additionally verify, in this transaction
+     * and before calling, that the AI_TASK is still the current attempt, is not past its deadline
+     * and may commit; DOCUMENT_VERSION only proves revision, snapshot and active-pointer
+     * consistency.</p>
+     */
+    public OpenedReviewTask openReviewTask(Connection connection, GenerationHandoff handoff)
+            throws SQLException {
+        Objects.requireNonNull(handoff, "handoff");
+        return openReviewTask(connection, handoff.documentId(), handoff.versionId(),
+                handoff.reviewerId(), handoff);
+    }
+
+    private OpenedReviewTask openReviewTask(Connection connection, UUID documentId, UUID versionId,
+                                            UUID reviewerId, GenerationHandoff guard) throws SQLException {
         Objects.requireNonNull(connection, "connection");
-        if (!eligibility.eligible(connection, documentId, reviewerId)) {
+        if (documentId == null || versionId == null || reviewerId == null) {
+            throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
+        }
+        // Locking check: a candidate cannot be disabled or lose roles/grants between the
+        // qualification decision and the REVIEW_TASK insert in this transaction.
+        if (!eligibility.eligibleForAssignment(connection, documentId, reviewerId)) {
             throw ineligibleReviewer();
         }
         DocumentVersion version = documents.lockVersion(connection, documentId, versionId);
@@ -128,6 +191,23 @@ public final class JdbcReviewService {
                 && version.status() != DocumentVersionStatus.PENDING_REVIEW) {
             throw new DocumentCommandException(Code.ILLEGAL_STATE, "Version cannot enter review");
         }
+        if (guard != null) {
+            if (version.revision() != guard.expectedRevision()) {
+                throw conflict();
+            }
+            if (!guard.snapshotId().equals(version.currentSnapshotId())) {
+                throw new DocumentCommandException(Code.ILLEGAL_STATE,
+                        "Generation result does not match the current confirmed snapshot");
+            }
+            UUID active = version.activeGenerationTaskId();
+            if (active != null && !guard.generationTaskId().equals(active)) {
+                throw new DocumentCommandException(Code.ILLEGAL_STATE,
+                        "Generation attempt is no longer current");
+            }
+        } else if (version.hasActiveGeneration()) {
+            throw new DocumentCommandException(Code.ILLEGAL_STATE,
+                    "An active generation result must identify its attempt");
+        }
         if (reviewStore.taskExists(connection, versionId)) {
             throw new DocumentCommandException(Code.ILLEGAL_STATE, "A review task already exists");
         }
@@ -135,6 +215,11 @@ public final class JdbcReviewService {
         if (version.status() == DocumentVersionStatus.CONFIRMED) {
             revision++;
             documents.updateState(connection, versionId, DocumentVersionStatus.PENDING_REVIEW, revision);
+        }
+        if (guard != null && version.activeGenerationTaskId() != null
+                && !documents.clearActiveGeneration(connection, versionId, guard.generationTaskId())) {
+            throw new DocumentCommandException(Code.ILLEGAL_STATE,
+                    "Generation attempt is no longer current");
         }
         UUID reviewTaskId = UUID.randomUUID();
         insertTask(connection, reviewTaskId, versionId, reviewerId);
@@ -147,7 +232,7 @@ public final class JdbcReviewService {
      */
     public DecisionResult decide(String token, UUID reviewTaskId, long expectedRevision,
                                  ReviewDecisionValue decision, String opinion) {
-        if (reviewTaskId == null || decision == null) {
+        if (reviewTaskId == null || decision == null || expectedRevision < 0) {
             throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
         }
         String normalizedOpinion = opinion == null ? null : opinion.strip();

@@ -276,6 +276,136 @@ class JdbcReviewServiceTest {
     }
 
     @Test
+    void submitForReviewRejectsADisabledDeroledOrRevokedReviewerWithoutWriting() throws Exception {
+        try (var db = new SyntheticDatabase()) {
+            var fixture = confirmedFixture(db);
+            var review = db.reviewService(new CapturingAudit());
+
+            disableGrant(db, fixture.documentId(), fixture.reviewer(), "REVIEW");
+            assertIneligible(() -> review.submitForReview(fixture.creatorToken(), fixture.documentId(),
+                    fixture.versionId(), fixture.revision(), fixture.snapshotId(), fixture.reviewer()));
+            enableGrant(db, fixture.documentId(), fixture.reviewer(), "REVIEW");
+
+            db.execute("DELETE FROM USER_ROLE WHERE user_id='" + fixture.reviewer() + "'");
+            assertIneligible(() -> review.submitForReview(fixture.creatorToken(), fixture.documentId(),
+                    fixture.versionId(), fixture.revision(), fixture.snapshotId(), fixture.reviewer()));
+
+            db.assignRole(fixture.reviewer(), SyntheticDatabase.REVIEWER_ROLE);
+            db.sessions.setAccountEnabled(fixture.reviewer(), false);
+            assertIneligible(() -> review.submitForReview(fixture.creatorToken(), fixture.documentId(),
+                    fixture.versionId(), fixture.revision(), fixture.snapshotId(), fixture.reviewer()));
+
+            assertEquals(0, count(db, "REVIEW_TASK"));
+            assertEquals(DocumentVersionStatus.CONFIRMED,
+                    versionState(db, fixture.versionId()).status());
+        }
+    }
+
+    @Test
+    void concurrentSubmissionsCreateAtMostOneTaskAndOneStateTransition() throws Exception {
+        try (var db = new SyntheticDatabase()) {
+            var fixture = confirmedFixture(db);
+            var review = db.reviewService(new CapturingAudit());
+
+            List<Object> results = runTogether(
+                    () -> review.submitForReview(fixture.creatorToken(), fixture.documentId(),
+                            fixture.versionId(), fixture.revision(), fixture.snapshotId(), fixture.reviewer()),
+                    () -> review.submitForReview(fixture.creatorToken(), fixture.documentId(),
+                            fixture.versionId(), fixture.revision(), fixture.snapshotId(), fixture.reviewer()));
+
+            assertEquals(1, results.stream()
+                    .filter(JdbcReviewService.OpenedReviewTask.class::isInstance).count());
+            assertEquals(1, results.stream()
+                    .filter(DocumentCommandException.class::isInstance).count());
+            assertEquals(1, count(db, "REVIEW_TASK"));
+            var state = versionState(db, fixture.versionId());
+            assertEquals(DocumentVersionStatus.PENDING_REVIEW, state.status());
+            assertEquals(fixture.revision() + 1, state.revision());
+        }
+    }
+
+    @Test
+    void guardedGenerationHandoffRejectsStaleResultsAndClearsTheMatchingPointer() throws Exception {
+        try (var db = new SyntheticDatabase()) {
+            UUID document = db.newDocument();
+            UUID snapshot = UUID.randomUUID();
+            UUID attempt = UUID.randomUUID();
+            UUID version = db.insertVersion(new SyntheticDatabase.VersionSpec(document, 1,
+                    DocumentVersionStatus.CONFIRMED, 4, UUID.randomUUID(), null, snapshot, attempt,
+                    "fictional generated body", "[{\"code\":\"fictional_field\"}]", null));
+            UUID reviewer = eligibleReviewer(db, document);
+            var review = db.reviewService(new CapturingAudit());
+
+            try (Connection connection = db.open()) {
+                connection.setAutoCommit(false);
+                assertEquals(DocumentCommandException.Code.REVISION_CONFLICT,
+                        assertThrows(DocumentCommandException.class, () -> review.openReviewTask(connection,
+                                new JdbcReviewService.GenerationHandoff(document, version, snapshot, attempt,
+                                        3, reviewer))).code());
+                assertEquals(DocumentCommandException.Code.ILLEGAL_STATE,
+                        assertThrows(DocumentCommandException.class, () -> review.openReviewTask(connection,
+                                new JdbcReviewService.GenerationHandoff(document, version, UUID.randomUUID(),
+                                        attempt, 4, reviewer))).code());
+                assertEquals(DocumentCommandException.Code.ILLEGAL_STATE,
+                        assertThrows(DocumentCommandException.class, () -> review.openReviewTask(connection,
+                                new JdbcReviewService.GenerationHandoff(document, version, snapshot,
+                                        UUID.randomUUID(), 4, reviewer))).code());
+                connection.rollback();
+            }
+            assertEquals(0, count(db, "REVIEW_TASK"));
+            assertEquals(DocumentVersionStatus.CONFIRMED, versionState(db, version).status());
+            assertEquals(attempt, activeGenerationTask(db, version));
+
+            try (Connection connection = db.open()) {
+                connection.setAutoCommit(false);
+                var opened = review.openReviewTask(connection,
+                        new JdbcReviewService.GenerationHandoff(document, version, snapshot, attempt, 4, reviewer));
+                assertEquals(DocumentVersionStatus.PENDING_REVIEW, opened.status());
+                assertEquals(5, opened.revision());
+                connection.rollback();
+            }
+            assertEquals(0, count(db, "REVIEW_TASK"));
+            assertEquals(DocumentVersionStatus.CONFIRMED, versionState(db, version).status());
+            assertEquals(attempt, activeGenerationTask(db, version));
+
+            try (Connection connection = db.open()) {
+                connection.setAutoCommit(false);
+                review.openReviewTask(connection,
+                        new JdbcReviewService.GenerationHandoff(document, version, snapshot, attempt, 4, reviewer));
+                connection.commit();
+            }
+            assertEquals(1, count(db, "REVIEW_TASK"));
+            assertEquals(DocumentVersionStatus.PENDING_REVIEW, versionState(db, version).status());
+            assertEquals(5, versionState(db, version).revision());
+            assertNull(activeGenerationTask(db, version));
+        }
+    }
+
+    @Test
+    @SuppressWarnings("removal")
+    void legacyHandoffRefusesAnUnidentifiedActiveGenerationAttempt() throws Exception {
+        try (var db = new SyntheticDatabase()) {
+            UUID document = db.newDocument();
+            UUID version = db.insertVersion(new SyntheticDatabase.VersionSpec(document, 1,
+                    DocumentVersionStatus.CONFIRMED, 4, UUID.randomUUID(), null, UUID.randomUUID(),
+                    UUID.randomUUID(), "fictional generated body", null, null));
+            UUID reviewer = eligibleReviewer(db, document);
+            var review = db.reviewService(new CapturingAudit());
+
+            try (Connection connection = db.open()) {
+                connection.setAutoCommit(false);
+                assertEquals(DocumentCommandException.Code.ILLEGAL_STATE,
+                        assertThrows(DocumentCommandException.class,
+                                () -> review.openReviewTask(connection, document, version, reviewer)).code());
+                connection.rollback();
+            }
+            assertEquals(0, count(db, "REVIEW_TASK"));
+            assertEquals(DocumentVersionStatus.CONFIRMED, versionState(db, version).status());
+        }
+    }
+
+    @Test
+    @SuppressWarnings("removal")
     void generationHandoffPrimitiveCommitsAndRollsBackWithItsCaller() throws Exception {
         try (var db = new SyntheticDatabase()) {
             UUID document = db.newDocument();
@@ -315,6 +445,49 @@ class JdbcReviewServiceTest {
                 connection.rollback();
             }
             assertEquals(1, count(db, "REVIEW_TASK"));
+        }
+    }
+
+    private record ConfirmedFixture(String creatorToken, UUID documentId, UUID versionId,
+                                    long revision, UUID snapshotId, UUID reviewer) {
+    }
+
+    private static ConfirmedFixture confirmedFixture(SyntheticDatabase db) throws Exception {
+        UUID template = UUID.randomUUID();
+        db.publishedTemplates.add(template);
+        var draft = db.draftService();
+        String creator = db.login();
+        var created = draft.createDocument(creator, template);
+        draft.saveDraft(creator, created.documentId(), created.versionId(),
+                DraftPatchParser.parse("{\"expectedRevision\":0,\"factText\":\"fictional confirmed facts\"}"));
+        var confirmed = draft.confirm(creator, created.documentId(), created.versionId(), 1);
+        UUID reviewer = eligibleReviewer(db, created.documentId());
+        return new ConfirmedFixture(creator, created.documentId(), created.versionId(),
+                confirmed.revision(), confirmed.snapshotId(), reviewer);
+    }
+
+    private static UUID eligibleReviewer(SyntheticDatabase db, UUID documentId) throws SQLException {
+        UUID reviewer = db.newUser("synthetic-reviewer");
+        db.assignRole(reviewer, SyntheticDatabase.REVIEWER_ROLE);
+        db.grant(documentId, reviewer, "VIEW");
+        db.grant(documentId, reviewer, "REVIEW");
+        return reviewer;
+    }
+
+    private static void assertIneligible(org.junit.jupiter.api.function.Executable action) {
+        assertEquals(DocumentCommandException.Code.REVIEWER_INELIGIBLE,
+                assertThrows(DocumentCommandException.class, action).code());
+    }
+
+    private static UUID activeGenerationTask(SyntheticDatabase db, UUID versionId) throws SQLException {
+        try (Connection connection = db.open(); PreparedStatement statement = connection.prepareStatement(
+                "SELECT active_generation_task_id FROM DOCUMENT_VERSION WHERE id=?")) {
+            statement.setString(1, versionId.toString());
+            try (ResultSet result = statement.executeQuery()) {
+                assertTrue(result.next());
+                String value = result.getString(1);
+                return value == null ? null : UUID.fromString(value);
+            }
         }
     }
 

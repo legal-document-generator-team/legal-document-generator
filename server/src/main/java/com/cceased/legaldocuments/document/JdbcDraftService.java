@@ -220,7 +220,8 @@ public final class JdbcDraftService {
             throw new DocumentCommandException(Code.INVALID_REQUEST,
                     "manualBody is only accepted for a draft derived from a terminal version");
         }
-        DocumentVersionStatus parent = store.parentStatus(connection, current.parentVersionId());
+        DocumentVersionStatus parent = store.parentStatus(connection, current.documentId(),
+                current.parentVersionId());
         if (parent == null || !parent.terminal()) {
             throw new DocumentCommandException(Code.INVALID_REQUEST,
                     "manualBody is only accepted for a draft derived from a terminal version");
