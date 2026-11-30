@@ -15,17 +15,16 @@
 
 // The team scaffold displays the application title.
 
+import { D01MainPage } from './main/D01MainPage';
+
 @Entry
 @Component
 struct Index {
   build() {
     Column() {
-      Text($r('app.string.EntryAbility_label'))
-        .fontSize($r('app.float.page_text_font_size'))
-        .fontWeight(FontWeight.Medium)
+      D01MainPage()
     }
-    .justifyContent(FlexAlign.Center)
-    .height('100%')
     .width('100%')
+    .height('100%')
   }
 }
