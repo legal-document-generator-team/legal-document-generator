@@ -225,12 +225,47 @@ class RealMySqlSessionIT {
             }
             sessions.insertInitialCreatorGrants(c,document,token);c.commit();
             assertEquals(4,count("DOCUMENT_GRANT","document_id",document));
+            assertEquals(Decision.ACTION_FORBIDDEN,exportReader().authorize(c,token,document,
+                    Operation.MANAGE_GRANTS,null));c.commit();
             try(var s=c.prepareStatement("SELECT action FROM DOCUMENT_GRANT WHERE document_id=?")) {
                 s.setString(1,document.toString());try(var r=s.executeQuery()) {
                     Set<String> rights=new HashSet<>();while(r.next())rights.add(r.getString(1));
                     assertEquals(Set.of("VIEW","EDIT","GENERATE","EXPORT"),rights);
                 }
             }
+        }
+    }
+
+    @Test void currentManagementGrantIsDocumentScopedAndRevocationPreservesHistoryOnRealMySql() throws Exception {
+        String token=login();UUID managed=exportDocument("MANAGE_GRANTS"),other=exportDocument("EXPORT");
+        UUID version=UUID.randomUUID();var auth=exportReader();
+        try(Connection c=open();Connection writer=open()) {
+            c.setAutoCommit(false);writer.setAutoCommit(false);
+            assertEquals(Decision.ALLOW,auth.authorize(c,token,managed,Operation.MANAGE_GRANTS,null));
+            assertEquals(Decision.ALLOW,auth.authorize(c,token,managed,Operation.QUERY_REVIEWERS,null));
+            assertEquals(Decision.NOT_FOUND,auth.authorize(c,token,managed,Operation.VIEW,null));
+            assertEquals(Decision.NOT_FOUND,auth.authorizeExport(c,token,managed,version,
+                    new ExportTarget(managed,version,true,version)));
+            assertEquals(Decision.NOT_FOUND,auth.authorize(c,token,other,Operation.MANAGE_GRANTS,null));
+            assertEquals(Decision.NOT_FOUND,auth.authorize(c,token,other,Operation.QUERY_REVIEWERS,null));c.commit();
+            try(var lock=writer.prepareStatement("SELECT id FROM DOCUMENT WHERE id=? FOR UPDATE")) {
+                lock.setString(1,managed.toString());try(var rows=lock.executeQuery()){assertTrue(rows.next());}
+            }
+            try(var revoke=writer.prepareStatement("UPDATE DOCUMENT_GRANT SET active=FALSE WHERE document_id=? AND user_id=? AND action='MANAGE_GRANTS'")) {
+                revoke.setString(1,managed.toString());revoke.setString(2,user.toString());assertEquals(1,revoke.executeUpdate());
+            }
+            writer.commit();
+            assertEquals(Decision.NOT_FOUND,auth.authorize(c,token,managed,Operation.MANAGE_GRANTS,null));
+            assertEquals(Decision.NOT_FOUND,auth.authorize(c,token,managed,Operation.QUERY_REVIEWERS,null));c.commit();
+            // Revocation denies subsequent queries without deleting the original grant/document.
+            assertEquals(1,count("DOCUMENT","id",managed));
+            assertEquals(1,count("DOCUMENT_GRANT","document_id",managed));
+            try(var history=c.prepareStatement("SELECT active,granted_by FROM DOCUMENT_GRANT WHERE document_id=? AND user_id=?")) {
+                history.setString(1,managed.toString());history.setString(2,user.toString());
+                try(var rows=history.executeQuery()){assertTrue(rows.next());assertFalse(rows.getBoolean(1));
+                    assertEquals(user.toString(),rows.getString(2));assertFalse(rows.next());}
+            }
+            c.rollback();
         }
     }
 
@@ -269,6 +304,13 @@ class RealMySqlSessionIT {
     }
 
     @Test void restControllerLoginMeAndLogoutUseActualHttpsAndRealMySql(@TempDir Path temporary) throws Exception {
+        // The real configuration bean must use the same approved test destination and account.
+        // Never include either credential value in assertion output if configuration differs.
+        for(String setting:List.of("URL","USER","PASSWORD")) {
+            if(!Objects.equals(System.getenv("LEGAL_MYSQL_TEST_"+setting),System.getenv("LEGAL_DB_"+setting))) {
+                throw new IllegalStateException("Runtime session configuration must match approved test settings");
+            }
+        }
         Path keys=temporary.resolve("synthetic-session-https.p12");
         String keyPassword=UUID.randomUUID().toString();
         Path keytool=Path.of(System.getProperty("java.home"),"bin","keytool");
@@ -286,10 +328,19 @@ class RealMySqlSessionIT {
         HttpClient client=HttpClient.newBuilder().sslContext(tls).build();
         var json=JsonMapper.builder().build();
         try(var app=new SpringApplicationBuilder(LegalDocumentApplication.class)
-                .initializers(context->context.getBeanFactory().registerSingleton("testSessionService",sessions))
                 .properties("server.port=0","server.address=127.0.0.1","spring.main.banner-mode=off")
-                .run("--server.ssl.enabled=true","--server.ssl.key-store="+keys.toUri(),
+                .run("--legal.auth.enabled=true","--server.ssl.enabled=true","--server.ssl.key-store="+keys.toUri(),
                         "--server.ssl.key-store-type=PKCS12","--server.ssl.key-store-password="+keyPassword)) {
+            // Spring properties can override environment variables; check the effective values
+            // before the lazy JDBC connection is opened by the first session request.
+            for(String setting:List.of("URL","USER","PASSWORD")) {
+                if(!Objects.equals(System.getenv("LEGAL_MYSQL_TEST_"+setting),
+                        app.getEnvironment().getProperty("LEGAL_DB_"+setting))) {
+                    throw new IllegalStateException("Effective session configuration must match approved test settings");
+                }
+            }
+            // Exercise production configuration, rather than registering a replacement service.
+            assertNotSame(sessions,app.getBean(JdbcSessionService.class));
             String base="https://localhost:"+app.getEnvironment().getProperty("local.server.port");
             var multipart=client.send(HttpRequest.newBuilder(URI.create(base+"/api/v1/sessions"))
                     .header("Content-Type","multipart/form-data")
