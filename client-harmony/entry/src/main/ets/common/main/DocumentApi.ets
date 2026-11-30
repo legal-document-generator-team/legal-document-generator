@@ -309,4 +309,15 @@ export class DocumentApi {
     }
     return response;
   }
+
+  // Used by SessionRestorer to verify a restored token; the response body is not needed yet.
+  async getMe(): Promise<void> {
+    const response: TransportResponse = await this.client.request({
+      method: 'GET',
+      path: '/api/v1/me'
+    });
+    if (!isSuccess(response.status)) {
+      throw parseFailure(response);
+    }
+  }
 }
