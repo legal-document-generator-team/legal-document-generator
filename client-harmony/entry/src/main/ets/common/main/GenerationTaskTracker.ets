@@ -81,7 +81,10 @@ export class GenerationTaskTracker {
       this.stateValue = 'queued';
     } catch (error) {
       this.stateValue = 'idle';
-      throw error;
+      if (error instanceof Error) {
+        throw error;
+      }
+      throw new Error('generation submission failed');
     }
   }
 

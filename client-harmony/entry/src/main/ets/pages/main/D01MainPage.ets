@@ -1,54 +1,547 @@
-import { describeFlow, FlowSnapshot, FlowViewState } from '../../common/main/MainFlowViewState';
+import { D01FlowModel } from '../../common/main/D01FlowModel';
+import type { DocumentSummary, ReviewerSummary } from '../../common/main/D01FlowContracts';
+import type { ReviewedElement } from '../../common/main/ElementReviewModel';
+import type { ValidationIssue } from '../../common/main/DraftValidationGate';
+import {
+  FakeD01Backend,
+  FakeSessionContext,
+  FakeToken,
+  FakeTokenStorage
+} from '../../common/dev/FakeD01Backend';
 
-// D01 main flow page skeleton. The page renders the shared flow state model; real
-// login, document loading and actions are enabled once the API origin and upstream
-// session/version contracts are connected and verified on a device.
+// The page is wired to the development fake backend on purpose. It must be replaced
+// with an adapter over DocumentApi before any device or integration test.
+function createDemoFlow(): D01FlowModel {
+  const token: FakeToken = new FakeToken();
+  const backend: FakeD01Backend = new FakeD01Backend(token);
+  const storage: FakeTokenStorage = new FakeTokenStorage(token);
+  const context: FakeSessionContext = new FakeSessionContext(token);
+  let counter: number = 0;
+  const nextKey: () => string = (): string => {
+    counter = counter + 1;
+    return 'd01-demo-' + Date.now().toString() + '-' + counter.toString();
+  };
+  return new D01FlowModel({
+    auth: backend,
+    documents: backend,
+    draft: backend,
+    validation: backend,
+    confirmation: backend,
+    generation: backend,
+    storage: storage,
+    sessionContext: context,
+    templateVersionId: 'tpl-d01-v1',
+    idempotencyKey: nextKey
+  });
+}
+
 @Component
 export struct D01MainPage {
-  @State private session: string = 'anonymous';
-  @State private draft: string = 'saved';
-  @State private validation: string = 'unchecked';
-  @State private generation: string = 'idle';
+  private model: D01FlowModel = createDemoFlow();
+  @State private step: string = 'login';
+  @State private sessionState: string = 'unknown';
+  @State private documents: DocumentSummary[] = [];
+  @State private currentLabel: string = '';
+  @State private draftText: string = '';
+  @State private draftState: string = 'saved';
+  @State private draftError: string = '';
+  @State private elements: ReviewedElement[] = [];
+  @State private pendingCodes: string[] = [];
+  @State private validationState: string = 'unchecked';
+  @State private issues: ValidationIssue[] = [];
+  @State private validationError: string = '';
+  @State private snapshotId: string = '';
+  @State private reviewers: ReviewerSummary[] = [];
+  @State private selectedReviewerId: string = '';
+  @State private generationState: string = 'idle';
+  @State private failureCode: string = '';
+  @State private statusText: string = '';
+  @State private tone: string = 'normal';
+  @State private errorText: string = '';
+  @State private busy: boolean = false;
+  @State private loginName: string = 'demo';
+  @State private loginPassword: string = 'demo123';
 
-  private snapshot(): FlowSnapshot {
-    return {
-      session: this.session,
-      draft: this.draft,
-      validation: this.validation,
-      generation: this.generation
-    };
+  aboutToAppear(): void {
+    this.restoreSession();
   }
 
-  private viewState(): FlowViewState {
-    return describeFlow(this.snapshot());
+  private async restoreSession(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.restore();
+    });
   }
 
-  private toneColor(tone: string): ResourceColor {
-    if (tone === 'error') {
+  private async perform(action: () => Promise<void>): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.busy = true;
+    this.errorText = '';
+    try {
+      await action();
+    } catch (error) {
+      this.errorText = error instanceof Error ? error.message : '操作失败';
+    } finally {
+      this.busy = false;
+      this.sync();
+    }
+  }
+
+  private sync(): void {
+    const view = this.model.flowView();
+    this.step = this.model.step;
+    this.sessionState = this.model.sessionState;
+    this.documents = this.model.documents;
+    this.currentLabel = this.model.currentDocument === null ? '' : this.model.currentDocument.label;
+    this.draftText = this.model.draftText;
+    this.draftState = this.model.draftState;
+    this.draftError = this.model.draftError;
+    this.elements = this.model.elements;
+    this.pendingCodes = this.model.pendingCodes;
+    this.validationState = this.model.validationState;
+    this.issues = this.model.issues;
+    this.validationError = this.model.validationError;
+    this.snapshotId = this.model.snapshotId;
+    this.reviewers = this.model.reviewers;
+    this.selectedReviewerId = this.model.selectedReviewerId;
+    this.generationState = this.model.generationState;
+    this.failureCode = this.model.generationFailureCode;
+    this.statusText = view.statusText;
+    this.tone = view.tone;
+  }
+
+  private toneColor(): ResourceColor {
+    if (this.tone === 'error') {
       return Color.Red;
     }
-    if (tone === 'warning') {
+    if (this.tone === 'warning') {
       return Color.Orange;
     }
     return Color.Green;
   }
 
+  private async doLogin(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.login(this.loginName, this.loginPassword);
+    });
+  }
+
+  private async doLogout(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.logout();
+    });
+  }
+
+  private async doRefreshDocuments(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.refreshDocuments();
+    });
+  }
+
+  private async doCreateDocument(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.createDocument();
+    });
+  }
+
+  private async doOpenDocument(documentId: string, versionId: string): Promise<void> {
+    await this.perform(async () => {
+      await this.model.openDocument(documentId, versionId);
+    });
+  }
+
+  private async doSaveDraft(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.saveDraft();
+    });
+  }
+
+  private async doExtract(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.extract();
+    });
+  }
+
+  private async doSaveElements(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.saveElements();
+    });
+  }
+
+  private async doValidate(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.validate();
+    });
+  }
+
+  private async doConfirm(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.confirm();
+    });
+  }
+
+  private async doGenerate(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.generate();
+    });
+  }
+
+  private async doRefreshGeneration(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.pollGeneration();
+    });
+  }
+
+  private async doRetryGeneration(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.retryGeneration();
+    });
+  }
+
+  private doBack(): void {
+    this.model.backToDocuments();
+    this.sync();
+  }
+
   build() {
-    Column({ space: 16 }) {
-      Text('D01 民事起诉状')
-        .fontSize(22)
-        .fontWeight(FontWeight.Bold)
-      Text(this.viewState().statusText)
-        .fontSize(16)
-        .fontColor(this.toneColor(this.viewState().tone))
-      Text('当前为组件骨架：登录、加载文书与流程操作将在服务地址、会话及上游接口接入并经设备验证后启用。')
-        .fontSize(13)
-        .fontColor(Color.Gray)
-        .textAlign(TextAlign.Start)
+    Column() {
+      if (this.sessionState !== 'authenticated') {
+        this.loginView()
+      } else if (this.step === 'documents') {
+        this.documentsView()
+      } else {
+        this.documentView()
+      }
     }
-    .justifyContent(FlexAlign.Center)
-    .padding(24)
     .width('100%')
     .height('100%')
+    .padding(16)
+    .backgroundColor('#F4F5F7')
+  }
+
+  @Builder
+  loginView() {
+    Scroll() {
+      Column({ space: 14 }) {
+        Text('法律文书辅助生成')
+          .fontSize(24)
+          .fontWeight(FontWeight.Bold)
+        Text('D01 民事起诉状 · 本地演示流程')
+          .fontSize(14)
+          .fontColor(Color.Gray)
+        TextInput({ placeholder: '登录名（演示：demo）', text: this.loginName })
+          .onChange((value: string) => {
+            this.loginName = value;
+          })
+        TextInput({ placeholder: '密码（演示：demo123）', text: this.loginPassword })
+          .type(InputType.Password)
+          .onChange((value: string) => {
+            this.loginPassword = value;
+          })
+        Button('登录')
+          .width('100%')
+          .enabled(!this.busy)
+          .onClick(() => {
+            this.doLogin();
+          })
+        if (this.busy) {
+          Text('正在登录…').fontSize(13).fontColor(Color.Gray)
+        }
+        if (this.errorText !== '') {
+          Text(this.errorText).fontSize(13).fontColor(Color.Red)
+        }
+        Text('当前使用本地模拟后端，不连接真实服务、数据库或模型。')
+          .fontSize(12)
+          .fontColor(Color.Gray)
+      }
+      .width('100%')
+      .padding({ top: 48 })
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  documentsView() {
+    Column({ space: 12 }) {
+      Row({ space: 8 }) {
+        Text('我的文书')
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .layoutWeight(1)
+        Button('刷新').enabled(!this.busy).onClick(() => {
+          this.doRefreshDocuments();
+        })
+        Button('退出').enabled(!this.busy).onClick(() => {
+          this.doLogout();
+        })
+      }
+      .width('100%')
+
+      Button('新建 D01 文书')
+        .width('100%')
+        .enabled(!this.busy)
+        .onClick(() => {
+          this.doCreateDocument();
+        })
+
+      if (this.errorText !== '') {
+        Text(this.errorText).fontSize(13).fontColor(Color.Red)
+      }
+
+      List({ space: 8 }) {
+        ForEach(this.documents, (document: DocumentSummary) => {
+          ListItem() {
+            Column({ space: 4 }) {
+              Text(document.label)
+                .fontSize(16)
+                .fontWeight(FontWeight.Medium)
+              Text('版本 ' + document.versionNo.toString() + ' · ' + document.status)
+                .fontSize(12)
+                .fontColor(Color.Gray)
+            }
+            .alignItems(HorizontalAlign.Start)
+            .padding(12)
+            .width('100%')
+            .backgroundColor(Color.White)
+            .borderRadius(8)
+          }
+          .onClick(() => {
+            this.doOpenDocument(document.documentId, document.versionId);
+          })
+        }, (document: DocumentSummary) => document.documentId)
+      }
+      .width('100%')
+      .layoutWeight(1)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  documentView() {
+    Column({ space: 10 }) {
+      Row({ space: 8 }) {
+        Text(this.currentLabel)
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .layoutWeight(1)
+        Button('返回').enabled(!this.busy).onClick(() => {
+          this.doBack();
+        })
+      }
+      .width('100%')
+
+      Text(this.statusText).fontSize(13).fontColor(this.toneColor())
+
+      if (this.errorText !== '') {
+        Text(this.errorText).fontSize(13).fontColor(Color.Red)
+      }
+
+      Scroll() {
+        Column({ space: 10 }) {
+          if (this.step === 'draft') {
+            this.draftView()
+          }
+          if (this.step === 'elements') {
+            this.elementsView()
+          }
+          if (this.step === 'generating') {
+            this.generatingView()
+          }
+          if (this.step === 'done') {
+            this.doneView()
+          }
+        }
+        .width('100%')
+        .padding({ bottom: 32 })
+      }
+      .width('100%')
+      .layoutWeight(1)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  draftView() {
+    Column({ space: 8 }) {
+      Text('事实描述').fontSize(15).fontWeight(FontWeight.Medium)
+      TextArea({ placeholder: '请输入案件事实（仅使用虚构数据）', text: this.draftText })
+        .height(220)
+        .onChange((value: string) => {
+          this.draftText = value;
+          this.model.editText(value);
+        })
+      Row({ space: 8 }) {
+        Text('保存状态：' + this.draftState)
+          .fontSize(12)
+          .fontColor(Color.Gray)
+          .layoutWeight(1)
+        Button('保存').enabled(!this.busy && this.model.canSave).onClick(() => {
+          this.doSaveDraft();
+        })
+      }
+      .width('100%')
+      if (this.draftError !== '') {
+        Text(this.draftError).fontSize(12).fontColor(Color.Red)
+      }
+      Button('保存并提取候选要素')
+        .width('100%')
+        .enabled(!this.busy && this.model.canExtract)
+        .onClick(() => {
+          this.doExtract();
+        })
+      Text('提取结果只是候选，必须人工核对；当前为本地模拟。')
+        .fontSize(12)
+        .fontColor(Color.Gray)
+    }
+    .width('100%')
+  }
+
+  @Builder
+  elementsView() {
+    Column({ space: 10 }) {
+      Text('候选要素核对').fontSize(15).fontWeight(FontWeight.Medium)
+      if (this.pendingCodes.length > 0) {
+        Text('待补充：' + this.pendingCodes.join('、'))
+          .fontSize(12)
+          .fontColor(Color.Orange)
+      }
+      ForEach(this.elements, (element: ReviewedElement) => {
+        Column({ space: 4 }) {
+          Row({ space: 8 }) {
+            Text(element.code)
+              .fontSize(12)
+              .fontColor(Color.Gray)
+              .layoutWeight(1)
+            Text(element.sourceKind + (element.pending ? ' · 待确认' : ''))
+              .fontSize(11)
+              .fontColor(element.pending ? Color.Orange : Color.Green)
+          }
+          .width('100%')
+          TextInput({ placeholder: '请输入或确认', text: element.value })
+            .onChange((value: string) => {
+              this.model.setElement(element.code, value);
+            })
+        }
+        .alignItems(HorizontalAlign.Start)
+        .padding(10)
+        .width('100%')
+        .backgroundColor(Color.White)
+        .borderRadius(8)
+      }, (element: ReviewedElement) => element.code)
+
+      if (this.snapshotId === '') {
+        Row({ space: 8 }) {
+          Button('保存要素').enabled(!this.busy).onClick(() => {
+            this.doSaveElements();
+          })
+          Button('校验').enabled(!this.busy && this.model.canValidate).onClick(() => {
+            this.doValidate();
+          })
+        }
+        .width('100%')
+
+        if (this.validationState === 'valid') {
+          Text('校验通过，可以确认。').fontSize(13).fontColor(Color.Green)
+        }
+        if (this.issues.length > 0) {
+          Column({ space: 4 }) {
+            ForEach(this.issues, (issue: ValidationIssue) => {
+              Text(issue.kind + ' · ' + issue.code + '：' + issue.message)
+                .fontSize(12)
+                .fontColor(Color.Red)
+            }, (issue: ValidationIssue) => issue.code + issue.kind)
+          }
+          .width('100%')
+        }
+        if (this.validationError !== '') {
+          Text(this.validationError).fontSize(12).fontColor(Color.Red)
+        }
+        Button('确认要素快照')
+          .width('100%')
+          .enabled(!this.busy && this.model.canConfirm)
+          .onClick(() => {
+            this.doConfirm();
+          })
+      } else {
+        Text('已确认快照：' + this.snapshotId)
+          .fontSize(12)
+          .fontColor(Color.Green)
+        Text('选择审核人').fontSize(14).fontWeight(FontWeight.Medium)
+        ForEach(this.reviewers, (reviewer: ReviewerSummary) => {
+          Row({ space: 8 }) {
+            Radio({ value: reviewer.reviewerId, group: 'd01-reviewers' })
+              .checked(this.selectedReviewerId === reviewer.reviewerId)
+              .onChange((checked: boolean) => {
+                if (checked) {
+                  this.model.selectReviewer(reviewer.reviewerId);
+                  this.sync();
+                }
+              })
+            Text(reviewer.displayName).fontSize(14)
+          }
+          .width('100%')
+        }, (reviewer: ReviewerSummary) => reviewer.reviewerId)
+        Button('提交生成任务')
+          .width('100%')
+          .enabled(!this.busy && this.model.canGenerate)
+          .onClick(() => {
+            this.doGenerate();
+          })
+        Text('生成成功后会创建待审版本；审核与下载由 T09.2 接入。')
+          .fontSize(12)
+          .fontColor(Color.Gray)
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  generatingView() {
+    Column({ space: 10 }) {
+      Text('生成任务').fontSize(15).fontWeight(FontWeight.Medium)
+      Text('状态：' + this.generationState).fontSize(14)
+      if (this.failureCode !== '') {
+        Text('失败码：' + this.failureCode).fontSize(12).fontColor(Color.Red)
+      }
+      Row({ space: 8 }) {
+        Button('刷新状态')
+          .enabled(!this.busy && this.model.canRefreshGeneration)
+          .onClick(() => {
+            this.doRefreshGeneration();
+          })
+        Button('重试')
+          .enabled(!this.busy && this.model.canRetry)
+          .onClick(() => {
+            this.doRetryGeneration();
+          })
+      }
+      .width('100%')
+      Text('当前为本地模拟任务；真实模型调用与审核由后续任务接入。')
+        .fontSize(12)
+        .fontColor(Color.Gray)
+    }
+    .width('100%')
+  }
+
+  @Builder
+  doneView() {
+    Column({ space: 10 }) {
+      Text('生成完成，等待审核')
+        .fontSize(18)
+        .fontWeight(FontWeight.Bold)
+      Text('当前为本地模拟流程。审核通过 / 退回与 DOCX 下载属于 T09.2，由陈负责接入。')
+        .fontSize(13)
+        .fontColor(Color.Gray)
+      Button('返回文书列表')
+        .width('100%')
+        .onClick(() => {
+          this.doBack();
+        })
+    }
+    .width('100%')
   }
 }
