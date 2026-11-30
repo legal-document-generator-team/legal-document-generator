@@ -1,0 +1,270 @@
+package com.cceased.legaldocuments.document;
+
+import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
+import com.cceased.legaldocuments.auth.JdbcSessionService;
+import com.cceased.legaldocuments.auth.PasswordHash;
+import com.cceased.legaldocuments.document.DraftPatchMerger.DraftContent;
+import com.cceased.legaldocuments.review.ReviewAudit;
+import com.cceased.legaldocuments.review.ReviewTaskStatus;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.h2.tools.RunScript;
+
+/**
+ * Synthetic, process-local H2 database for T12-D01/T06-D01 tests. Never connects to MySQL
+ * and never contains real people or documents. Each instance uses a random in-memory URL.
+ *
+ * <p>The business tables here are a test-only proposal of the schema handed to 马 for T07-D01;
+ * they are not an approved migration and are not written to {@code db/migration}.</p>
+ */
+public final class SyntheticDatabase implements AutoCloseable {
+    public static final String PASSWORD = "synthetic-fixture-password";
+    private static final String HASH = PasswordHash.create(PASSWORD.toCharArray());
+    private static final Instant NOW = Instant.parse("2026-11-30T00:00:00Z");
+
+    public static final String INPUT_ROLE = "SYNTHETIC_INPUT";
+    public static final String REVIEWER_ROLE = "SYNTHETIC_REVIEWER";
+
+    public final UUID user;
+    public final JdbcSessionService sessions;
+    public final JdbcDocumentAuthorization.RoleMapping roles =
+            new JdbcDocumentAuthorization.RoleMapping(Set.of(INPUT_ROLE), Set.of(REVIEWER_ROLE));
+    public final Set<UUID> publishedTemplates = new HashSet<>();
+    public final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    public boolean contentValid = true;
+
+    private final String url = "jdbc:h2:mem:" + UUID.randomUUID()
+            + ";MODE=MySQL;NON_KEYWORDS=ROLE;LOCK_TIMEOUT=10000;DB_CLOSE_DELAY=-1";
+    private final Connection keepAlive;
+
+    public SyntheticDatabase() throws Exception {
+        keepAlive = open();
+        try (var input = new InputStreamReader(
+                getClass().getResourceAsStream("/auth-schema.sql"), StandardCharsets.UTF_8)) {
+            RunScript.execute(keepAlive, input);
+        }
+        for (String ddl : BUSINESS_SCHEMA) {
+            execute(ddl);
+        }
+        user = newUser("synthetic-user");
+        assignRole(user, INPUT_ROLE);
+        sessions = new JdbcSessionService(this::open, clock);
+    }
+
+    public JdbcDraftService draftService() {
+        return new JdbcDraftService(this::open, sessions, roles, new ControlledTemplateBinding(this), clock);
+    }
+
+    public com.cceased.legaldocuments.review.JdbcReviewService reviewService(ReviewAudit audit) {
+        return new com.cceased.legaldocuments.review.JdbcReviewService(this::open, sessions, roles, audit, clock);
+    }
+
+    public Connection open() throws SQLException {
+        return DriverManager.getConnection(url);
+    }
+
+    public String login() {
+        return sessions.login("synthetic-user", PASSWORD.toCharArray()).accessToken();
+    }
+
+    public String loginAs(String loginName) {
+        return sessions.login(loginName, PASSWORD.toCharArray()).accessToken();
+    }
+
+    public UUID newUser(String loginName) throws SQLException {
+        UUID id = UUID.randomUUID();
+        try (PreparedStatement statement = keepAlive.prepareStatement(
+                "INSERT INTO USER_ACCOUNT VALUES (?,?,?,?)")) {
+            statement.setString(1, id.toString());
+            statement.setString(2, loginName);
+            statement.setString(3, HASH);
+            statement.setString(4, "ENABLED");
+            statement.executeUpdate();
+        }
+        return id;
+    }
+
+    public void assignRole(UUID userId, String code) throws SQLException {
+        UUID roleId;
+        try (PreparedStatement find = keepAlive.prepareStatement("SELECT id FROM ROLE WHERE code=?")) {
+            find.setString(1, code);
+            try (var result = find.executeQuery()) {
+                if (result.next()) {
+                    roleId = UUID.fromString(result.getString(1));
+                } else {
+                    roleId = UUID.randomUUID();
+                    try (PreparedStatement insert = keepAlive.prepareStatement("INSERT INTO ROLE VALUES (?,?)")) {
+                        insert.setString(1, roleId.toString());
+                        insert.setString(2, code);
+                        insert.executeUpdate();
+                    }
+                }
+            }
+        }
+        try (PreparedStatement link = keepAlive.prepareStatement("INSERT INTO USER_ROLE VALUES (?,?)")) {
+            link.setString(1, userId.toString());
+            link.setString(2, roleId.toString());
+            link.executeUpdate();
+        }
+    }
+
+    public void grant(UUID documentId, UUID userId, String action) throws SQLException {
+        try (PreparedStatement statement = keepAlive.prepareStatement(
+                "INSERT INTO DOCUMENT_GRANT VALUES (?,?,?,TRUE,?)")) {
+            statement.setString(1, documentId.toString());
+            statement.setString(2, userId.toString());
+            statement.setString(3, action);
+            statement.setString(4, userId.toString());
+            statement.executeUpdate();
+        }
+    }
+
+    public UUID newDocument() throws SQLException {
+        UUID documentId = UUID.randomUUID();
+        try (PreparedStatement statement = keepAlive.prepareStatement("INSERT INTO DOCUMENT VALUES (?,?)")) {
+            statement.setString(1, documentId.toString());
+            statement.setString(2, user.toString());
+            statement.executeUpdate();
+        }
+        return documentId;
+    }
+
+    public record VersionSpec(UUID documentId, int versionNo, DocumentVersionStatus status, long revision,
+                              UUID templateVersionId, UUID parentVersionId, UUID currentSnapshotId,
+                              UUID activeGenerationTaskId, String factText, String elementsJson,
+                              String manualBody) {
+    }
+
+    public static VersionSpec version(UUID documentId, int versionNo, DocumentVersionStatus status, long revision) {
+        return new VersionSpec(documentId, versionNo, status, revision, UUID.randomUUID(), null, null, null,
+                null, null, null);
+    }
+
+    public UUID insertVersion(VersionSpec spec) throws SQLException {
+        UUID versionId = UUID.randomUUID();
+        try (PreparedStatement statement = keepAlive.prepareStatement(
+                "INSERT INTO DOCUMENT_VERSION (id,document_id,version_no,parent_version_id,template_version_id,"
+                        + "status,revision,fact_text,elements_json,manual_body,current_snapshot_id,"
+                        + "active_generation_task_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")) {
+            statement.setString(1, versionId.toString());
+            statement.setString(2, spec.documentId().toString());
+            statement.setInt(3, spec.versionNo());
+            statement.setString(4, spec.parentVersionId() == null ? null : spec.parentVersionId().toString());
+            statement.setString(5, spec.templateVersionId().toString());
+            statement.setString(6, spec.status().name());
+            statement.setLong(7, spec.revision());
+            statement.setString(8, spec.factText());
+            statement.setString(9, spec.elementsJson());
+            statement.setString(10, spec.manualBody());
+            statement.setString(11, spec.currentSnapshotId() == null ? null : spec.currentSnapshotId().toString());
+            statement.setString(12,
+                    spec.activeGenerationTaskId() == null ? null : spec.activeGenerationTaskId().toString());
+            statement.executeUpdate();
+        }
+        return versionId;
+    }
+
+    public UUID insertTask(UUID versionId, UUID reviewerId, ReviewTaskStatus status) throws SQLException {
+        UUID taskId = UUID.randomUUID();
+        try (PreparedStatement statement = keepAlive.prepareStatement(
+                "INSERT INTO REVIEW_TASK (id,version_id,reviewer_id,status) VALUES (?,?,?,?)")) {
+            statement.setString(1, taskId.toString());
+            statement.setString(2, versionId.toString());
+            statement.setString(3, reviewerId.toString());
+            statement.setString(4, status.name());
+            statement.executeUpdate();
+        }
+        return taskId;
+    }
+
+    public void execute(String sql) throws SQLException {
+        try (Statement statement = keepAlive.createStatement()) {
+            statement.execute(sql);
+        }
+    }
+
+    public int count(String table) throws SQLException {
+        try (Statement statement = keepAlive.createStatement();
+             var result = statement.executeQuery("SELECT COUNT(*) FROM " + table)) {
+            result.next();
+            return result.getInt(1);
+        }
+    }
+
+    @Override
+    public void close() throws SQLException {
+        keepAlive.close();
+    }
+
+    private static final String[] BUSINESS_SCHEMA = {
+            "CREATE TABLE DOCUMENT_VERSION ("
+                    + "id VARCHAR(36) PRIMARY KEY,"
+                    + "document_id VARCHAR(36) NOT NULL REFERENCES DOCUMENT(id),"
+                    + "version_no INT NOT NULL,"
+                    + "parent_version_id VARCHAR(36),"
+                    + "template_version_id VARCHAR(36) NOT NULL,"
+                    + "status VARCHAR(16) NOT NULL,"
+                    + "revision BIGINT NOT NULL,"
+                    + "fact_text CLOB,"
+                    + "elements_json CLOB,"
+                    + "manual_body CLOB,"
+                    + "current_snapshot_id VARCHAR(36),"
+                    + "active_generation_task_id VARCHAR(36),"
+                    + "CONSTRAINT uq_document_version_no UNIQUE(document_id, version_no))",
+            "CREATE TABLE CONFIRMED_SNAPSHOT ("
+                    + "id VARCHAR(36) PRIMARY KEY,"
+                    + "version_id VARCHAR(36) NOT NULL REFERENCES DOCUMENT_VERSION(id),"
+                    + "source_revision BIGINT NOT NULL,"
+                    + "fact_text CLOB,"
+                    + "elements_json CLOB,"
+                    + "manual_body CLOB,"
+                    + "template_version_id VARCHAR(36) NOT NULL,"
+                    + "content_digest VARCHAR(64) NOT NULL,"
+                    + "confirmer_id VARCHAR(36) NOT NULL,"
+                    + "confirmed_at TIMESTAMP NOT NULL)",
+            "CREATE TABLE REVIEW_TASK ("
+                    + "id VARCHAR(36) PRIMARY KEY,"
+                    + "version_id VARCHAR(36) NOT NULL UNIQUE REFERENCES DOCUMENT_VERSION(id),"
+                    + "reviewer_id VARCHAR(36) NOT NULL,"
+                    + "status VARCHAR(16) NOT NULL,"
+                    + "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+            "CREATE TABLE REVIEW_DECISION ("
+                    + "id VARCHAR(36) PRIMARY KEY,"
+                    + "review_task_id VARCHAR(36) NOT NULL UNIQUE REFERENCES REVIEW_TASK(id),"
+                    + "decision VARCHAR(16) NOT NULL,"
+                    + "opinion CLOB,"
+                    + "decided_by VARCHAR(36) NOT NULL,"
+                    + "decided_at TIMESTAMP)"
+    };
+
+    /** Controlled template double: no real template is published or legally verified here. */
+    private static final class ControlledTemplateBinding implements TemplateBinding {
+        private final SyntheticDatabase database;
+
+        private ControlledTemplateBinding(SyntheticDatabase database) {
+            this.database = database;
+        }
+
+        @Override
+        public boolean isPublishedAndApplicable(UUID templateVersionId) {
+            return database.publishedTemplates.contains(templateVersionId);
+        }
+
+        @Override
+        public List<String> validateContent(UUID templateVersionId, DraftContent content) {
+            return database.contentValid ? List.of() : List.of("FIXTURE_MISSING_FIELD");
+        }
+    }
+}
