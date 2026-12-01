@@ -17,6 +17,7 @@ import type {
   RevisionResult
 } from './D01FlowContracts';
 import type { CandidateElement, ReviewedElement } from './ElementReviewModel';
+import type { ExportGateway, ExportResponse } from './ExportDownload';
 
 // Raised when the server contract for an operation is not published yet.
 export class ContractPendingError extends Error {
@@ -153,5 +154,17 @@ export class D01ApiDocumentGateway implements DocumentGateway {
   async saveElements(documentId: string, versionId: string, elements: ReviewedElement[],
     expectedRevision: number): Promise<RevisionResult> {
     return this.drafts.saveElements(documentId, versionId, elements, expectedRevision);
+  }
+}
+
+export class D01ApiExportGateway implements ExportGateway {
+  private api: DocumentApi;
+
+  constructor(api: DocumentApi) {
+    this.api = api;
+  }
+
+  async downloadExport(documentId: string, versionId: string): Promise<ExportResponse> {
+    return this.api.downloadExport(documentId, versionId);
   }
 }

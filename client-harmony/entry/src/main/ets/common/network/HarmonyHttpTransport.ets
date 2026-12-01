@@ -1,5 +1,6 @@
 import { http } from '@kit.NetworkKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
+import { util } from '@kit.ArkTS';
 import { ApiMethod, ApiTransport, TransportRequest, TransportResponse } from './ApiClient';
 import { safeHeaderValue } from './RequestPolicy';
 
@@ -85,11 +86,21 @@ export class HarmonyHttpTransport implements ApiTransport {
         } else {
           responseHeaders = response.header as Record<string, string>;
         }
+        const lengthHeader = safeHeaderValue(responseHeaders, 'content-length');
+        const parsedLength: number = lengthHeader === '' ? 0 : Number(lengthHeader);
+        const contentType: string = safeHeaderValue(responseHeaders, 'content-type');
+        // A binary request can still receive a JSON error body; decode it so the
+        // caller can map the documented error envelope instead of treating it as a file.
+        let body: string | ArrayBuffer = response.result;
+        if (input.binary && contentType.toLowerCase().startsWith('application/json') && body instanceof ArrayBuffer) {
+          body = util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(body));
+        }
         return {
           status: response.responseCode,
-          body: response.result,
-          contentType: safeHeaderValue(responseHeaders, 'content-type'),
-          contentDisposition: safeHeaderValue(responseHeaders, 'content-disposition')
+          body: body,
+          contentType: contentType,
+          contentDisposition: safeHeaderValue(responseHeaders, 'content-disposition'),
+          contentLength: Number.isFinite(parsedLength) && parsedLength >= 0 ? parsedLength : 0
         };
       }
       throw new Error('Unexpected response type');

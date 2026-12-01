@@ -9,6 +9,7 @@ import type { DraftSaveRequest } from './DraftEditSession';
 import type { ValidationIssue, ValidationResponse } from './DraftValidationGate';
 import type { GenerationSubmitRequest, GenerationSubmitResult, GenerationTaskStatus } from './GenerationTaskTracker';
 import type { ReviewedElement } from './ElementReviewModel';
+import type { ExportResponse } from './ExportDownload';
 
 export interface LoginResult {
   accessToken: string;
@@ -361,5 +362,26 @@ export class DocumentApi {
     if (!isSuccess(response.status)) {
       throw parseFailure(response);
     }
+  }
+
+  // Frozen export contract: no body, no query, no idempotency key; only a complete
+  // DOCX response is returned, and a JSON error envelope becomes ApiFailure.
+  async downloadExport(documentId: string, versionId: string): Promise<ExportResponse> {
+    const response: TransportResponse = await this.client.request({
+      method: 'POST',
+      path: '/api/v1/documents/' + documentId + '/versions/' + versionId + '/exports',
+      binary: true
+    });
+    if (response.status !== 200) {
+      throw parseFailure(response);
+    }
+    const body = response.body;
+    const bytes: ArrayBuffer = body instanceof ArrayBuffer ? body : new ArrayBuffer(0);
+    return {
+      bytes: bytes,
+      contentType: response.contentType !== undefined ? response.contentType : '',
+      contentDisposition: response.contentDisposition !== undefined ? response.contentDisposition : '',
+      contentLength: response.contentLength !== undefined ? response.contentLength : 0
+    };
   }
 }
