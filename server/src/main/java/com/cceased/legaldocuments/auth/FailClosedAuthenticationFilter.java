@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -18,18 +19,25 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
-/** Opens only the three explicitly configured HTTPS session endpoints to Spring MVC.
- * All business routes stay denied until their action checks are integrated.
+/** Opens only the three explicitly configured HTTPS session endpoints and the specified-version
+ * D01 export route to Spring MVC. Every other business route stays denied; the export controller
+ * still authenticates the bearer token, re-checks the current export grant and defaults to denial.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public final class FailClosedAuthenticationFilter extends OncePerRequestFilter {
+    private static final Pattern D01_EXPORT = Pattern.compile(
+            "/api/v1/documents/[0-9a-fA-F-]{36}/versions/[0-9a-fA-F-]{36}/exports");
+
     private final ObjectProvider<JdbcSessionService> services;
+    private final Environment environment;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    public FailClosedAuthenticationFilter(ObjectProvider<JdbcSessionService> services) {
+    public FailClosedAuthenticationFilter(ObjectProvider<JdbcSessionService> services, Environment environment) {
         this.services = services;
+        this.environment = environment;
     }
 
     @Override
@@ -43,9 +51,18 @@ public final class FailClosedAuthenticationFilter extends OncePerRequestFilter {
             case "GET" -> path.equals("/api/v1/me");
             default -> false;
         };
-        // Never infer TLS from caller-controlled forwarding headers or allow business routes.
-        if (services.getIfAvailable() != null && request.isSecure() && sessionEndpoint) {
-            if (request.getMethod().equals("POST")) {
+        // Only the frozen specified-version download route joins the session endpoints. The
+        // controller keeps authentication, authorization and write-before-recheck behavior.
+        // The download route opens only in an application that explicitly enables authentication;
+        // the default application and every other business route stay denied at the filter.
+        boolean exportRouteEnabled = environment.getProperty("legal.auth.enabled", Boolean.class, false);
+        boolean exportEndpoint = exportRouteEnabled && request.getMethod().equals("POST")
+                && D01_EXPORT.matcher(path).matches();
+        // Never infer TLS from caller-controlled forwarding headers or allow other business routes.
+        if (services.getIfAvailable() != null && request.isSecure() && (sessionEndpoint || exportEndpoint)) {
+            if (exportEndpoint) {
+                filterChain.doFilter(request, response);
+            } else if (request.getMethod().equals("POST")) {
                 String contentType = request.getContentType();
                 // Reject before MVC can parse multipart files or bypass the controller's body limit.
                 if (contentType == null || !contentType.split(";", 2)[0].trim().equalsIgnoreCase("application/json")) {
