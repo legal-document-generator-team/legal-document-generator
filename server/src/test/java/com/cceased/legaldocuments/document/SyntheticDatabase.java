@@ -5,6 +5,7 @@ import com.cceased.legaldocuments.auth.JdbcSessionService;
 import com.cceased.legaldocuments.auth.PasswordHash;
 import com.cceased.legaldocuments.document.DraftPatchMerger.DraftContent;
 import com.cceased.legaldocuments.review.ReviewAudit;
+import com.cceased.legaldocuments.review.ReviewDecisionValue;
 import com.cceased.legaldocuments.review.ReviewTaskStatus;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -187,6 +188,55 @@ public final class SyntheticDatabase implements AutoCloseable {
             statement.executeUpdate();
         }
         return taskId;
+    }
+
+    public UUID insertDecision(UUID versionId, ReviewDecisionValue decision, String opinion, UUID decidedBy)
+            throws SQLException {
+        UUID taskId;
+        try (PreparedStatement task = keepAlive.prepareStatement(
+                "INSERT INTO REVIEW_TASK (id,version_id,reviewer_id,status) VALUES (?,?,?,?)")) {
+            taskId = UUID.randomUUID();
+            task.setString(1, taskId.toString());
+            task.setString(2, versionId.toString());
+            task.setString(3, decidedBy.toString());
+            task.setString(4, ReviewTaskStatus.DECIDED.name());
+            task.executeUpdate();
+        }
+        UUID decisionId = UUID.randomUUID();
+        try (PreparedStatement row = keepAlive.prepareStatement(
+                "INSERT INTO REVIEW_DECISION (id,review_task_id,decision,opinion,decided_by,decided_at) "
+                        + "VALUES (?,?,?,?,?,?)")) {
+            row.setString(1, decisionId.toString());
+            row.setString(2, taskId.toString());
+            row.setString(3, decision.name());
+            row.setString(4, opinion);
+            row.setString(5, decidedBy.toString());
+            row.setTimestamp(6, java.sql.Timestamp.from(NOW));
+            row.executeUpdate();
+        }
+        return taskId;
+    }
+
+    public UUID insertSnapshot(UUID versionId, UUID templateVersionId, long sourceRevision, String factText,
+                               String elementsJson, String manualBody, UUID confirmer) throws SQLException {
+        UUID snapshotId = UUID.randomUUID();
+        try (PreparedStatement statement = keepAlive.prepareStatement(
+                "INSERT INTO CONFIRMED_SNAPSHOT (id,version_id,source_revision,fact_text,elements_json,"
+                        + "manual_body,template_version_id,content_digest,confirmer_id,confirmed_at) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?)")) {
+            statement.setString(1, snapshotId.toString());
+            statement.setString(2, versionId.toString());
+            statement.setLong(3, sourceRevision);
+            statement.setString(4, factText);
+            statement.setString(5, elementsJson);
+            statement.setString(6, manualBody);
+            statement.setString(7, templateVersionId.toString());
+            statement.setString(8, "0".repeat(64));
+            statement.setString(9, confirmer.toString());
+            statement.setTimestamp(10, java.sql.Timestamp.from(NOW));
+            statement.executeUpdate();
+        }
+        return snapshotId;
     }
 
     public void execute(String sql) throws SQLException {
