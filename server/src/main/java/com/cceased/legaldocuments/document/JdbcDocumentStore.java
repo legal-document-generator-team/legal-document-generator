@@ -6,6 +6,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -92,6 +93,60 @@ public final class JdbcDocumentStore {
                         result.getString(10),
                         arrayOrNull(result.getString(11)),
                         result.getString(12));
+            }
+        }
+    }
+
+    /**
+     * Metadata-only projection for export targeting (T14/T16-D01 contract §4). Reads no body
+     * columns, so authorization checks and the second pre-write check never touch content.
+     * An absent exact {@code (documentId, versionId)} row yields empty; a duplicate or
+     * non-positive version number is untrustworthy metadata and fails loudly.
+     */
+    public record ExportVersion(UUID documentId, UUID versionId, int versionNo,
+                                UUID templateVersionId, DocumentVersionStatus status) {
+        public ExportVersion {
+            java.util.Objects.requireNonNull(documentId, "documentId");
+            java.util.Objects.requireNonNull(versionId, "versionId");
+            java.util.Objects.requireNonNull(templateVersionId, "templateVersionId");
+            java.util.Objects.requireNonNull(status, "status");
+            if (versionNo <= 0) {
+                throw new IllegalArgumentException("versionNo must be positive");
+            }
+        }
+
+        @Override
+        public String toString() {
+            return "ExportVersion[documentId=" + documentId + ", versionId=" + versionId
+                    + ", versionNo=" + versionNo + ", status=" + status + "]";
+        }
+    }
+
+    public Optional<ExportVersion> readExportVersion(Connection connection, UUID documentId, UUID versionId)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT document_id,id,version_no,template_version_id,status "
+                        + "FROM DOCUMENT_VERSION WHERE document_id=? AND id=?")) {
+            statement.setString(1, documentId.toString());
+            statement.setString(2, versionId.toString());
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    return Optional.empty();
+                }
+                int versionNo = result.getInt(3);
+                if (versionNo <= 0) {
+                    throw new SQLException("Stored DOCUMENT_VERSION has a non-positive version number");
+                }
+                ExportVersion version = new ExportVersion(
+                        UUID.fromString(result.getString(1)),
+                        UUID.fromString(result.getString(2)),
+                        versionNo,
+                        UUID.fromString(result.getString(4)),
+                        DocumentVersionStatus.valueOf(result.getString(5)));
+                if (result.next()) {
+                    throw new SQLException("DOCUMENT_VERSION metadata is ambiguous for one version key");
+                }
+                return Optional.of(version);
             }
         }
     }
