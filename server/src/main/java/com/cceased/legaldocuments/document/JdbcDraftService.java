@@ -1,0 +1,308 @@
+package com.cceased.legaldocuments.document;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Decision;
+import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Operation;
+import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
+import com.cceased.legaldocuments.auth.JdbcSessionService;
+
+import static com.cceased.legaldocuments.document.DocumentCommandException.Code;
+
+/**
+ * T12-D01: D01 draft save/read, revision-based optimistic concurrency and immutable
+ * confirmation snapshots (SPEC-02/03/08; AC02/03/08; D-22).
+ *
+ * <p>Each command owns one short transaction. It re-authenticates and re-checks current
+ * VIEW/EDIT permission, version ownership, state, active generation and {@code expectedRevision}
+ * while holding the DOCUMENT and DOCUMENT_VERSION locks. A failed command rolls back so the
+ * previous content and confirmation pointer are never partially overwritten.</p>
+ *
+ * <p>SQL/Knox: this class does not open HTTP routes and does not write Flyway migrations. The
+ * shared business schema and real MySQL verification are handed to 马 for T07-D01.</p>
+ */
+public final class JdbcDraftService {
+    private final JdbcSessionService.Connections connections;
+    private final JdbcSessionService sessions;
+    private final JdbcDocumentAuthorization authorization;
+    private final JdbcDocumentStore store = new JdbcDocumentStore();
+    private final TemplateBinding templates;
+    private final DraftPatchMerger merger = new DraftPatchMerger();
+    private final Clock clock;
+
+    public JdbcDraftService(JdbcSessionService.Connections connections, JdbcSessionService sessions,
+                            JdbcDocumentAuthorization.RoleMapping roles,
+                            TemplateBinding templates, Clock clock) {
+        this.connections = Objects.requireNonNull(connections, "connections");
+        this.sessions = Objects.requireNonNull(sessions, "sessions");
+        this.authorization = new JdbcDocumentAuthorization(sessions, Objects.requireNonNull(roles, "roles"));
+        this.templates = Objects.requireNonNull(templates, "templates");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    public record CreatedDocument(UUID documentId, UUID versionId, int versionNo,
+                                  DocumentVersionStatus status, long revision) {
+        @Override
+        public String toString() {
+            return "CreatedDocument[documentId=" + documentId + ", versionId=" + versionId
+                    + ", versionNo=" + versionNo + ", status=" + status + ", revision=" + revision + "]";
+        }
+    }
+
+    public record SaveResult(UUID versionId, DocumentVersionStatus status, long revision,
+                             boolean contentChanged) {
+        @Override
+        public String toString() {
+            return "SaveResult[versionId=" + versionId + ", status=" + status
+                    + ", revision=" + revision + ", contentChanged=" + contentChanged + "]";
+        }
+    }
+
+    public record ConfirmationResult(UUID snapshotId, DocumentVersionStatus status, long revision) {
+        @Override
+        public String toString() {
+            return "ConfirmationResult[snapshotId=" + snapshotId + ", status=" + status
+                    + ", revision=" + revision + "]";
+        }
+    }
+
+    /** D-22: DOCUMENT, the first DRAFT version and the creator's four grants commit together. */
+    public CreatedDocument createDocument(String token, UUID templateVersionId) {
+        if (templateVersionId == null) {
+            throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
+        }
+        return inTransaction(connection -> {
+            JdbcSessionService.Principal creator = sessions.authenticate(connection, token);
+            if (!authorization.mayCreate(connection, token)) {
+                throw new DocumentCommandException(Code.ACTION_FORBIDDEN, "Action forbidden");
+            }
+            if (!templates.isPublishedAndApplicable(templateVersionId)) {
+                throw new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable");
+            }
+            UUID documentId = UUID.randomUUID();
+            UUID versionId = UUID.randomUUID();
+            store.insertDocument(connection, documentId, creator.userId());
+            store.insertFirstVersion(connection, versionId, documentId, templateVersionId);
+            authorization.insertInitialCreatorGrants(connection, token, documentId);
+            return new CreatedDocument(documentId, versionId, 1, DocumentVersionStatus.DRAFT, 0L);
+        });
+    }
+
+    /** Applies a parsed PATCH. Omitted fields stay unchanged; elements replace the whole set. */
+    public SaveResult saveDraft(String token, UUID documentId, UUID versionId,
+                                DraftPatchParser.ParsedPatch parsed) {
+        Objects.requireNonNull(parsed, "parsed");
+        DraftPatchMerger.DraftPatch patch = parsed.patch();
+        if (!patch.factText().present() && !patch.elements().present() && !patch.manualBody().present()) {
+            throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
+        }
+        return inTransaction(connection -> {
+            sessions.authenticate(connection, token);
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.EDIT, null));
+            DocumentVersion current = store.lockVersion(connection, documentId, versionId);
+            if (current == null) {
+                throw notFound();
+            }
+            if (current.hasActiveGeneration()) {
+                throw new DocumentCommandException(Code.ACTIVE_TASK_EXISTS, "An active generation task exists");
+            }
+            if (!current.status().editable()) {
+                throw new DocumentCommandException(Code.ILLEGAL_STATE, "Version is not editable");
+            }
+            if (current.revision() != parsed.expectedRevision()) {
+                throw conflict();
+            }
+            requireManualBodyAllowed(connection, current, patch);
+
+            DraftPatchMerger.MergeResult merged = merger.merge(current.content(), patch);
+            DocumentVersionStatus status = merged.contentChanged() ? DocumentVersionStatus.DRAFT : current.status();
+            UUID snapshotId = merged.contentChanged() ? null : current.currentSnapshotId();
+            long revision = current.revision() + 1;
+            store.updateDraft(connection, versionId, merged.draft().factText(), merged.draft().elements(),
+                    merged.draft().manualBody(), status, snapshotId, revision);
+            return new SaveResult(versionId, status, revision, merged.contentChanged());
+        });
+    }
+
+    public DocumentVersion.View readVersion(String token, UUID documentId, UUID versionId) {
+        return inTransaction(connection -> {
+            sessions.authenticate(connection, token);
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.VIEW, null));
+            DocumentVersion version = store.readVersion(connection, documentId, versionId);
+            if (version == null) {
+                throw notFound();
+            }
+            return DocumentVersion.View.of(version);
+        });
+    }
+
+    /** Confirms the current saved DRAFT; snapshot, pointer, status and revision commit together. */
+    public ConfirmationResult confirm(String token, UUID documentId, UUID versionId, long expectedRevision) {
+        if (expectedRevision < 0) {
+            throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
+        }
+        return inTransaction(connection -> {
+            JdbcSessionService.Principal confirmer = sessions.authenticate(connection, token);
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.EDIT, null));
+            DocumentVersion current = store.lockVersion(connection, documentId, versionId);
+            if (current == null) {
+                throw notFound();
+            }
+            if (current.revision() != expectedRevision) {
+                throw conflict();
+            }
+            if (current.hasActiveGeneration()) {
+                throw new DocumentCommandException(Code.ACTIVE_TASK_EXISTS, "An active generation task exists");
+            }
+            if (current.status() != DocumentVersionStatus.DRAFT) {
+                throw new DocumentCommandException(Code.ILLEGAL_STATE, "Version is not a draft");
+            }
+            List<String> issues = templates.validateContent(current.templateVersionId(), current.content());
+            if (issues != null && !issues.isEmpty()) {
+                throw new DocumentCommandException(Code.VALIDATION_FAILED,
+                        "Content does not satisfy the bound template");
+            }
+
+            String digest = DocumentContentDigest.compute(current.templateVersionId(), current.factText(),
+                    current.elements(), current.manualBody());
+            DocumentVersion.ConfirmedSnapshot snapshot = new DocumentVersion.ConfirmedSnapshot(
+                    UUID.randomUUID(), documentId, versionId, current.revision(), current.factText(),
+                    current.elements(), current.manualBody(), current.templateVersionId(), digest,
+                    confirmer.userId(), clock.instant());
+            store.insertSnapshot(connection, snapshot);
+            long revision = current.revision() + 1;
+            store.updateDraft(connection, versionId, current.factText(), current.elements(), current.manualBody(),
+                    DocumentVersionStatus.CONFIRMED, snapshot.snapshotId(), revision);
+            return new ConfirmationResult(snapshot.snapshotId(), DocumentVersionStatus.CONFIRMED, revision);
+        });
+    }
+
+    /** Read-only access to a historical snapshot; requires current VIEW of the document. */
+    public DocumentVersion.ConfirmedSnapshot readSnapshot(String token, UUID documentId, UUID versionId,
+                                                          UUID snapshotId) {
+        if (snapshotId == null) {
+            throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
+        }
+        return inTransaction(connection -> {
+            sessions.authenticate(connection, token);
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.VIEW, null));
+            DocumentVersion.ConfirmedSnapshot snapshot = store.readSnapshot(connection, documentId, versionId,
+                    snapshotId);
+            if (snapshot == null) {
+                throw notFound();
+            }
+            return snapshot;
+        });
+    }
+
+    public DocumentVersion.ConfirmedSnapshot readCurrentSnapshot(String token, UUID documentId, UUID versionId) {
+        return inTransaction(connection -> {
+            sessions.authenticate(connection, token);
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.VIEW, null));
+            DocumentVersion.ConfirmedSnapshot snapshot = store.readCurrentSnapshot(connection, documentId, versionId);
+            if (snapshot == null) {
+                throw notFound();
+            }
+            return snapshot;
+        });
+    }
+
+    private void requireManualBodyAllowed(Connection connection, DocumentVersion current,
+                                          DraftPatchMerger.DraftPatch patch) throws SQLException {
+        if (!patch.manualBody().present()) {
+            return;
+        }
+        if (current.parentVersionId() == null) {
+            throw new DocumentCommandException(Code.INVALID_REQUEST,
+                    "manualBody is only accepted for a draft derived from a terminal version");
+        }
+        DocumentVersionStatus parent = store.parentStatus(connection, current.documentId(),
+                current.parentVersionId());
+        if (parent == null || !parent.terminal()) {
+            throw new DocumentCommandException(Code.INVALID_REQUEST,
+                    "manualBody is only accepted for a draft derived from a terminal version");
+        }
+    }
+
+    private static void requireAllowed(Decision decision) {
+        switch (decision) {
+            case ALLOW -> {
+            }
+            case UNAUTHENTICATED -> throw new DocumentCommandException(Code.UNAUTHENTICATED, "Authentication required");
+            case NOT_FOUND -> throw notFound();
+            case ACTION_FORBIDDEN -> throw new DocumentCommandException(Code.ACTION_FORBIDDEN, "Action forbidden");
+            case ILLEGAL_STATE -> throw new DocumentCommandException(Code.ILLEGAL_STATE, "Illegal state");
+        }
+    }
+
+    private static DocumentCommandException notFound() {
+        return new DocumentCommandException(Code.NOT_FOUND, "Resource not found");
+    }
+
+    private static DocumentCommandException conflict() {
+        return new DocumentCommandException(Code.REVISION_CONFLICT, "Revision conflict");
+    }
+
+    @FunctionalInterface
+    private interface Work<T> {
+        T run(Connection connection) throws SQLException;
+    }
+
+    private <T> T inTransaction(Work<T> work) {
+        Connection connection = null;
+        try {
+            connection = connections.open();
+            connection.setAutoCommit(false);
+            try {
+                T result = work.run(connection);
+                connection.commit();
+                return result;
+            } catch (DocumentCommandException ex) {
+                rollback(connection);
+                throw ex;
+            } catch (JdbcSessionService.Rejected ex) {
+                rollback(connection);
+                throw new DocumentCommandException(Code.UNAUTHENTICATED, "Authentication required");
+            } catch (JdbcSessionService.Unavailable ex) {
+                rollback(connection);
+                throw new DocumentCommandException(Code.SERVICE_UNAVAILABLE, "Authentication service unavailable");
+            } catch (JdbcDocumentAuthorization.Forbidden ex) {
+                rollback(connection);
+                throw new DocumentCommandException(Code.ACTION_FORBIDDEN, "Action forbidden");
+            } catch (SQLException ex) {
+                rollback(connection);
+                throw new DocumentCommandException(Code.INTERNAL_ERROR, "Request failed");
+            } catch (RuntimeException ex) {
+                rollback(connection);
+                throw ex;
+            }
+        } catch (SQLException ex) {
+            throw new DocumentCommandException(Code.SERVICE_UNAVAILABLE, "Service unavailable");
+        } finally {
+            close(connection);
+        }
+    }
+
+    private static void rollback(Connection connection) {
+        try {
+            connection.rollback();
+        } catch (SQLException ignored) {
+            // The original failure is reported; a rollback failure cannot turn into success.
+        }
+    }
+
+    private static void close(Connection connection) {
+        if (connection == null) {
+            return;
+        }
+        try {
+            connection.close();
+        } catch (SQLException ignored) {
+            // Closing a failed connection has no success semantics.
+        }
+    }
+}
