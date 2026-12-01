@@ -1,0 +1,20 @@
+{
+  "templateId": "fictional-d01",
+  "documentType": "D01",
+  "versionNo": 1,
+  "source": "虚构样本，未做法律核验",
+  "applicability": "仅用于验证模板及 DOCX 技术流程",
+  "fields": [
+    { "key": "sampleParty", "required": true },
+    { "key": "sampleNote", "required": false }
+  ],
+  "sections": ["opening", "details", "signature"],
+  "layout": {
+    "title": "虚构样本文书 v1",
+    "headings": {
+      "signature": "签署位置",
+      "details": "样本内容",
+      "opening": "样本说明"
+    }
+  }
+}

@@ -4,9 +4,11 @@ import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Access;
 import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Decision;
 import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.ExportTarget;
 import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Grant;
+import com.cceased.legaldocuments.export.D01ExportVersions.Target;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +32,7 @@ class SpecifiedVersionExportTest {
     private static final UUID OTHER_DOCUMENT = new UUID(0, 3);
     private static final UUID V1 = new UUID(0, 4);
     private static final UUID V2 = new UUID(0, 5);
+    private static final UUID TEMPLATE = new UUID(0, 6);
 
     @ParameterizedTest
     @ValueSource(ints = {1, 2})
@@ -54,6 +57,7 @@ class SpecifiedVersionExportTest {
         assertEquals(expected, fixture.export());
         assertEquals(List.of("state1"), fixture.calls);
         assertEquals(0, fixture.bytes.size());
+        assertTrue(fixture.events.snapshots().isEmpty());
     }
 
     private static Stream<Arguments> initialDenials() {
@@ -91,6 +95,7 @@ class SpecifiedVersionExportTest {
         assertEquals(expected, fixture.export());
         assertEquals(List.of("state1", "input", "state2"), fixture.calls);
         assertEquals(0, fixture.bytes.size());
+        assertEquals(ExportEvent.Failure.WRITE_DENIED, fixture.events.snapshots().getFirst().failure());
     }
 
     private static Stream<Arguments> writeDenials() {
@@ -117,6 +122,7 @@ class SpecifiedVersionExportTest {
             assertFalse(failure.toString().contains("fixture"));
             assertEquals(List.of("state1", "input"), fixture.calls);
             assertEquals(0, fixture.bytes.size());
+            assertEquals(ExportEvent.Failure.INPUT_UNAVAILABLE, fixture.events.snapshots().getFirst().failure());
         }
     }
 
@@ -124,12 +130,46 @@ class SpecifiedVersionExportTest {
     void renderFailureNeverInvokesWriteOrReturnsPreparedBytes() {
         var allowed = current(access(true, Grant.EXPORT), target(V2, true, V2));
         var invalidLayout = new DocxRenderer.Layout("Fictional", List.of(new DocxRenderer.Section("missing", "Missing")));
-        var content = new SpecifiedVersionExport.RenderInput(DOCUMENT, invalidLayout, input(DOCUMENT, V2).content());
+        var content = new SpecifiedVersionExport.RenderInput(DOCUMENT, 2, invalidLayout, input(DOCUMENT, V2).content());
         var fixture = new Fixture(V2, allowed, allowed, content);
 
         assertThrows(IOException.class, fixture::export);
         assertEquals(List.of("state1", "input"), fixture.calls);
         assertEquals(0, fixture.bytes.size());
+        assertEquals(ExportEvent.Failure.RENDER_FAILED, fixture.events.snapshots().getFirst().failure());
+    }
+
+    @Test
+    void changedTemplateBindingFailsTheFinalCheckWithoutRereadingBodyOrWriting() {
+        var access = access(true, Grant.EXPORT);
+        var approved = target(V2, true, V2);
+        var latest = new SpecifiedVersionExport.Current(access, new Target(approved, 2, UUID.randomUUID()));
+        var fixture = new Fixture(V2, current(access, approved), latest, input(DOCUMENT, V2));
+
+        assertThrows(IOException.class, fixture::export);
+        assertEquals(List.of("state1", "input", "state2"), fixture.calls);
+        assertEquals(0, fixture.bytes.size());
+        assertEquals(ExportEvent.Failure.WRITE_CHECK_FAILED, fixture.events.snapshots().getFirst().failure());
+    }
+
+    @Test
+    void recordsAnOutputFailureAsAnAttemptAndKeepsTheDocumentDigest() {
+        var allowed = current(access(true, Grant.EXPORT), target(V2, true, V2));
+        var fixture = new Fixture(V2, allowed, allowed, input(DOCUMENT, V2));
+        var export = new SpecifiedVersionExport(fixture, fixture.events, Clock.systemUTC());
+        UUID requestId = UUID.randomUUID();
+
+        assertThrows(IOException.class, () -> export.write(DOCUMENT, V2, requestId, (number, bytes) -> {
+            throw new IOException("Synthetic stream failure");
+        }));
+
+        ExportEvent event = fixture.events.snapshots().getFirst();
+        assertEquals(requestId, event.requestId());
+        assertEquals(V2, event.versionId());
+        assertEquals(ExportEvent.Status.WRITE_FAILED, event.status());
+        assertEquals(ExportEvent.Failure.OUTPUT_FAILED, event.failure());
+        assertEquals(64, event.docxDigest().length());
+        assertNotNull(event.writtenAt());
     }
 
     private static Access access(boolean active, Grant... grants) {
@@ -137,7 +177,8 @@ class SpecifiedVersionExportTest {
     }
 
     private static SpecifiedVersionExport.Current current(Access access, ExportTarget target) {
-        return new SpecifiedVersionExport.Current(access, target);
+        return new SpecifiedVersionExport.Current(access, target == null ? null :
+                new Target(target, V1.equals(target.versionId()) ? 1 : 2, TEMPLATE));
     }
 
     private static ExportTarget target(UUID version, boolean approved, UUID decisionVersion) {
@@ -145,7 +186,7 @@ class SpecifiedVersionExportTest {
     }
 
     private static SpecifiedVersionExport.RenderInput input(UUID document, UUID version) {
-        return new SpecifiedVersionExport.RenderInput(document,
+        return new SpecifiedVersionExport.RenderInput(document, version.equals(V1) ? 1 : 2,
                 new DocxRenderer.Layout("Fictional", List.of(new DocxRenderer.Section("facts", "Facts"))),
                 new DocxRenderer.VersionContent(version.toString(),
                         Map.of("facts", version.equals(V1) ? "first fixture" : "second fixture")));
@@ -172,6 +213,7 @@ class SpecifiedVersionExportTest {
         private final SpecifiedVersionExport.Current latest;
         private final SpecifiedVersionExport.RenderInput input;
         private final List<String> calls = new ArrayList<>();
+        private final InMemoryExportEvents events = new InMemoryExportEvents();
         private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         private int stateReads;
 
@@ -184,22 +226,26 @@ class SpecifiedVersionExportTest {
         }
 
         Decision export() throws IOException {
-            return new SpecifiedVersionExport(this).write(DOCUMENT, version, file -> {
+            return new SpecifiedVersionExport(this, events, Clock.systemUTC())
+                    .write(DOCUMENT, version, UUID.randomUUID(), (number, file) -> {
                 calls.add("write");
                 bytes.write(file);
             });
         }
 
         @Override
-        public SpecifiedVersionExport.Current readCurrent(UUID documentId, UUID versionId) {
+        public <T> T read(UUID documentId, UUID versionId, SpecifiedVersionExport.Read<T> read) throws IOException {
+            return read.apply(readCurrent(documentId, versionId), () -> readInput(documentId, versionId));
+        }
+
+        private SpecifiedVersionExport.Current readCurrent(UUID documentId, UUID versionId) {
             assertEquals(DOCUMENT, documentId);
             assertEquals(version, versionId);
             calls.add("state" + ++stateReads);
             return stateReads == 1 ? first : latest;
         }
 
-        @Override
-        public SpecifiedVersionExport.RenderInput readInput(UUID documentId, UUID versionId) {
+        private SpecifiedVersionExport.RenderInput readInput(UUID documentId, UUID versionId) {
             assertEquals(DOCUMENT, documentId);
             assertEquals(version, versionId);
             calls.add("input");
