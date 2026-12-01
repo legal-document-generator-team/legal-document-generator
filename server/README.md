@@ -8,6 +8,8 @@
 
 可选 `coverage` profile 使用 JaCoCo 0.8.13：在仓库根目录运行 `mvn -o -B -ntp -Pcoverage -f server/pom.xml verify`。本机已按授权准备依赖并成功生成 `target/site/jacoco/`；其他电脑须各自准备缓存。根目录的 `python scripts/check-java-reports.py` 检查 Surefire 确有执行及覆盖率报告非空；报告范围只是当前工程代码，不代表业务验收。
 
+JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integration` 时，Failsafe 的结果另见 `target/failsafe-reports/`，不会覆盖普通测试的执行数据。
+
 ## 当前安全边界
 
 `FailClosedAuthenticationFilter` 在尚无真实认证前拒绝所有 HTTP 请求（包括登录），返回去敏 `401 UNAUTHENTICATED` 与 `WWW-Authenticate: Bearer`。它不是认证或授权实现；负责认证的成员应在真实会话检查和各业务动作授权及其测试齐备后，再审慎替换此临时边界。不要删除该边界以便前后端联调。
