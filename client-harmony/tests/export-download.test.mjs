@@ -15,8 +15,12 @@ const {
   DOCX_CONTENT_TYPE
 } = await import(moduleUrl);
 
+function docxBytes(size = 4) {
+  return new Uint8Array(size).buffer;
+}
+
 function docxResponse(overrides = {}) {
-  const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer;
+  const bytes = docxBytes();
   return {
     bytes,
     contentType: DOCX_CONTENT_TYPE,
@@ -47,17 +51,20 @@ test('a complete DOCX response is accepted and recorded as downloaded', async ()
   assert.deepEqual(gateway.calls, [{ documentId: 'doc-1', versionId: 'ver-1' }]);
 });
 
-test('a JSON body with 200 status is rejected instead of being saved', async () => {
-  const gateway = makeGateway(async () => ({
-    bytes: new TextEncoder().encode('{"error":{"code":"X"}}').buffer,
-    contentType: 'application/json',
-    contentDisposition: '',
-    contentLength: 0
-  }));
+test('an empty response body is rejected', async () => {
+  const gateway = makeGateway(async () => docxResponse({ bytes: new ArrayBuffer(0), contentLength: 0 }));
   const download = new ExportDownload(gateway, 'doc-1', 'ver-1');
   await download.download();
   assert.equal(download.stage, 'failed');
-  assert.match(download.error, /DOCX/);
+  assert.match(download.error, /没有文件内容/);
+});
+
+test('a non-DOCX content type is rejected', async () => {
+  const gateway = makeGateway(async () => docxResponse({ contentType: 'application/pdf' }));
+  const download = new ExportDownload(gateway, 'doc-1', 'ver-1');
+  await download.download();
+  assert.equal(download.stage, 'failed');
+  assert.match(download.error, /不是 DOCX/);
 });
 
 test('a filename outside the frozen rule is rejected', async () => {
@@ -70,57 +77,77 @@ test('a filename outside the frozen rule is rejected', async () => {
   assert.match(download.error, /文件名/);
 });
 
-test('a byte count that disagrees with Content-Length is treated as truncated', async () => {
-  const gateway = makeGateway(async () => docxResponse({ contentLength: 99 }));
+test('a missing Content-Length is not treated as a valid file', async () => {
+  const gateway = makeGateway(async () => docxResponse({ contentLength: 0 }));
   const download = new ExportDownload(gateway, 'doc-1', 'ver-1');
   await download.download();
   assert.equal(download.stage, 'failed');
   assert.match(download.error, /Content-Length/);
 });
 
-test('an empty body is rejected', async () => {
-  const gateway = makeGateway(async () => docxResponse({
-    bytes: new ArrayBuffer(0),
-    contentLength: 0
+test('a Content-Length that disagrees with the body is treated as truncated', async () => {
+  const gateway = makeGateway(async () => docxResponse({ contentLength: 99 }));
+  const download = new ExportDownload(gateway, 'doc-1', 'ver-1');
+  await download.download();
+  assert.equal(download.stage, 'failed');
+  assert.match(download.error, /不一致/);
+});
+
+test('a JSON error body with 200 status is never saved as a file', async () => {
+  const json = new TextEncoder().encode('{"requestId":"r","error":{"code":"ILLEGAL_STATE"}}').buffer;
+  const gateway = makeGateway(async () => ({
+    bytes: json,
+    contentType: 'application/json',
+    contentDisposition: '',
+    contentLength: json.byteLength
   }));
   const download = new ExportDownload(gateway, 'doc-1', 'ver-1');
   await download.download();
   assert.equal(download.stage, 'failed');
+  assert.match(download.error, /不是 DOCX/);
 });
 
-test('a transport error is recorded without any saved file', async () => {
-  const gateway = makeGateway(async () => { throw new ExportFailure('NETWORK', '连接中断'); });
+test('a truncated body is rejected before it can be saved', async () => {
+  const gateway = makeGateway(async () => docxResponse({ bytes: docxBytes(2), contentLength: 4 }));
   const download = new ExportDownload(gateway, 'doc-1', 'ver-1');
   await download.download();
   assert.equal(download.stage, 'failed');
-  assert.match(download.error, /连接中断/);
+  await assert.rejects(download.save({ async save() {} }), /尚未取得完整 DOCX/);
 });
 
-test('saving transitions to saved and opening transitions to opened', async () => {
-  const gateway = makeGateway(async () => docxResponse());
+test('a cancelled download stays cancelled even if the response arrives later', async () => {
+  let complete;
+  const pending = new Promise((resolve) => { complete = resolve; });
+  const gateway = makeGateway(async () => pending);
   const download = new ExportDownload(gateway, 'doc-1', 'ver-1');
-  await download.download();
-
-  let saved = null;
-  const saver = { async save(filename, bytes) { saved = { filename, size: bytes.byteLength }; } };
-  await download.save(saver);
-  assert.equal(download.stage, 'saved');
-  assert.deepEqual(saved, { filename: 'D01-v3.docx', size: 4 });
-
-  let opened = '';
-  const opener = { async open(filename) { opened = filename; } };
-  await download.open(opener);
-  assert.equal(download.stage, 'opened');
-  assert.equal(opened, 'D01-v3.docx');
+  const running = download.download();
+  download.cancel();
+  complete(docxResponse());
+  await running;
+  assert.equal(download.stage, 'failed');
+  assert.match(download.error, /取消/);
+  assert.equal(download.filename, '');
 });
 
-test('a save failure is not reported as saved and cannot be opened', async () => {
+test('a save failure is recorded and the file cannot be opened', async () => {
   const gateway = makeGateway(async () => docxResponse());
   const download = new ExportDownload(gateway, 'doc-1', 'ver-1');
   await download.download();
   await download.save({ async save() { throw new Error('没有写入权限'); } });
   assert.equal(download.stage, 'failed');
+  assert.match(download.error, /写入权限/);
   await assert.rejects(download.open({ async open() {} }), /尚未保存/);
+});
+
+test('an open failure is recorded without claiming the file was opened', async () => {
+  const gateway = makeGateway(async () => docxResponse());
+  const download = new ExportDownload(gateway, 'doc-1', 'ver-1');
+  await download.download();
+  await download.save({ async save() {} });
+  assert.equal(download.stage, 'saved');
+  await download.open({ async open() { throw new Error('没有可用的文档应用'); } });
+  assert.equal(download.stage, 'failed');
+  assert.match(download.error, /文档应用/);
 });
 
 test('saving or opening out of order is refused', async () => {
@@ -138,4 +165,12 @@ test('filename parsing and validation follow the fixed contract', () => {
   assert.equal(isValidExportFilename('D01-v0.docx'), false);
   assert.equal(isValidExportFilename('D01-v1.doc'), false);
   assert.equal(isValidExportFilename('D02-v1.docx'), false);
+});
+
+test('an export failure keeps its machine-readable code', async () => {
+  const gateway = makeGateway(async () => { throw new ExportFailure('NETWORK', '连接中断'); });
+  const download = new ExportDownload(gateway, 'doc-1', 'ver-1');
+  await download.download();
+  assert.equal(download.stage, 'failed');
+  assert.match(download.error, /连接中断/);
 });

@@ -1,22 +1,31 @@
 // Platform file storage for downloaded DOCX exports.
-// Files are written to the application sandbox and opened through the system handler.
-// Real-device storage, permission and DOCX handler behaviour still need device verification.
+// Uses the system document picker so the user chooses a visible destination instead of
+// silently writing to the application sandbox. Device behaviour (picker, MIME handling,
+// handler compatibility) still needs real-device verification.
 
-import { fileIo, fileUri } from '@kit.CoreFileKit';
+import { fileIo, picker } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import type { FileOpener, FileSaver } from '../main/ExportDownload';
 
 export class HarmonyFileStore implements FileSaver, FileOpener {
   private context: common.UIAbilityContext;
-  private lastSavedPath: string = '';
+  private lastSavedUri: string = '';
 
   constructor(context: common.UIAbilityContext) {
     this.context = context;
   }
 
   async save(filename: string, bytes: ArrayBuffer): Promise<void> {
-    const path: string = this.context.filesDir + '/' + filename;
-    const file = fileIo.openSync(path, fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
+    const viewPicker = new picker.DocumentViewPicker(this.context);
+    const options = new picker.DocumentSaveOptions();
+    options.newFileNames = [filename];
+    const uris: string[] = await viewPicker.save(options);
+    if (uris.length === 0) {
+      // The user cancelled the system save dialog; nothing was written.
+      throw new Error('用户取消保存');
+    }
+    const uri: string = uris[0];
+    const file = fileIo.openSync(uri, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
     try {
       const written: number = fileIo.writeSync(file.fd, bytes);
       if (written !== bytes.byteLength) {
@@ -25,14 +34,13 @@ export class HarmonyFileStore implements FileSaver, FileOpener {
     } finally {
       fileIo.closeSync(file);
     }
-    this.lastSavedPath = path;
+    this.lastSavedUri = uri;
   }
 
   async open(filename: string): Promise<void> {
-    const path: string = this.lastSavedPath === '' ? this.context.filesDir + '/' + filename : this.lastSavedPath;
-    if (!fileIo.accessSync(path)) {
-      throw new Error('保存的文件不存在');
+    if (this.lastSavedUri === '') {
+      throw new Error('尚未保存文件，无法打开');
     }
-    await this.context.openLink(fileUri.getUriFromPath(path));
+    await this.context.openLink(this.lastSavedUri);
   }
 }

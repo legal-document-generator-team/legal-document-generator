@@ -1,6 +1,7 @@
 // D01 DOCX export download (T16-D01 contract / SPEC-09).
-// Only a complete DOCX with the fixed filename is accepted; download, save and open
-// are recorded as separate stages so a server success is never reported as a saved file.
+// Only a complete DOCX with the fixed filename and an exact Content-Length is accepted;
+// download, save and open are recorded as separate stages so a server success is never
+// reported as a saved file.
 
 export type ExportStage = 'idle' | 'downloading' | 'downloaded' | 'saved' | 'opened' | 'failed';
 
@@ -57,6 +58,7 @@ export class ExportDownload {
   private byteLengthValue: number = 0;
   private errorValue: string = '';
   private bytesValue: ArrayBuffer | null = null;
+  private cancelled: boolean = false;
 
   constructor(gateway: ExportGateway, documentId: string, versionId: string) {
     this.gateway = gateway;
@@ -80,13 +82,33 @@ export class ExportDownload {
     return this.errorValue;
   }
 
+  // A user-initiated cancel must not later be overwritten by an in-flight response.
+  cancel(): void {
+    if (this.stageValue !== 'downloading' && this.stageValue !== 'downloaded') {
+      return;
+    }
+    this.cancelled = true;
+    this.stageValue = 'failed';
+    this.errorValue = '下载已取消';
+    this.bytesValue = null;
+    this.filenameValue = '';
+    this.byteLengthValue = 0;
+  }
+
   async download(): Promise<void> {
+    this.cancelled = false;
     this.stageValue = 'downloading';
     try {
       const response: ExportResponse = await this.gateway.downloadExport(this.documentId, this.versionId);
+      if (this.cancelled) {
+        return;
+      }
       this.accept(response);
       this.stageValue = 'downloaded';
     } catch (error) {
+      if (this.cancelled) {
+        return;
+      }
       this.recordFailure(error);
     }
   }
@@ -126,7 +148,12 @@ export class ExportDownload {
     if (!isValidExportFilename(filename)) {
       throw new ExportFailure('INVALID_FILENAME', '导出文件名不符合契约');
     }
-    if (response.contentLength > 0 && response.contentLength !== response.bytes.byteLength) {
+    // The frozen contract requires an exact length; a missing or zero Content-Length
+    // must not be treated as a valid file.
+    if (response.contentLength <= 0) {
+      throw new ExportFailure('MISSING_LENGTH', '导出响应缺少有效的 Content-Length');
+    }
+    if (response.contentLength !== response.bytes.byteLength) {
       throw new ExportFailure('INCOMPLETE_BODY', '文件字节数与 Content-Length 不一致');
     }
     this.bytesValue = response.bytes;
