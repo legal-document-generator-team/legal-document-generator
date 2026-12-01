@@ -18,3 +18,13 @@ python scripts/check-java-reports.py
 ```
 
 该入口包含通常单元测试和 10 项真实 MySQL 检查，不会建库、建表、删除历史或自动清库；只在验证库插入随机 UUID 的虚构样本，并对这些样本执行角色撤销、会话停用和事务回滚。复验会保留虚构样本，不得指向真实业务数据。账号、证书和权限由各复验人按获授权环境独立准备，不能复制他人凭据。
+
+## V2/V3 业务与审计切片
+
+V2新增DOCUMENT、DOCUMENT_GRANT、DOCUMENT_VERSION、CONFIRMED_SNAPSHOT、REVIEW_TASK、REVIEW_DECISION；V3新增AUDIT_EVENT。已执行V1不变。完整字典/ER/约束及实施证据见docs/03-architecture/database-implementation.md。禁止把旧验证库的两张fixture直接当作正式迁移，须选择批准的独立空业务schema。
+
+mysql-integration profile使用Failsafe3.5.4，仅运行administration/BusinessDatabaseIT；默认离线构建不会执行它。私密配置LEGAL_MYSQL_TEST_URL、USER、PASSWORD，明确Java CA信任库后运行 `mvn -B -ntp -Pcoverage,mysql-integration -f server/pom.xml clean verify`。测试精确限定legal_document_verify_20261201、13306、受限DML账号，拒绝DDL/清库。现有徐的RealMySqlDraftReviewIT待其修正URL校验及接入审计，不将其声称为本次已运行。
+
+有二进制日志且log_bin_trust_function_creators=0时触发器需管理员迁移权限；不自动修改GLOBAL或授予应用全局权限。MySQL DDL隐式提交，失败后先核对残留对象、保存记录并取得精确恢复授权，禁止自动clean/repair。V2首次布尔CHECK失败后的恢复已单独批准，仅删除本轮dev库两张空表，保留V1认证数据。
+
+模板、模型任务外键及其他审计动作仍按对应模块继续评审，不能将此切片当作全量数据库或T13完成。
