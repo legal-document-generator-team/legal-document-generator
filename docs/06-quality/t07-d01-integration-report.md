@@ -10,8 +10,8 @@
 - 本工作副本接入徐在 `origin/feature/t07-d01-export-versions@1b5fc6b` 的 `JdbcD01ExportVersions`、`JdbcDocumentStore.readExportVersion`、`JdbcReviewStore.readDecisionForVersion` 及其组件测试；`D01ExportVersions` 接口保留本分支冻结契约版本。
 - 新增 `D01ExportConfiguration`：仅在 `legal.auth.enabled=true` 时装配唯一的 `D01ExportController.Backend`，并复用 `SessionConfiguration` 的共享 `Connections`。录入 / 审核角色映射由 `legal.auth.input-roles` 与 `legal.auth.reviewer-roles` 显式提供，缺省为空，不自动授予角色。
 - 新增装配测试与 HTTPS 路由测试：启用认证后只有导出路由进入真实 Backend，其他业务路由仍返回 401；未启用时不装配 Backend。
-- 验证：`mvn -o -B -ntp --activate-profiles coverage -f server/pom.xml verify` 通过 273 项测试，零失败、零错误、零跳过；`python scripts/check-java-reports.py` 通过，JaCoCo 覆盖 2116 / 2317 行。
-- 未执行：真实隔离 MySQL 的 `BusinessDatabaseIT`、`PublicationAndExportIT`、`TemplateExportSchemaIT`（本轮会话未提供 `LEGAL_MYSQL_TEST_*` 凭据）；真实 HTTPS 部署、鸿蒙设备保存 / 打开与非作者人工评审。
+- 验证：离线 `verify` 通过 273 项单元测试，零失败、零错误、零跳过。真实隔离 MySQL 8.4.13（`127.0.0.1:13306`，`sslMode=VERIFY_IDENTITY`）上 `BusinessDatabaseIT` 12 项、`PublicationAndExportIT` 4 项、`TemplateExportSchemaIT` 6 项全部通过，零失败、零错误、零跳过；`python scripts/check-java-reports.py` 通过，JaCoCo 覆盖 2116 / 2317 行。
+- 未执行：实际 HTTPS 部署、鸿蒙设备保存 / 打开、服务重启后的持久化读回与非作者人工评审。
 
 ### 实际基线与状态
 
@@ -23,7 +23,7 @@
 | IN_PROGRESS | T14 / T16-D01 正式集成准备 | 发布拒绝装配和边界组件测试已具备。本轮文档提供 T09.3 管理接口评审稿，正式启用仍按下列门禁。 |
 | BLOCKED | T14 正式发布 | 未查到获批的发布资格映射和可信审批登记。D01 配置仍为开发候选，缺完整 Layout 和真实专业核验引用。 |
 | IN_PROGRESS | T07-D01 与 T16-D01 正式下载 | 徐的精确版本适配器与马的 V4、存储、事件记录器和唯一 Backend 装配已在本工作副本到齐，组件与 HTTPS 路由测试通过。仍待获准隔离 MySQL 的真实事务 / 并发 / 回滚验证、实际 HTTPS 部署、D01 专业核验与设备验收；默认应用继续拒绝导出。 |
-| NOT_RUN | 真实环境与人工验收 | 正式数据库并发、回滚、审计和重启读回、真实 HTTPS、鸿蒙真机保存与打开、非作者人工验收待执行。王的工作暂缓。 |
+| PARTIAL | 真实环境与人工验收 | 隔离 MySQL 上的业务、发布、导出事件与 schema 并发 / 回滚 / 审计已由 22 项 IT 覆盖；服务重启读回、实际 HTTPS、鸿蒙真机保存与打开、非作者人工验收待执行。 |
 
 ### 发布权限及审批证据接入
 
@@ -57,10 +57,11 @@
 |---|---|
 | 合并提交 `531cf21` | `mvn -o -B -ntp -Pcoverage -f server/pom.xml clean verify` 通过 245 项，零失败、零错误、零跳过。`python scripts/check-java-reports.py` 通过，JaCoCo 覆盖 1,729 / 1,905 行。 |
 | 本轮分支 | 相同干净构建与报告校验通过 248 项，零失败、零错误、零跳过，JaCoCo 覆盖 1,733 / 1,910 行。确认历史配置兼容、范围隔离、审批错配与读取故障拒绝、发布冲突及回滚。通过精确段落比较验证历史模板、栏目顺序、中文及 XML 特殊字符和已审空栏目，验证缺版、缺栏、多栏及错 UUID 拒发。 |
-| 本轮马侧装配 | `mvn -o -B -ntp --activate-profiles coverage -f server/pom.xml verify` 通过 273 项，零失败、零错误、零跳过；`python scripts/check-java-reports.py` 通过，JaCoCo 覆盖 2,116 / 2,317 行。真实 MySQL IT 未执行（本轮未提供 `LEGAL_MYSQL_TEST_*` 凭据）。 |
+| 本轮马侧装配 | `mvn -o -B -ntp --activate-profiles coverage -f server/pom.xml verify` 通过 273 项，零失败、零错误、零跳过；`python scripts/check-java-reports.py` 通过，JaCoCo 覆盖 2,116 / 2,317 行。 |
+| 真实隔离 MySQL | MySQL 8.4.13 `127.0.0.1:13306`，`sslMode=VERIFY_IDENTITY`。`BusinessDatabaseIT` 12 项（`legal_document_verify_20261201`）、`PublicationAndExportIT` 4 项与 `TemplateExportSchemaIT` 6 项（`legal_infra_verify_20261201`）全部通过，零失败、零错误、零跳过。 |
 | 授权、审计与客户端 | 组件环境复核读取正文前与写出前判权、审计故障零 DOCX 字节及写后终态。测试使用 H2、虚构正文和事件端口替身。`node --disable-warning=ExperimentalWarning --test client-harmony/tests/export-download.test.mjs` 通过 14 项，覆盖下载长度与保存流程。 |
 
-此前两次 Java 构建均为 Windows、Java 21.0.10、Maven 3.9.9 下的本机离线执行；2026-12-01 马侧装配在 Windows、Java 21.0.8、Maven 3.8.6 下离线执行。均未启用 MySQL profile，未运行鸿蒙设备验收。仓库秘密扫描、差异检查及构建日志的选定测试异常／审批引用检查通过。
+此前两次 Java 构建均为 Windows、Java 21.0.10、Maven 3.9.9 下的本机离线执行；2026-12-01 马侧装配在 Windows、Java 21.0.8、Maven 3.8.6 下离线执行，并已用 MySQL profile 在真实隔离实例运行 22 项 IT。未运行鸿蒙设备验收。仓库秘密扫描、差异检查及构建日志的选定测试异常／审批引用检查通过。
 
 ### 未决事项
 
