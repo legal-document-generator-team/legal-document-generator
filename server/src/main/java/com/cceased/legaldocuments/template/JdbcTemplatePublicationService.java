@@ -25,9 +25,13 @@ import static com.cceased.legaldocuments.document.DocumentCommandException.Code.
 /** Transactional T14 use cases. Deployment must supply an approved qualification and evidence provider. */
 public final class JdbcTemplatePublicationService implements TemplatePublicationService {
     /**
-     * Trusted deployment input. The evidence lookup must use this transaction and a registration
+     * Trusted deployment input. Qualification must explicitly cover the authenticated principal
+     * and exact template scope. Document grants and ordinary input/review roles confer no
+     * publication qualification. The evidence lookup must use this transaction and a registration
      * immutable for the candidate UUID, or locked against change until transaction completion.
-     * The publication store must be able to resolve the same registration when it appends audit.
+     * The provider must verify the approver, approval time and immutable configuration and
+     * professional-review references against that trusted registration. The publication store
+     * must be able to resolve the same registration when it appends audit.
      */
     public interface ApprovalPolicy {
         boolean mayPublish(Connection connection, JdbcSessionService.Principal principal,
@@ -57,7 +61,25 @@ public final class JdbcTemplatePublicationService implements TemplatePublication
                     && versionNo == config.versionNo()
                     && configurationDigest.equals(JdbcTemplatePublicationService.configurationDigest(config));
         }
+
+        @Override
+        public String toString() {
+            return "ApprovalEvidence[redacted]";
+        }
     }
+
+    private static final ApprovalPolicy PUBLICATION_DISABLED = new ApprovalPolicy() {
+        @Override
+        public boolean mayPublish(Connection connection, JdbcSessionService.Principal principal,
+                                  String documentType, String templateId) {
+            return false;
+        }
+
+        @Override
+        public Optional<ApprovalEvidence> findApproval(Connection connection, UUID templateVersionId) {
+            return Optional.empty();
+        }
+    };
 
     private static final JsonMapper CANONICAL_CONFIGURATION = JsonMapper.builder()
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
@@ -69,6 +91,12 @@ public final class JdbcTemplatePublicationService implements TemplatePublication
     private final TemplatePublicationStore store;
     private final ApprovalPolicy approvals;
     private final Clock clock;
+
+    /** Internal history remains available while deployment has no approved publication policy. */
+    public static JdbcTemplatePublicationService withoutApprovalPolicy(JdbcSessionService.Connections connections,
+            JdbcSessionService sessions, TemplatePublicationStore store, Clock clock) {
+        return new JdbcTemplatePublicationService(connections, sessions, store, PUBLICATION_DISABLED, clock);
+    }
 
     public JdbcTemplatePublicationService(JdbcSessionService.Connections connections, JdbcSessionService sessions,
                                           TemplatePublicationStore store, ApprovalPolicy approvals, Clock clock) {

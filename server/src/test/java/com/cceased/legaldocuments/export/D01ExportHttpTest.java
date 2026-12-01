@@ -6,6 +6,7 @@ import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
 import com.cceased.legaldocuments.auth.JdbcSessionService;
 import com.cceased.legaldocuments.auth.PasswordHash;
 import com.cceased.legaldocuments.template.TemplateConfigLoader;
+import com.cceased.legaldocuments.template.TemplateConfiguration;
 import com.cceased.legaldocuments.template.TemplatePublicationStore;
 import com.cceased.legaldocuments.template.TemplatePublications.Publication;
 import java.io.ByteArrayInputStream;
@@ -24,6 +25,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +38,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipInputStream;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
 import org.h2.tools.RunScript;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -259,16 +263,12 @@ class D01ExportHttpTest {
                 .firstValue("Content-Disposition").orElseThrow());
         assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
         assertEquals(response.body().length, response.headers().firstValueAsLong("Content-Length").orElseThrow());
-        String xml = documentXml(response.body());
-        List<String> expected = List.of("虚构样本文书 v" + number, "样本说明", "版本 " + number + " 的开始",
-                "样本内容", "仅有版本 " + number + " 的虚构内容", "签署位置", "虚构签署");
-        int offset = 0;
-        for (String text : expected) {
-            int index = xml.indexOf(text, offset);
-            assertTrue(index >= offset, "Missing or reordered text: " + text);
-            offset = index + text.length();
-        }
-        assertFalse(xml.contains("仅有版本 " + (3 - number) + " 的虚构内容"));
+        List<String> expected = number == 1
+                ? List.of("虚构样本文书 v1", "样本说明", "版本 1 的开始", "样本内容",
+                        "仅有版本 1 的虚构内容", "签署位置", "虚构签署")
+                : List.of("虚构样本文书 v2 <修订>", "签署 & 附注", "", "新版说明", "版本 2 的开始",
+                        "新版 <内容>", "仅有版本 2 的虚构内容 & <核对>");
+        assertEquals(expected, documentParagraphs(response.body()));
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(response.body()));
         var event = assertObservedWrite(fixture, response);
         assertEquals(ExportEvent.Status.WRITE_COMPLETED, event.status());
@@ -280,6 +280,23 @@ class D01ExportHttpTest {
             Path directory = Files.createDirectories(Path.of("target", "export-evidence"));
             Files.write(directory.resolve(filename), response.body());
         }
+    }
+
+    private static List<String> documentParagraphs(byte[] docx) throws Exception {
+        var factory = DocumentBuilderFactory.newDefaultNSInstance();
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        String xml = documentXml(docx);
+        var document = factory.newDocumentBuilder().parse(
+                new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        var paragraphs = document.getElementsByTagNameNS(
+                "http://schemas.openxmlformats.org/wordprocessingml/2006/main", "p");
+        List<String> text = new ArrayList<>();
+        for (int i = 0; i < paragraphs.getLength(); i++) {
+            text.add(paragraphs.item(i).getTextContent());
+        }
+        return text;
     }
 
     private static ExportEvent assertObservedWrite(Fixture fixture, HttpResponse<byte[]> response)
@@ -306,7 +323,8 @@ class D01ExportHttpTest {
     }
 
     private enum InputFault {
-        WRONG_DOCUMENT, WRONG_VERSION, WRONG_NUMBER, WRONG_TEMPLATE, WRONG_SECTIONS, MISSING_BODY, SQL_FAILURE
+        WRONG_DOCUMENT, WRONG_VERSION, WRONG_NUMBER, WRONG_TEMPLATE, MISSING_PUBLICATION, MISSING_SECTIONS,
+        EXTRA_SECTION, MISSING_BODY, SQL_FAILURE
     }
 
     @FunctionalInterface
@@ -347,6 +365,7 @@ class D01ExportHttpTest {
         private final UUID otherDocumentVersion = UUID.randomUUID();
         private final UUID templateV1 = UUID.randomUUID();
         private final UUID templateV2 = UUID.randomUUID();
+        private final UUID unpublishedTemplate = UUID.randomUUID();
         private final String password = "synthetic-export-password";
         private final InMemoryExportEvents events = new InMemoryExportEvents();
         private final LinkedBlockingQueue<ExportEvent> observedWrites = new LinkedBlockingQueue<>();
@@ -387,10 +406,11 @@ class D01ExportHttpTest {
             ReadOnlyTemplates templates;
             try (var input = getClass().getResourceAsStream("/lu-template-example.json")) {
                 var loader = new TemplateConfigLoader();
-                String example = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-                var v1 = loader.load(new ByteArrayInputStream(example.getBytes(StandardCharsets.UTF_8)));
-                String next = example.replace("\"versionNo\": 1", "\"versionNo\": 7").replace("文书 v1", "文书 v2");
-                var v2 = loader.load(new ByteArrayInputStream(next.getBytes(StandardCharsets.UTF_8)));
+                var v1 = loader.load(input);
+                var v2 = new TemplateConfiguration(v1.templateId(), v1.documentType(), 7, v1.source(),
+                        v1.applicability(), v1.fields(), List.of("signature", "opening", "details"),
+                        new TemplateConfiguration.Layout("虚构样本文书 v2 <修订>", Map.of(
+                                "opening", "新版说明", "details", "新版 <内容>", "signature", "签署 & 附注")));
                 templates = new ReadOnlyTemplates(Map.of(
                         templateV1, new Publication(templateV1, v1, actor, clock.instant()),
                         templateV2, new Publication(templateV2, v2, actor, clock.instant())));
@@ -426,7 +446,8 @@ class D01ExportHttpTest {
             assertFalse(connection.getAutoCommit());
             assertEquals(document, documentId);
             if (v1.equals(versionId)) {
-                return new Target(new ExportTarget(documentId, v1, true, v1), 1, templateV1);
+                UUID template = inputFault == InputFault.MISSING_PUBLICATION ? unpublishedTemplate : templateV1;
+                return new Target(new ExportTarget(documentId, v1, true, v1), 1, template);
             }
             if (v2.equals(versionId)) {
                 return new Target(new ExportTarget(documentId, v2, v2Approved, v2Approved ? v2 : v1), 2, templateV2);
@@ -445,8 +466,9 @@ class D01ExportHttpTest {
             int number = v1.equals(versionId) ? 1 : 2;
             assertTrue(number == 1 || (v2.equals(versionId) && v2Approved));
             bodyReads.incrementAndGet();
-            var sections = Map.of("opening", "版本 " + number + " 的开始",
-                    "details", "仅有版本 " + number + " 的虚构内容", "signature", "虚构签署");
+            var sections = number == 1
+                    ? Map.of("opening", "版本 1 的开始", "details", "仅有版本 1 的虚构内容", "signature", "虚构签署")
+                    : Map.of("opening", "版本 2 的开始", "details", "仅有版本 2 的虚构内容 & <核对>", "signature", "");
             UUID template = number == 1 ? templateV1 : templateV2;
             var fault = inputFault;
             if (fault == null) {
@@ -457,7 +479,11 @@ class D01ExportHttpTest {
                 case WRONG_VERSION -> new Content(documentId, UUID.randomUUID(), number, template, sections);
                 case WRONG_NUMBER -> new Content(documentId, versionId, number + 1, template, sections);
                 case WRONG_TEMPLATE -> new Content(documentId, versionId, number, templateV2, sections);
-                case WRONG_SECTIONS -> new Content(documentId, versionId, number, template, Map.of("opening", "样本"));
+                case MISSING_PUBLICATION -> new Content(documentId, versionId, number, unpublishedTemplate, sections);
+                case MISSING_SECTIONS -> new Content(documentId, versionId, number, template, Map.of("opening", "样本"));
+                case EXTRA_SECTION -> new Content(documentId, versionId, number, template, Map.of(
+                        "opening", sections.get("opening"), "details", sections.get("details"),
+                        "signature", sections.get("signature"), "unknown", "额外栏目"));
                 case MISSING_BODY -> throw new ApprovedContentException(ContentFailure.BODY_NOT_FOUND);
                 case SQL_FAILURE -> throw new SQLException("Synthetic input failure");
             };

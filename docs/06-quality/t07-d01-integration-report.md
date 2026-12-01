@@ -2,7 +2,61 @@
 
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
-## 基线与现状
+## 合并后复核与本轮交接
+
+### 实际基线与状态
+
+2026-12-01 从 `origin/main@531cf21ead79f03e641214baa63838ff93b94951` 建立 `feature/lu-t14-publication-integration`。PR #31 已合并，原始共享实现为 `41542412d4eba8c71fae5568963310b478777ff5`。相对第一父提交共 23 个文件，冻结契约已由 PR #29 合入。GitHub 上 PR #31 无已提交 Review 或评论，原共享提交的 Actions 为 skipped，合并提交未查到 PR Actions 运行。本轮是在新 worktree 对合并提交单独重建，由 Codex 执行，非作者人工独立评审仍待取得。 [PR #31](https://github.com/Cceased/legal-document-generator/pull/31) · [上一轮 Actions](https://github.com/Cceased/legal-document-generator/actions/runs/46640959012)
+
+| 状态 | 范围 | 证据与门禁 |
+|---|---|---|
+| READY | 共享 Java 端口与组件交接 | `TemplatePublicationService`、`TemplatePublicationStore`、`JdbcTemplatePublicationService`、`D01ExportVersions`、`D01ExportController.Backend` 和 `ExportEventRecorder` 已合并，可供正式实现接入。 |
+| IN_PROGRESS | T14 / T16-D01 正式集成准备 | 发布拒绝装配和边界组件测试已具备。本轮文档提供 T09.3 管理接口评审稿，正式启用仍按下列门禁。 |
+| BLOCKED | T14 正式发布 | 未查到获批的发布资格映射和可信审批登记。D01 配置仍为开发候选，缺完整 Layout 和真实专业核验引用。 |
+| BLOCKED | T07-D01 与 T16-D01 正式下载 | 远程主线和开放 PR 未见徐、马负责的正式适配器交付。默认应用继续拒绝导出。待正式适配器、Flyway、HTTPS 入口及唯一 Backend 到齐，并在获准隔离 MySQL 验证。 |
+| NOT_RUN | 真实环境与人工验收 | 正式数据库并发、回滚、审计和重启读回、真实 HTTPS、鸿蒙真机保存与打开、非作者人工验收待执行。王的工作暂缓。 |
+
+### 发布权限及审批证据接入
+
+现有 `JdbcSessionService.Principal` 提供经当前数据库会话验证的账户 UUID 和角色，可供未来获批映射使用。文书授权集合及 `RoleMapping` 中的录入／审核角色均不授予模板发布资格。目前无获批映射。需要接入内部历史读取时，可使用 `JdbcTemplatePublicationService.withoutApprovalPolicy(connections, sessions, store, clock)`。有效会话的发布请求返回 `ACTION_FORBIDDEN`，不查询审批或追加发布；无效会话维持 `UNAUTHENTICATED`。具备正式资格映射和可信审批登记后，由部署显式传入 `ApprovalPolicy`。本轮未注册生产策略或开放管理路由。
+
+`ApprovalPolicy.mayPublish` 在 `JdbcSessionService.authenticate(Connection, token)` 后检查确切 `documentType` 与区分大小写的 `templateId` 范围。`findApproval` 通过同一事务按候选 UUID 读取可信登记。服务复核 UUID、类型、模板 ID、版本号及配置摘要。适配器须核验实际批准人、时间、不变配置引用和专业核验引用，并保证登记在事务内不可变或加锁。缺证据或错配返回 `ILLEGAL_STATE`，读取故障返回去敏 `INTERNAL_ERROR`。马的 `append` 要用该事务内的同一登记写发布及对应审计，审计记录仅存可追溯引用和摘要。DTO 对引用的非空校验不能证明来源真实，缺原件时继续拒绝发布。
+
+### T09.3 管理接口评审稿
+
+现行 API §3.4 给出发布方向，历史读取尚无管理 HTTP 契约。T09.3 当前可核查到审核管理原型，模板管理对接仍待马协调。以下为最小方案，待权限与字段评审。
+
+| 接口提案 | 请求、授权和响应 |
+|---|---|
+| `POST /api/v1/admin/template-versions/{templateVersionId}/publications` | 路径使用 UUID。客户端不提交配置、批准人或审批记录。正式会话认证后按候选元数据验证明确的发布资格，再由服务端取得可信登记和对应的不可变候选配置，调用发布用例进行事务内复核。成功建议 `201`，返回版本 UUID、类型、模板 ID、版本号和发布时间。 |
+| `GET /api/v1/admin/templates/{templateId}/versions?documentType=D01` | 正式会话及独立、明确的模板历史读取范围，按区分大小写的模板 ID 和类型精确查询。建议 `200` 返回按版本号升序的发布摘要列表，合法授权范围内无记录返回空列表。 |
+
+沿用现有 HTTPS Bearer 认证和 JSON 信封，服务端生成请求 ID 并在 `X-Request-Id`、信封及去敏审计关联。无效请求 `400 INVALID_REQUEST`，会话无效 `401 UNAUTHENTICATED` 并返回 Bearer 挑战，范围未授权 `403 ACTION_FORBIDDEN`，获权范围内候选不存在 `404 NOT_FOUND`，已发布或审批缺失／错配 `409 ILLEGAL_STATE`，存储故障 `500 INTERNAL_ERROR`。返回摘要不包含凭据、审批原件、堆栈或业务正文。管理历史保持可信内部查询，待马与吕确认外部授权和响应后再接页面。 [API 契约 §3.4](../03-architecture/api-contract.md#34-管理与审计)
+
+### 成员接入清单
+
+| 成员 | 已可核对的成果 | 待提供及核对点 |
+|---|---|---|
+| 徐 | PR #26 的文书版本、确认快照及审核存储，`JdbcReviewStore.readDecision` 和 `GenerationHandoff` 边界。 | 实现 `JdbcD01ExportVersions` 的 `readTarget`、`readApprovedContent`。提供同文书同版本精确查询、通过决定、实际 `templateVersionId`，以及人工和生成送审各自固定、不可替换的正文来源。 |
+| 马 | 正式会话及当前文书授权，PR #27 的 V1–V3 基线和现有类型化审计。 | 交付 `JdbcTemplatePublicationStore`、`JdbcExportEventRecorder`、扩展 Flyway、正式 HTTPS 和唯一 Backend。发布、审批引用、审计同事务；导出阶段 CAS 与追加审计同事务。用获准隔离 MySQL 证明并发、回滚、重启读回和实际 HTTPS。 |
+| 陶 | PR #28 的待核验 D01 候选及 PR #30 的下载长度检查、系统保存入口。仓库候选已有 `title`、`parties`、`claims`、`facts`、`evidence`、`signature` 六个 sections。 | 提交六键对应的完整 Layout、不可变候选引用及取得后的真实专业核验证据；正式接线后提供设备经 HTTPS 下载、保存和打开证据。 |
+| 陈 | 可核对模拟模型适配以及徐的生成审核交接入口。 | 提供 D01 字段与栏目规则、生成结果同待审版本与任务的持久关联及无损栏目映射，以 `D01ExportVersions.Content.sections` 的精确键集合验收。 |
+
+### 本轮验证证据
+
+| 执行对象 | 命令与结果 |
+|---|---|
+| 合并提交 `531cf21` | `mvn -o -B -ntp -Pcoverage -f server/pom.xml clean verify` 通过 245 项，零失败、零错误、零跳过。`python scripts/check-java-reports.py` 通过，JaCoCo 覆盖 1,729 / 1,905 行。 |
+| 本轮分支 | 相同干净构建与报告校验通过 248 项，零失败、零错误、零跳过，JaCoCo 覆盖 1,733 / 1,910 行。确认历史配置兼容、范围隔离、审批错配与读取故障拒绝、发布冲突及回滚。通过精确段落比较验证历史模板、栏目顺序、中文及 XML 特殊字符和已审空栏目，验证缺版、缺栏、多栏及错 UUID 拒发。 |
+| 授权、审计与客户端 | 组件环境复核读取正文前与写出前判权、审计故障零 DOCX 字节及写后终态。测试使用 H2、虚构正文和事件端口替身。`node --disable-warning=ExperimentalWarning --test client-harmony/tests/export-download.test.mjs` 通过 14 项，覆盖下载长度与保存流程。 |
+
+两次 Java 构建均为 Windows、Java 21.0.10、Maven 3.9.9 下的本机离线执行。未启用 MySQL profile，未运行鸿蒙设备验收。仓库秘密扫描、差异检查及构建日志的选定测试异常／审批引用检查通过。
+
+### 未决事项
+
+Q-02 的发布资格映射、审批登记来源及专业核验分别待证。Q-18 的审计保留期限、备份及恢复责任仍待业务决定。D-26 / Q-19 的历史及在途撤权原评审结论待补录。ADR-003 已确定写出前复判、首轮流开始后不主动中断、审计状态不确定时保留最后可证实状态且不自动清理的技术边界。 [待决事项](../00-project/decisions-pending.md)
+
+## 上一轮基线与现状
 
 从 `origin/main@4329fc1fe8eecf90773524625f46e97e176eef95` 建立独立集成分支 `feature/lu-d01-shared-integration`。其中包含已合并的 PR #23、#25、#26、#27、#28。冻结契约从 `a5c9486119c1965c2dc2218f94226745f669475e` 按原文件导入。PR #27 提供 V1–V3 基线中的文书／审核和类型化审计基础，PR #28 提供仍待专业核验的 D01 配置和客户端下载保存代码。
 

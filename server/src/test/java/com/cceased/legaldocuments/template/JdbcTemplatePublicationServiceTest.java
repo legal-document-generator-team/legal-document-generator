@@ -28,6 +28,78 @@ class JdbcTemplatePublicationServiceTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
     @Test
+    void keepsPublicationClosedWithoutAnApprovedPolicyAndStillReadsInternalHistory() throws Exception {
+        try (var database = new SyntheticDatabase()) {
+            var boundary = new Boundary(database);
+            var published = new Publication(UUID.randomUUID(), config(1), database.user, NOW);
+            boundary.history = List.of(published);
+            database.assignRole(database.user, SyntheticDatabase.REVIEWER_ROLE);
+            UUID documentId = database.newDocument();
+            for (String action : List.of("VIEW", "REVIEW", "EXPORT", "MANAGE_GRANTS")) {
+                database.grant(documentId, database.user, action);
+            }
+            var service = JdbcTemplatePublicationService.withoutApprovalPolicy(
+                    database::open, database.sessions, boundary, CLOCK);
+            var request = new PublishRequest(UUID.randomUUID(), config(2));
+
+            assertCode(UNAUTHENTICATED, () -> service.publish("X".repeat(43), request));
+            assertCode(ACTION_FORBIDDEN, () -> service.publish(database.login(), request));
+            assertEquals(List.of(published), service.listHistory("D01", "Case-Sensitive"));
+            assertEquals(0, boundary.committedMarkers());
+        }
+    }
+
+    @Test
+    void checksPublicationScopeBeforeReadingEvidenceForOtherTypesOrTemplates() throws Exception {
+        try (var database = new SyntheticDatabase()) {
+            var boundary = new Boundary(database);
+            boundary.qualified = true;
+            var service = boundary.service();
+            var allowed = config(1);
+            String token = database.login();
+            for (var other : List.of(
+                    new TemplateConfiguration(allowed.templateId(), "D02", 1, allowed.source(),
+                            allowed.applicability(), allowed.fields(), allowed.sections(), allowed.layout()),
+                    new TemplateConfiguration("case-sensitive", "D01", 1, allowed.source(),
+                            allowed.applicability(), allowed.fields(), allowed.sections(), allowed.layout()))) {
+                UUID id = UUID.randomUUID();
+                boundary.approval = approval(id, other);
+                assertCode(ACTION_FORBIDDEN, () -> service.publish(token, new PublishRequest(id, other)));
+            }
+            assertEquals(0, boundary.evidenceReads);
+            assertEquals(0, boundary.committedMarkers());
+        }
+    }
+
+    @Test
+    void rejectsAnUnavailableRegistryAndIndependentlyChecksEvidenceTypeAndTemplateId() throws Exception {
+        try (var database = new SyntheticDatabase()) {
+            var boundary = new Boundary(database);
+            boundary.qualified = true;
+            var request = new PublishRequest(UUID.randomUUID(), config(1));
+            String token = database.login();
+            var service = boundary.service();
+
+            boundary.approvalReadFailure = true;
+            assertCode(INTERNAL_ERROR, () -> service.publish(token, request));
+            boundary.approvalReadFailure = false;
+            var approved = approval(request.templateVersionId(), request.configuration());
+            for (var evidence : List.of(
+                    new ApprovalEvidence(approved.templateVersionId(), "D02", approved.templateId(),
+                            approved.versionNo(), approved.configurationDigest(), approved.configurationReference(),
+                            approved.approvedBy(), approved.approvedAt(), approved.professionalReviewReference()),
+                    new ApprovalEvidence(approved.templateVersionId(), approved.documentType(), "case-sensitive",
+                            approved.versionNo(), approved.configurationDigest(), approved.configurationReference(),
+                            approved.approvedBy(), approved.approvedAt(), approved.professionalReviewReference()))) {
+                boundary.approval = evidence;
+                assertCode(ILLEGAL_STATE, () -> service.publish(token, request));
+            }
+            assertEquals("ApprovalEvidence[redacted]", approved.toString());
+            assertEquals(0, boundary.committedMarkers());
+        }
+    }
+
+    @Test
     void requiresCurrentSessionExplicitScopeAndAnApprovalForTheExactVersionAndConfiguration() throws Exception {
         try (var database = new SyntheticDatabase()) {
             var boundary = new Boundary(database);
@@ -162,6 +234,8 @@ class JdbcTemplatePublicationServiceTest {
         boolean conflict;
         boolean auditFailure;
         boolean readFailure;
+        boolean approvalReadFailure;
+        int evidenceReads;
         ApprovalEvidence approval;
         Connection approvalConnection;
         UUID requestId;
@@ -188,8 +262,12 @@ class JdbcTemplatePublicationServiceTest {
         }
 
         @Override
-        public Optional<ApprovalEvidence> findApproval(Connection connection, UUID id) {
+        public Optional<ApprovalEvidence> findApproval(Connection connection, UUID id) throws SQLException {
             assertSame(approvalConnection, connection);
+            evidenceReads++;
+            if (approvalReadFailure) {
+                throw new SQLException("Synthetic evidence registry failure");
+            }
             return Optional.ofNullable(approval);
         }
 
