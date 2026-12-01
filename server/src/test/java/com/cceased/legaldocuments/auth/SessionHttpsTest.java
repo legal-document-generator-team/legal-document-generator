@@ -77,6 +77,8 @@ class SessionHttpsTest {
             assertEquals(fixture.user.toString(),json.readTree(me.body()).path("data").path("userId").asString());
             assertFalse(me.body().contains(a));assertFalse(me.body().contains("password_hash"));
             assertEquals(401,call(client,base,"GET","/api/v1/documents",a,null).statusCode());
+            assertEquals(401,call(client,base,"POST","/api/v1/documents/"+UUID.randomUUID()+"/versions/"
+                    +UUID.randomUUID()+"/exports",a,null).statusCode());
             assertEquals(401,call(client,base,"POST","/api/v1/me",a,null).statusCode());
             var logout=call(client,base,"DELETE","/api/v1/sessions/current",a,null);
             assertEquals(204,logout.statusCode());assertEquals("",logout.body());

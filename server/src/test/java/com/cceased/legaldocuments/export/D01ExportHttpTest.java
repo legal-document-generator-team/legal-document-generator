@@ -525,4 +525,36 @@ class D01ExportHttpTest {
             keepAlive.close();
         }
     }
+    @Test
+    void configuredApplicationOpensOnlyTheD01ExportRouteAndStillDefaultsToDenial() throws Exception {
+        Path keys = temporary.resolve("export-wiring-test.p12");
+        String keyPassword = UUID.randomUUID().toString();
+        try (HttpClient client = HttpClient.newBuilder().sslContext(testTls(keys, keyPassword)).build();
+             var app = new SpringApplicationBuilder(LegalDocumentApplication.class)
+                     .properties("server.port=0", "server.address=127.0.0.1", "spring.main.banner-mode=off",
+                             "legal.auth.enabled=true",
+                             "LEGAL_DB_URL=jdbc:mysql://127.0.0.1:13306/synthetic"
+                                     + "?sslMode=VERIFY_IDENTITY&serverTimezone=UTC",
+                             "LEGAL_DB_USER=synthetic", "LEGAL_DB_PASSWORD=synthetic")
+                     .run("--server.ssl.enabled=true", "--server.ssl.key-store=" + keys.toUri(),
+                             "--server.ssl.key-store-type=PKCS12", "--server.ssl.key-store-password=" + keyPassword)) {
+            String base = "https://localhost:" + app.getEnvironment().getProperty("local.server.port");
+            String path = "/api/v1/documents/" + UUID.randomUUID() + "/versions/" + UUID.randomUUID() + "/exports";
+            var opened = client.send(HttpRequest.newBuilder(URI.create(base + path))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(401, opened.statusCode());
+            assertTrue(opened.headers().firstValue(D01ExportController.REQUEST_ID_HEADER).isPresent(),
+                    "the configured application reaches the export controller");
+            assertEquals("UNAUTHENTICATED", JSON.readTree(opened.body()).path("error").path("code").asString());
+
+            var denied = client.send(HttpRequest.newBuilder(URI.create(base + "/api/v1/documents"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(401, denied.statusCode());
+            assertTrue(denied.headers().firstValue(D01ExportController.REQUEST_ID_HEADER).isEmpty(),
+                    "other business routes stay at the fail-closed filter");
+        }
+    }
+
 }
