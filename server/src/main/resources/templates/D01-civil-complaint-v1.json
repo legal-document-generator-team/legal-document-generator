@@ -1,0 +1,15 @@
+{
+  "templateId": "d01-civil-complaint",
+  "documentType": "D01",
+  "versionNo": 1,
+  "source": "项目 SRS 表 3 候选要素（docs/01-requirements/SRS.md）；非法律原件，未经专业核验",
+  "applicability": "待专业核验：仅用于开发与测试，不得作为正式法律模板发布",
+  "fields": [
+    { "key": "plaintiff", "required": true },
+    { "key": "defendant", "required": true },
+    { "key": "claims", "required": true },
+    { "key": "facts", "required": true },
+    { "key": "evidence", "required": false }
+  ],
+  "sections": ["title", "parties", "claims", "facts", "evidence", "signature"]
+}

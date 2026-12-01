@@ -12,9 +12,13 @@ import {
   D01ApiConfirmationGateway,
   D01ApiDocumentGateway,
   D01ApiDraftGateway,
+  D01ApiExportGateway,
   D01ApiGenerationGateway,
   D01ApiValidationGateway
 } from '../../common/main/D01ApiAdapters';
+import { ExportDownload } from '../../common/main/ExportDownload';
+import { HarmonyFileStore } from '../../common/storage/HarmonyFileStore';
+import { common } from '@kit.AbilityKit';
 import {
   FakeD01Backend,
   FakeSessionContext,
@@ -71,7 +75,12 @@ function createDemoFlow(): D01FlowModel {
   });
 }
 
-function createLiveFlow(origin: string): D01FlowModel {
+interface LiveWiring {
+  model: D01FlowModel;
+  api: DocumentApi;
+}
+
+function createLiveFlow(origin: string): LiveWiring {
   const session = new MemorySession();
   const client = new ApiClient(origin, new HarmonyHttpTransport(), session);
   const api = new DocumentApi(client, session, origin);
@@ -82,7 +91,7 @@ function createLiveFlow(origin: string): D01FlowModel {
     counter = counter + 1;
     return 'd01-' + Date.now().toString() + '-' + counter.toString();
   };
-  return new D01FlowModel({
+  const model = new D01FlowModel({
     auth: new D01ApiAuthGateway(api),
     documents: documents,
     draft: drafts,
@@ -94,6 +103,7 @@ function createLiveFlow(origin: string): D01FlowModel {
     templateVersionId: 'tpl-d01-v1',
     idempotencyKey: nextKey
   });
+  return { model: model, api: api };
 }
 
 @Component
@@ -122,6 +132,11 @@ export struct D01MainPage {
   @State private tone: string = 'normal';
   @State private errorText: string = '';
   @State private configError: string = '';
+  @State private downloadStage: string = 'idle';
+  @State private downloadFilename: string = '';
+  @State private downloadBytes: number = 0;
+  @State private downloadError: string = '';
+  private api: DocumentApi | null = null;
   @State private busy: boolean = false;
   @State private loginName: string = '';
   @State private loginPassword: string = '';
@@ -132,7 +147,9 @@ export struct D01MainPage {
         this.configError = '未配置服务地址，无法进入真实环境；演示模式不会替代真实登录。';
         return;
       }
-      this.model = createLiveFlow(this.origin);
+      const wiring = createLiveFlow(this.origin);
+      this.model = wiring.model;
+      this.api = wiring.api;
     } else {
       this.loginName = 'demo';
       this.loginPassword = 'demo123';
@@ -271,6 +288,44 @@ export struct D01MainPage {
     await this.perform(async () => {
       await this.model.retryGeneration();
     });
+  }
+
+  private async doDownload(): Promise<void> {
+    if (this.api === null) {
+      this.downloadError = '当前为演示模式，不提供真实下载';
+      return;
+    }
+    const current = this.model.currentDocument;
+    if (current === null) {
+      this.downloadError = '尚未打开文书';
+      return;
+    }
+    this.downloadStage = 'downloading';
+    this.downloadError = '';
+    this.downloadFilename = '';
+    this.downloadBytes = 0;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const store: HarmonyFileStore = new HarmonyFileStore(context);
+      const download: ExportDownload =
+        new ExportDownload(new D01ApiExportGateway(this.api), current.documentId, current.versionId);
+      await download.download();
+      if (download.stage === 'downloaded') {
+        await download.save(store);
+      }
+      if (download.stage === 'saved') {
+        await download.open(store);
+      }
+      this.downloadStage = download.stage;
+      this.downloadFilename = download.filename;
+      this.downloadBytes = download.byteLength;
+      if (download.stage === 'failed') {
+        this.downloadError = download.error;
+      }
+    } catch (error) {
+      this.downloadStage = 'failed';
+      this.downloadError = error instanceof Error ? error.message : '下载失败';
+    }
   }
 
   private doBack(): void {
@@ -628,9 +683,26 @@ export struct D01MainPage {
       Text('生成完成，等待审核')
         .fontSize(18)
         .fontWeight(FontWeight.Bold)
-      Text('当前为本地模拟流程。审核通过 / 退回与 DOCX 下载属于 T09.2，由陈负责接入。')
+      Text(this.mode === 'demo'
+        ? '当前为本地模拟流程，不提供真实下载；真实环境需服务端审核通过后导出。'
+        : '审核通过后可导出指定版本 DOCX；下载、保存与打开三个阶段分别记录。')
         .fontSize(13)
         .fontColor(Color.Gray)
+      Button('下载 DOCX')
+        .width('100%')
+        .enabled(this.api !== null && this.downloadStage !== 'downloading')
+        .onClick(() => {
+          this.doDownload();
+        })
+      if (this.downloadError !== '') {
+        Text(this.downloadError).fontSize(12).fontColor(Color.Red)
+      }
+      if (this.downloadFilename !== '') {
+        Text('文件：' + this.downloadFilename + '（' + this.downloadBytes.toString()
+          + ' 字节，阶段：' + this.downloadStage + '）')
+          .fontSize(12)
+          .fontColor(Color.Gray)
+      }
       Button('返回文书列表')
         .width('100%')
         .onClick(() => {

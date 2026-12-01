@@ -24,6 +24,7 @@ export interface TransportResponse {
   body?: string | ArrayBuffer;
   contentType?: string;
   contentDisposition?: string;
+  contentLength?: number;
 }
 
 // Implementations must preserve TLS verification, reject redirects and never log request contents.
