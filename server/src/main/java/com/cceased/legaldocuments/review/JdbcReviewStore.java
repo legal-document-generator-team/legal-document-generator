@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -145,6 +146,59 @@ public final class JdbcReviewStore {
                         ReviewDecisionValue.valueOf(result.getString(2)), result.getString(3),
                         UUID.fromString(result.getString(4)),
                         decidedAt == null ? Instant.EPOCH : decidedAt.toInstant());
+            }
+        }
+    }
+
+    /**
+     * Exact same-version decision projection for export (T14/T16-D01 contract §4). The decision
+     * is reached only through the real {@code DOCUMENT_VERSION -> REVIEW_TASK -> REVIEW_DECISION}
+     * relation and the task must already be decided. No opinion, latest-decision or request-based
+     * inference is used. An absent same-version decision yields empty; an ambiguous join is
+     * untrustworthy and fails loudly.
+     */
+    public record VersionDecision(UUID documentId, UUID versionId, UUID reviewTaskId,
+                                  UUID decisionId, ReviewDecisionValue decision) {
+        public VersionDecision {
+            Objects.requireNonNull(documentId, "documentId");
+            Objects.requireNonNull(versionId, "versionId");
+            Objects.requireNonNull(reviewTaskId, "reviewTaskId");
+            Objects.requireNonNull(decisionId, "decisionId");
+            Objects.requireNonNull(decision, "decision");
+        }
+
+        @Override
+        public String toString() {
+            return "VersionDecision[documentId=" + documentId + ", versionId=" + versionId
+                    + ", reviewTaskId=" + reviewTaskId + ", decision=" + decision + "]";
+        }
+    }
+
+    public Optional<VersionDecision> readDecisionForVersion(Connection connection, UUID documentId, UUID versionId)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT v.document_id,t.version_id,t.id,d.id,d.decision "
+                        + "FROM DOCUMENT_VERSION v "
+                        + "JOIN REVIEW_TASK t ON t.version_id=v.id "
+                        + "JOIN REVIEW_DECISION d ON d.review_task_id=t.id "
+                        + "WHERE v.document_id=? AND v.id=? AND t.status=?")) {
+            statement.setString(1, documentId.toString());
+            statement.setString(2, versionId.toString());
+            statement.setString(3, ReviewTaskStatus.DECIDED.name());
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    return Optional.empty();
+                }
+                VersionDecision decision = new VersionDecision(
+                        UUID.fromString(result.getString(1)),
+                        UUID.fromString(result.getString(2)),
+                        UUID.fromString(result.getString(3)),
+                        UUID.fromString(result.getString(4)),
+                        ReviewDecisionValue.valueOf(result.getString(5)));
+                if (result.next()) {
+                    throw new SQLException("Review decision is ambiguous for one exact version");
+                }
+                return Optional.of(decision);
             }
         }
     }
