@@ -187,6 +187,36 @@ class D01ExportHttpTest {
         }
     }
 
+    @Test
+    void authenticatedOptInOpensOnlyTheExportRouteToTheProductionBackend() throws Exception {
+        Path keys = temporary.resolve("export-wiring-test.p12");
+        String keyPassword = UUID.randomUUID().toString();
+        try (HttpClient client = HttpClient.newBuilder().sslContext(testTls(keys, keyPassword)).build();
+             var app = startProductionWiring(keys, keyPassword)) {
+            String base = "https://localhost:" + app.getEnvironment().getProperty("local.server.port");
+            String token = "A".repeat(43);
+            String path = "/api/v1/documents/" + UUID.randomUUID() + "/versions/" + UUID.randomUUID()
+                    + "/exports";
+            // The formal Backend is present, so the request leaves the filter and reaches the real
+            // adapter; the deliberately absent database makes it a sanitized 500, not a 401/503.
+            assertError(500, "INTERNAL_ERROR", request(client, base + path, token,
+                    HttpRequest.BodyPublishers.noBody()));
+            // Every other business route stays denied even though authentication is enabled.
+            assertError(401, "UNAUTHENTICATED", request(client, base + "/api/v1/documents", token,
+                    HttpRequest.BodyPublishers.ofString("{}")));
+        }
+    }
+
+    private static ConfigurableApplicationContext startProductionWiring(Path keys, String password) {
+        return new SpringApplicationBuilder(LegalDocumentApplication.class)
+                .properties(Map.of("server.port", "0", "server.address", "127.0.0.1",
+                        "spring.main.banner-mode", "off", "legal.auth.enabled", "true",
+                        "LEGAL_DB_URL", "jdbc:mysql://127.0.0.1:1/synthetic?sslMode=VERIFY_IDENTITY",
+                        "LEGAL_DB_USER", "synthetic", "LEGAL_DB_PASSWORD", UUID.randomUUID().toString()))
+                .run("--server.ssl.enabled=true", "--server.ssl.key-store=" + keys.toUri(),
+                        "--server.ssl.key-store-type=PKCS12", "--server.ssl.key-store-password=" + password);
+    }
+
     private static ConfigurableApplicationContext start(Class<?> application, Fixture fixture, Path keys, String password) {
         return new SpringApplicationBuilder(application)
                 .initializers(context -> {

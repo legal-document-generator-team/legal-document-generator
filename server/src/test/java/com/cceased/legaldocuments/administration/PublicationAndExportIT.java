@@ -231,6 +231,159 @@ class PublicationAndExportIT {
         }
     }
 
+    @Test
+    void concurrentRecorderUpdatesCommitOnlyOneTransitionAndOneAudit() throws Exception {
+        ExportEvent requested = requested(UUID.randomUUID());
+        recorder.create(requested);
+        ExportEvent ready = new ExportEvent(requested.id(), versionId, actor, requested.requestId(),
+                ExportEvent.Status.FILE_READY, DIGEST, NOW, null, null);
+        ExportEvent failed = new ExportEvent(requested.id(), versionId, actor, requested.requestId(),
+                ExportEvent.Status.GENERATION_FAILED, null, NOW, null, ExportEvent.Failure.RENDER_FAILED);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            List<Future<String>> results = List.of(ready, failed).stream().map(next -> workers.submit(() -> {
+                assertTrue(start.await(10, TimeUnit.SECONDS));
+                try {
+                    recorder.update(requested, next);
+                    return "committed";
+                } catch (IOException conflict) {
+                    assertEquals("Stale export event", conflict.getMessage());
+                    return "stale";
+                }
+            })).toList();
+            start.countDown();
+            assertEquals(java.util.Set.of("committed", "stale"), java.util.Set.of(
+                    results.get(0).get(20, TimeUnit.SECONDS), results.get(1).get(20, TimeUnit.SECONDS)));
+        }
+        try (Connection connection = connect(); var select = connection.prepareStatement(
+                "SELECT export_status FROM AUDIT_EVENT WHERE export_id=?")) {
+            select.setString(1, requested.id().toString());
+            try (var rows = select.executeQuery()) {
+                java.util.Set<String> statuses = new java.util.HashSet<>();
+                int count = 0;
+                while (rows.next()) { statuses.add(rows.getString(1)); count++; }
+                assertEquals(2, count);
+                assertTrue(statuses.contains("REQUESTED"));
+                assertTrue(statuses.contains("FILE_READY") ^ statuses.contains("GENERATION_FAILED"));
+            }
+        }
+    }
+
+    @Test
+    void mysqlRejectingAuditTimestampRollsBackCreateAndStateAdvance() throws Exception {
+        // MySQL TIMESTAMP ends in 2038: the database itself rejects this audit, after the event DML.
+        var invalidAuditClock = new JdbcExportEventRecorder(connections,
+                Clock.fixed(Instant.parse("2100-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        ExportEvent requested = requested(UUID.randomUUID());
+        IOException createFailure = assertThrows(IOException.class, () -> invalidAuditClock.create(requested));
+        assertInstanceOf(SQLException.class, createFailure.getCause());
+        assertEventAndAuditCount(requested.id(), 0, 0);
+        recorder.create(requested);
+        ExportEvent ready = new ExportEvent(requested.id(), versionId, actor, requested.requestId(),
+                ExportEvent.Status.FILE_READY, DIGEST, NOW, null, null);
+        IOException updateFailure = assertThrows(IOException.class, () -> invalidAuditClock.update(requested, ready));
+        assertInstanceOf(SQLException.class, updateFailure.getCause());
+        assertEventAndAuditCount(requested.id(), 1, 1);
+        // A healthy recorder must still accept the original expected snapshot after the failed transaction.
+        recorder.update(requested, ready);
+        assertEventAndAuditCount(requested.id(), 1, 2);
+    }
+
+    @Test
+    void freshJvmReadsPublishedHistoryAndResumesCommittedExport() throws Exception {
+        UUID publication = UUID.randomUUID();
+        UUID laterPublication = UUID.randomUUID();
+        UUID event = UUID.randomUUID();
+        UUID request = UUID.randomUUID();
+        runFreshJvm("write", publication, laterPublication, event, request);
+        runFreshJvm("read-and-complete", publication, laterPublication, event, request);
+        assertEventAndAuditCount(event, 1, 3);
+    }
+
+    private void assertEventAndAuditCount(UUID event, int eventCount, int auditCount) throws SQLException {
+        try (Connection connection = connect(); var select = connection.prepareStatement(
+                "SELECT (SELECT COUNT(*) FROM EXPORT_EVENT WHERE id=?),"
+                        + "(SELECT COUNT(*) FROM AUDIT_EVENT WHERE export_id=?)")) {
+            select.setString(1, event.toString());
+            select.setString(2, event.toString());
+            try (var row = select.executeQuery()) {
+                assertTrue(row.next());
+                assertEquals(eventCount, row.getInt(1));
+                assertEquals(auditCount, row.getInt(2));
+            }
+        }
+    }
+
+    private void runFreshJvm(String mode, UUID publication, UUID laterPublication, UUID event, UUID request) throws Exception {
+        List<String> command = new java.util.ArrayList<>();
+        command.add(java.nio.file.Path.of(System.getProperty("java.home"), "bin", "java").toString());
+        for (String name : List.of("javax.net.ssl.trustStore", "javax.net.ssl.trustStoreType")) {
+            if (System.getProperty(name) != null) command.add("-D" + name + "=" + System.getProperty(name));
+        }
+        // The public-CA truststore's integrity password is inherited privately, never put in argv.
+        command.add("-cp");
+        command.add(System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")));
+        command.add(PersistenceProcess.class.getName());
+        command.addAll(List.of(mode, actor.toString(), versionId.toString(), templateId,
+                publication.toString(), event.toString(), request.toString(), laterPublication.toString()));
+        ProcessBuilder builder = new ProcessBuilder(command);
+        if (System.getProperty("javax.net.ssl.trustStorePassword") != null) {
+            builder.environment().put("LEGAL_TEST_TRUSTSTORE_PASSWORD", System.getProperty("javax.net.ssl.trustStorePassword"));
+        }
+        Process process = builder.redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        try {
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS), "Persistence JVM timed out");
+            assertEquals(0, process.exitValue(), "Fresh persistence JVM failed: " + mode);
+        } finally {
+            if (process.isAlive()) { process.destroyForcibly(); process.waitFor(5, TimeUnit.SECONDS); }
+        }
+    }
+
+    /** Separate OS process, with no references to the writer JVM or its JDBC objects. */
+    public static final class PersistenceProcess {
+        public static void main(String[] args) throws Exception {
+            String trustPassword = System.getenv("LEGAL_TEST_TRUSTSTORE_PASSWORD");
+            if (trustPassword != null) System.setProperty("javax.net.ssl.trustStorePassword", trustPassword);
+            var test = new PublicationAndExportIT();
+            test.actor = UUID.fromString(args[1]);
+            test.versionId = UUID.fromString(args[2]);
+            test.templateId = args[3];
+            UUID publication = UUID.fromString(args[4]);
+            UUID event = UUID.fromString(args[5]);
+            UUID request = UUID.fromString(args[6]);
+            UUID laterPublication = UUID.fromString(args[7]);
+            ExportEvent requested = new ExportEvent(event, test.versionId, test.actor, request,
+                    ExportEvent.Status.REQUESTED, null, NOW, null, null);
+            ExportEvent ready = new ExportEvent(event, test.versionId, test.actor, request,
+                    ExportEvent.Status.FILE_READY, DIGEST, NOW, null, null);
+            if (args[0].equals("write")) {
+                try (Connection connection = test.connect()) {
+                    connection.setAutoCommit(false);
+                    test.store.append(connection, test.publication(publication, 1), UUID.randomUUID());
+                    test.store.append(connection, test.publication(laterPublication, 2), UUID.randomUUID());
+                    connection.commit();
+                }
+                test.recorder.create(requested);
+                test.recorder.update(requested, ready);
+                return;
+            }
+            if (!args[0].equals("read-and-complete")) throw new IllegalArgumentException("Unknown mode");
+            try (Connection connection = test.connect()) {
+                connection.setAutoCommit(false);
+                assertEquals(test.publication(publication, 1), test.store.find(connection, publication).orElseThrow());
+                assertEquals(publication, test.store.find(connection, "D01", test.templateId, 1).orElseThrow().templateVersionId());
+                assertEquals(laterPublication, test.store.find(connection, "D01", test.templateId, 2).orElseThrow().templateVersionId());
+                assertEquals(List.of(test.publication(publication, 1), test.publication(laterPublication, 2)),
+                        test.store.listHistory(connection, "D01", test.templateId));
+                connection.commit();
+            }
+            assertThrows(IOException.class, () -> test.recorder.create(requested));
+            test.recorder.update(ready, new ExportEvent(event, test.versionId, test.actor, request,
+                    ExportEvent.Status.WRITE_COMPLETED, DIGEST, NOW, NOW.plusSeconds(1), null));
+        }
+    }
+
     private Callable<String> successfulPublication(CountDownLatch start, UUID version, int number) {
         return () -> {
             start.await();
