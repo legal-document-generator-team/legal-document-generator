@@ -1,0 +1,48 @@
+{
+  "templateId": "fictional-d09-goods-sale",
+  "documentType": "D09",
+  "versionNo": 1,
+  "source": "来源线索，待许可与专业核验。北京市市场监督管理局《京津冀地区工业品买卖合同（2023）》发布页：https://scjgj.beijing.gov.cn/bsfw/bmfw/sfwbbm/jjjht/202310/t20231024_3285981.html",
+  "applicability": "工程候选：以京津冀工业品交易作技术场景；地区和交易范围待核验。仅用于虚构样例结构测试。",
+  "fields": [
+    {
+      "key": "seller",
+      "required": false
+    },
+    {
+      "key": "buyer",
+      "required": false
+    },
+    {
+      "key": "goods",
+      "required": false
+    },
+    {
+      "key": "price",
+      "required": false
+    },
+    {
+      "key": "delivery",
+      "required": false
+    }
+  ],
+  "sections": [
+    "seller",
+    "buyer",
+    "goods",
+    "price",
+    "delivery",
+    "signature"
+  ],
+  "layout": {
+    "title": "虚构样本｜买卖合同",
+    "headings": {
+      "seller": "出卖方",
+      "buyer": "买受方",
+      "goods": "标的与数量",
+      "price": "价格与结算",
+      "delivery": "交付与验收",
+      "signature": "签署位置"
+    }
+  }
+}

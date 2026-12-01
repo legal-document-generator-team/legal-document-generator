@@ -26,6 +26,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -87,6 +88,12 @@ class D01ExportHttpTest {
 
             fixture.setGrants(true, true);
             assertError(409, "ILLEGAL_STATE", download(client, base, fixture, fixture.v2, token));
+            fixture.v2Approved = true;
+            fixture.v2DecisionMatches = false;
+            assertError(409, "ILLEGAL_STATE", download(client, base, fixture, fixture.v2, token));
+            fixture.setGrants(false, true);
+            assertError(404, "NOT_FOUND", download(client, base, fixture, fixture.v2, token));
+            fixture.v2DecisionMatches = true;
             fixture.setGrants(true, false);
             assertError(403, "ACTION_FORBIDDEN", download(client, base, fixture, fixture.v1, token));
             assertEquals(0, fixture.bodyReads.get());
@@ -94,7 +101,6 @@ class D01ExportHttpTest {
 
             fixture.setGrants(false, true);
             assertDownload(fixture, fixture.v1, 1, download(client, base, fixture, fixture.v1, token));
-            fixture.v2Approved = true;
             assertDownload(fixture, fixture.v2, 2, download(client, base, fixture, fixture.v2, token));
             assertDownload(fixture, fixture.v1, 1, download(client, base, fixture, fixture.v1, token));
             assertEquals(3, fixture.bodyReads.get());
@@ -125,7 +131,7 @@ class D01ExportHttpTest {
             fixture.failToRecordStatus = ExportEvent.Status.WRITE_COMPLETED;
             var committed = download(client, base, fixture, fixture.v1, token);
             assertEquals(200, committed.statusCode());
-            assertTrue(documentXml(committed.body()).contains("虚构样本文书 v1"));
+            assertTrue(documentXml(committed.body()).contains("虚构样本｜民事起诉状 v1"));
             assertEquals(ExportEvent.Status.FILE_READY, assertObservedWrite(fixture, committed).status());
 
             fixture.failToRecordStatus = null;
@@ -264,10 +270,14 @@ class D01ExportHttpTest {
         assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
         assertEquals(response.body().length, response.headers().firstValueAsLong("Content-Length").orElseThrow());
         List<String> expected = number == 1
-                ? List.of("虚构样本文书 v1", "样本说明", "版本 1 的开始", "样本内容",
-                        "仅有版本 1 的虚构内容", "签署位置", "虚构签署")
-                : List.of("虚构样本文书 v2 <修订>", "签署 & 附注", "", "新版说明", "版本 2 的开始",
-                        "新版 <内容>", "仅有版本 2 的虚构内容 & <核对>");
+                ? List.of("虚构样本｜民事起诉状 v1", "民事起诉状", "D01 共用样例 v1",
+                        "当事人信息", "原告样本甲；被告样本乙", "诉讼请求", "样例金额 100 元",
+                        "事实与理由", "样例事项 A", "证据", "虚构凭据 A",
+                        "具状人及日期", "虚构签署甲｜2026-12-01")
+                : List.of("虚构样本｜民事起诉状 v2 <修订>", "民事起诉状", "D01 共用样例 v2",
+                        "当事人信息", "原告样本甲；被告样本乙", "诉讼请求", "样例金额 200 元",
+                        "事实与理由（修订）", "样例事项 B & <仅 v2>", "证据", "",
+                        "具状人及日期", "虚构签署乙｜2026-12-02");
         assertEquals(expected, documentParagraphs(response.body()));
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(response.body()));
         var event = assertObservedWrite(fixture, response);
@@ -374,6 +384,7 @@ class D01ExportHttpTest {
         private final JdbcSessionService sessions;
         private final D01ExportController.Backend backend;
         private volatile boolean v2Approved;
+        private volatile boolean v2DecisionMatches = true;
         private volatile ReadyHook afterFileReady;
         private volatile boolean failToCreateEvent;
         private volatile ExportEvent.Status failToRecordStatus;
@@ -407,10 +418,11 @@ class D01ExportHttpTest {
             try (var input = getClass().getResourceAsStream("/lu-template-example.json")) {
                 var loader = new TemplateConfigLoader();
                 var v1 = loader.load(input);
+                var headings = new HashMap<>(v1.layout().headings());
+                headings.put("facts", "事实与理由（修订）");
                 var v2 = new TemplateConfiguration(v1.templateId(), v1.documentType(), 7, v1.source(),
-                        v1.applicability(), v1.fields(), List.of("signature", "opening", "details"),
-                        new TemplateConfiguration.Layout("虚构样本文书 v2 <修订>", Map.of(
-                                "opening", "新版说明", "details", "新版 <内容>", "signature", "签署 & 附注")));
+                        v1.applicability(), v1.fields(), v1.sections(),
+                        new TemplateConfiguration.Layout("虚构样本｜民事起诉状 v2 <修订>", headings));
                 templates = new ReadOnlyTemplates(Map.of(
                         templateV1, new Publication(templateV1, v1, actor, clock.instant()),
                         templateV2, new Publication(templateV2, v2, actor, clock.instant())));
@@ -450,7 +462,8 @@ class D01ExportHttpTest {
                 return new Target(new ExportTarget(documentId, v1, true, v1), 1, template);
             }
             if (v2.equals(versionId)) {
-                return new Target(new ExportTarget(documentId, v2, v2Approved, v2Approved ? v2 : v1), 2, templateV2);
+                UUID decisionVersion = v2Approved && v2DecisionMatches ? v2 : v1;
+                return new Target(new ExportTarget(documentId, v2, v2Approved, decisionVersion), 2, templateV2);
             }
             if (otherDocumentVersion.equals(versionId)) {
                 return new Target(new ExportTarget(UUID.randomUUID(), otherDocumentVersion, true, otherDocumentVersion),
@@ -467,8 +480,12 @@ class D01ExportHttpTest {
             assertTrue(number == 1 || (v2.equals(versionId) && v2Approved));
             bodyReads.incrementAndGet();
             var sections = number == 1
-                    ? Map.of("opening", "版本 1 的开始", "details", "仅有版本 1 的虚构内容", "signature", "虚构签署")
-                    : Map.of("opening", "版本 2 的开始", "details", "仅有版本 2 的虚构内容 & <核对>", "signature", "");
+                    ? Map.of("title", "D01 共用样例 v1", "parties", "原告样本甲；被告样本乙",
+                            "claims", "样例金额 100 元", "facts", "样例事项 A", "evidence", "虚构凭据 A",
+                            "signature", "虚构签署甲｜2026-12-01")
+                    : Map.of("title", "D01 共用样例 v2", "parties", "原告样本甲；被告样本乙",
+                            "claims", "样例金额 200 元", "facts", "样例事项 B & <仅 v2>", "evidence", "",
+                            "signature", "虚构签署乙｜2026-12-02");
             UUID template = number == 1 ? templateV1 : templateV2;
             var fault = inputFault;
             if (fault == null) {
@@ -480,10 +497,13 @@ class D01ExportHttpTest {
                 case WRONG_NUMBER -> new Content(documentId, versionId, number + 1, template, sections);
                 case WRONG_TEMPLATE -> new Content(documentId, versionId, number, templateV2, sections);
                 case MISSING_PUBLICATION -> new Content(documentId, versionId, number, unpublishedTemplate, sections);
-                case MISSING_SECTIONS -> new Content(documentId, versionId, number, template, Map.of("opening", "样本"));
-                case EXTRA_SECTION -> new Content(documentId, versionId, number, template, Map.of(
-                        "opening", sections.get("opening"), "details", sections.get("details"),
-                        "signature", sections.get("signature"), "unknown", "额外栏目"));
+                case MISSING_SECTIONS -> new Content(documentId, versionId, number, template,
+                        Map.of("title", "虚构样本"));
+                case EXTRA_SECTION -> {
+                    var extra = new HashMap<>(sections);
+                    extra.put("unknown", "额外栏目");
+                    yield new Content(documentId, versionId, number, template, extra);
+                }
                 case MISSING_BODY -> throw new ApprovedContentException(ContentFailure.BODY_NOT_FOUND);
                 case SQL_FAILURE -> throw new SQLException("Synthetic input failure");
             };

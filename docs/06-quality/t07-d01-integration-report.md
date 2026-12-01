@@ -2,7 +2,86 @@
 
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
-## 合并后复核与本轮交接
+## 2026-12-01 五人共用样例与验收
+
+本节用于陶、徐、马、陈、王复用同一套 D01 样例。开工基线为 `36686d28de8af2d6225f0a0f1da1152789a4fd74`。交付基线已快进至 `4cd896d47e92cd447d4a1417a7b9db1832967f92`。吕在独立分支 `feature/lu-d01-acceptance` 上整理。相关任务为 T03-D01、T14、T16-D01、T07-D01，技术验收关联 SPEC-09 / AC09、S09/S10。
+
+| 合并记录 | 可复用的实现与当前边界 |
+|---|---|
+| [PR #31](https://github.com/Cceased/legal-document-generator/pull/31) · `531cf21` | Layout、精确模板与正文绑定、导出协调器、HTTP 控制器和事件端口已合入。 |
+| [PR #32](https://github.com/Cceased/legal-document-generator/pull/32) · `3d821be` | 发布拒绝装配和历史版导出组件验证已合入。 |
+| [PR #33](https://github.com/Cceased/legal-document-generator/pull/33) · `36686d2` | 马的 V4 迁移、JDBC 发布存储和导出事件记录器已合入。过滤器支持配置后的 HTTPS 下载入口。`D01ExportVersions` 正式实现及唯一完整 `Backend` 注册待交付。V4 目标实例执行证据、正式装配和端到端结果待补。 |
+| [PR #34](https://github.com/Cceased/legal-document-generator/pull/34) · `4cd896d` | 陶的六栏目 Layout 与鸿蒙流程模拟用例已合入。下载用例使用文件头字节及保存／打开替身。 |
+
+徐的 [读取适配器阶段提交](https://github.com/Cceased/legal-document-generator/commit/1b5fc6b42baac12fa3fd8951a06b8f9b5f356f3b) 已含 JDBC 精确查询、同版决定读取和测试。其分支从 PR #30 分出，另带一份旧端口。接入时复用主线的 `D01ExportVersions` 和 DTO 校验，保留读取适配器与所属模块差异。正式后端需要将徐的模板查询接到马的发布存储，并传入同一事务连接和所选模板 UUID。
+
+### 样例与判断方式
+
+[共用样例配置](../../server/src/test/resources/lu-template-example.json) 和 [HTTPS 复跑用例](../../server/src/test/java/com/cceased/legaldocuments/export/D01ExportHttpTest.java) 始终使用虚构数据。文书 v1、v2 各有独立 `versionId` 和同版审核决定，分别绑定同一测试模板 `fictional-d01` 的模板版本 1、7。模板 UUID 与文书 UUID 各自生成。模板号有意区别于文书 v2 的版本号，用于校验文件名来自文书版本。以下六个栏目键及次序供组件和正式联调共用。文件标题分别为「虚构样本｜民事起诉状 v1」及「虚构样本｜民事起诉状 v2 <修订>」。栏目使用陶的候选 Layout 顺序与标题，文书标题、v2 的修订标记及签署内容用于区分测试版本。
+
+| 栏目键 | DOCX 栏目 | 文书 v1 | 文书 v2 |
+|---|---|---|---|
+| `title` | 民事起诉状 | D01 共用样例 v1 | D01 共用样例 v2 |
+| `parties` | 当事人信息 | `原告样本甲；被告样本乙` | `原告样本甲；被告样本乙` |
+| `claims` | 诉讼请求 | 样例金额 100 元 | 样例金额 200 元 |
+| `facts` | 事实与理由，v2 加「（修订）」 | 样例事项 A | 样例事项 B & <仅 v2> |
+| `evidence` | 证据 | 虚构凭据 A | 保留栏目和空段 |
+| `signature` | 具状人及日期 | 虚构签署甲｜2026-12-01 | 虚构签署乙｜2026-12-02 |
+
+调用 `POST /api/v1/documents/{documentId}/versions/{versionId}/exports`，使用 HTTPS、当前 Bearer 会话及空请求体。遵循 [API 判定顺序](../03-architecture/api-contract.md#d01-导出判定顺序) 和 [冻结契约 H01–H05、P01–P04](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md#9-自动化测试与独立验收门禁)。
+
+| 场景 | 通过判据 |
+|---|---|
+| v1、v2 分别有同版通过决定且当前有 `EXPORT` | 依次下载 v1、v2，再重取 v1。各返回 200、DOCX MIME、`D01-v1.docx` 或 `D01-v2.docx`、准确长度及 `no-store`。标题、完整段落及落款逐项匹配。`X-Request-Id` 对应 `WRITE_COMPLETED` 事件，操作者、指定版本和 DOCX SHA-256 一致。 |
+| 错文书／不存在的版本 | 同形去敏 404 `NOT_FOUND`。 |
+| v2 未通过或状态为已通过但决定指向 v1 | 仅 `EXPORT` 时 404 `NOT_FOUND`，同时具备 `VIEW` 时 409 `ILLEGAL_STATE`。首次判权拒绝时正文读取次数为零。 |
+| 正文、模板 UUID 或栏目对应错误 | 此前判权通过也应返回去敏 500 `INTERNAL_ERROR`，事件为 `GENERATION_FAILED / INPUT_UNAVAILABLE`。 |
+| 撤权或会话失效 | 撤销唯一 `EXPORT` 后重取返回 404 `NOT_FOUND`，保留 `VIEW` 时为 403 `ACTION_FORBIDDEN`。在 `FILE_READY` 与写出复判之间撤销唯一导出权也返回 404，并留 `WRITE_FAILED / WRITE_DENIED`。失效会话为 401 `UNAUTHENTICATED`。 |
+| 所有拒绝 | 去敏 JSON，无附件响应头、DOCX 字节或样例正文。 |
+
+### D01 专业核验与马的审批登记交接
+
+- 陶的仓库候选为 [D01-civil-complaint-v1.json](../../server/src/main/resources/templates/D01-civil-complaint-v1.json)，类型 `D01`，模板 `d01-civil-complaint`，版本 `1`，来源为项目 SRS 表 3 候选要素。PR #34 已补齐六栏目 Layout。可冻结引用 `4cd896d47e92cd447d4a1417a7b9db1832967f92:server/src/main/resources/templates/D01-civil-complaint-v1.json`。标准配置摘要为 `3456275463d04bb6e467c31698892cad97d99a4ca4d2d3d7cd147c0e69075aea`。候选 UUID、原始来源及许可证据、同版署名和可信登记待落实。官方起诉状按案由提供示范文本，供核验人选择对照范围。 [最高人民法院发布说明](https://www.court.gov.cn/zixun/xiangqing/470651.html)
+- **吕组织、陶提供**：定位原始文本的发布机构、案由、日期或版本、原件位置及使用许可依据。按候选 UUID、配置不可变引用及发布摘要送同一版核验，附六栏目、字段映射、展示顺序、落款位置及具体适用和排除范围。
+- **专业核验人待落实**。核验回执应逐项记录来源有效性、项目内复制／改编／分发许可及限制、适用和排除范围、各字段与栏目、落款及签署位置。记录逐项结论、异议及建议修改、署名与可核查的专业角色、核验时间、原意见位置、精确候选 UUID 和配置摘要。配置变动后重新绑定。当前没有可归档的署名原件或通过结论。
+- **马接收**：可信登记记录 `templateVersionId`、`documentType`、`templateId`、`versionNo`、`configurationDigest`、`configurationReference`、`approvedBy`、`approvedAt`、`professionalReviewReference`。使用 `JdbcTemplatePublicationService.configurationDigest` 对完整配置计算摘要。`ApprovalPolicy` 按当前认证人与确切类型及模板 ID 判断独立发布资格，并在同一事务读取不可变或已锁定的登记。发布版本、登记引用／摘要与审计须原子持久化。缺登记或错配为 `ILLEGAL_STATE`，超出发布资格为 `ACTION_FORBIDDEN`。正式发布保持关闭，直至资格映射获批、可信登记就绪且取得同版署名结论。
+
+### 五人接续与正式验收
+
+| 成员 | 可以接续的工作与待交结果 |
+|---|---|
+| 陶 | 基于 PR #34 的完整 Layout，补交原始来源、版本、许可依据及供核验的候选 UUID。正式链路就绪后留鸿蒙 HTTPS、系统保存与实际打开证据。 |
+| 徐 | 将现有 JDBC 适配器对齐主线端口 `D01ExportVersions.readTarget` 和 `readApprovedContent`。前者在调用方事务与锁范围内按文书和指定版本读取无正文元数据、同版决定及模板 UUID。后者在同一事务、初检授权后提供实际留存的被审正文和同一模板 UUID。缺正文／错绑定按 `BODY_NOT_FOUND`／`VERSION_MISMATCH` 拒绝。 |
+| 马 | 基于 PR #33 接唯一完整后端，复用正式过滤器、当前会话与文书权限。按权限和环境授权提供 Flyway 实测、HTTPS、写出复判新事务和事件 CAS／追加审计同事务的证据，并接收上列发布登记。 |
+| 陈 | 与徐用六键核对结构元素与栏目映射，补齐生成任务、待审快照、被审文书版本与模板 UUID 的持久绑定证据。已审空栏目保持空值字符串。 |
+| 王 | 复跑本节矩阵。正式环境具备后记录基线、`requestId`、`eventId`、文件摘要和实际结果。用 Word/WPS 打开两份正式链路下载文件，逐项核对中文栏目、版本、落款及是否需要修复。 |
+
+正式链路留证仍需徐的正式读取适配器及马的装配、获准隔离 MySQL 和实际 HTTPS 条件。Word/WPS 与鸿蒙真机打开记录待执行。模型调用和正式验收未执行。已取得的下列文件来自本机组件 HTTPS 下载。
+
+### 可复跑与已取得的证据
+
+```powershell
+mvn -o -B -ntp -Pcoverage '-Dlegal.test.exportSamples=true' -f server/pom.xml clean verify
+python scripts/check-java-reports.py
+node --disable-warning=ExperimentalWarning --test client-harmony/tests/d01-end-to-end.test.mjs client-harmony/tests/export-download.test.mjs
+```
+
+- 基线定向命令 `mvn -o -B -ntp '-Dtest=D01ExportHttpTest,JdbcTemplatePublicationServiceTest,JdbcTemplatePublicationStoreTest,JdbcExportEventRecorderTest' -f server/pom.xml test`，20 项通过。
+- 本轮离线构建通过 259 项，零失败、零错误、零跳过。报告校验通过，共覆盖 1,959 / 2,148 行。HTTPS 使用 Spring/Tomcat、实际会话和动作授权逻辑、内存 H2、固定版本和模板读取及事件替身。通过 OOXML 全段落比较验证各自版本、六个中文栏目和落款。响应字节 SHA-256 与同请求写出事件一致。
+- 鸿蒙侧 Node 24.11.0 模拟流程与下载校验共 16 项通过，零失败、零跳过。PR #34 的保存和打开走客户端替身。
+- 文件位于 `server/target/export-evidence/`，`D01-v1.docx` 为 1,195 字节，SHA-256 `95a79a7fb9118a02a79806462061167cdc29e1dc3daa0f835fe1870f51b55d62`。`D01-v2.docx` 为 1,229 字节，SHA-256 `2c155748307893a34789e9a1c0998ba8306e8d533a2141fd1dea2a96acb1bef6`。重复生成使用本次输出的实际摘要关联事件。
+
+### D09、D10、D11 的独立配置与来源核对
+
+已落在 [单独的测试资源目录](../../server/src/test/resources/lu-candidates)，各类型使用独立配置标识和栏目，配置仅供工程验证，必填条件待评审。复跑 `LuContractCandidateConfigurationsTest` 核对加载、栏目集合与顺序、类型和版本隔离。归属 T31-D09、T24-D10、T24-D11。
+
+| 类型 | 已查到的官方来源与待核事项 |
+|---|---|
+| D09 买卖合同 | 北京市市场监管局发布《京津冀地区工业品买卖合同（2023）》及附件入口。吕提请核验其地域和标的边界、与本项目买卖合同范围的匹配程度、许可、完整条款与落款。 [发布页](https://scjgj.beijing.gov.cn/bsfw/bmfw/sfwbbm/jjjht/202310/t20231024_3285981.html) |
+| D10 租赁合同 | 总局 GF—2025—2614 使用说明主要面向城镇房屋居住租赁。吕提请核验该范围、地方差异、许可及房屋权属、交付、租押金、签署等栏目。 [总局示范文本](https://htsfwb.samr.gov.cn/View?id=2340996b-882d-47a4-b74d-c30784628737) |
+| D11 劳动合同 | 平顶山市人社局转载人社部 2019 年《劳动合同（通用）》及独立的劳务派遣文本。吕与陈核对通用场景、特殊用工边界、许可、必要栏目与签署，王接 D11 测试。 [发布及附件](https://rsj.pds.gov.cn/contents/66103/753807.html) |
+
+## PR #32 合并前的复核与交接
 
 ### 实际基线与状态
 

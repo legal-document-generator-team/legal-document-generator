@@ -1,0 +1,48 @@
+{
+  "templateId": "fictional-d10-residential-lease",
+  "documentType": "D10",
+  "versionNo": 1,
+  "source": "来源线索，待许可与专业核验。国家市场监督管理总局《城镇房屋租赁合同》GF—2025—2614：https://htsfwb.samr.gov.cn/View?id=2340996b-882d-47a4-b74d-c30784628737",
+  "applicability": "工程候选：城镇居住用途房屋租赁场景；超出范围或地方要求待核验。仅用于虚构样例结构测试。",
+  "fields": [
+    {
+      "key": "lessor",
+      "required": false
+    },
+    {
+      "key": "lessee",
+      "required": false
+    },
+    {
+      "key": "dwelling",
+      "required": false
+    },
+    {
+      "key": "term",
+      "required": false
+    },
+    {
+      "key": "rent",
+      "required": false
+    }
+  ],
+  "sections": [
+    "lessor",
+    "lessee",
+    "dwelling",
+    "term",
+    "rent",
+    "signature"
+  ],
+  "layout": {
+    "title": "虚构样本｜房屋租赁合同",
+    "headings": {
+      "lessor": "出租方",
+      "lessee": "承租方",
+      "dwelling": "房屋与用途",
+      "term": "租期",
+      "rent": "租金与押金",
+      "signature": "签署位置"
+    }
+  }
+}
