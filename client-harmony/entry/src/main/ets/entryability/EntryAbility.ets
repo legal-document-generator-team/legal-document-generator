@@ -31,6 +31,9 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    // Process teardown only drops the in-memory session; the token persisted in the
+    // secure store stays so a restart can restore it. Only an explicit user logout
+    // (or a 401) clears the stored token.
     AppServices.session.clear();
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onDestroy');
   }

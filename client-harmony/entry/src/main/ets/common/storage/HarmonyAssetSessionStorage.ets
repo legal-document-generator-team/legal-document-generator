@@ -4,9 +4,21 @@
 
 import { asset } from '@kit.AssetStoreKit';
 import { util } from '@kit.ArkTS';
+import { BusinessError } from '@kit.BasicServicesKit';
 import type { SessionStorage } from '../main/SessionRestorer';
 
 const TOKEN_ALIAS: string = 'legal-document-generator.session.token';
+const ASSET_NOT_FOUND: number = 24000002;
+
+export class SessionStorageUnavailableError extends Error {
+  readonly code: number;
+
+  constructor(code: number, message: string) {
+    super(message);
+    this.name = 'SessionStorageUnavailableError';
+    this.code = code;
+  }
+}
 
 export class HarmonyAssetSessionStorage implements SessionStorage {
   private encoder: util.TextEncoder = util.TextEncoder.create('utf-8');
@@ -26,13 +38,18 @@ export class HarmonyAssetSessionStorage implements SessionStorage {
         return '';
       }
       const secret = results[0].get(asset.Tag.SECRET);
-      if (secret !== undefined) {
-        return this.decoder.decodeToString(secret as Uint8Array);
+      if (secret === undefined) {
+        return '';
       }
-      return '';
+      return this.decoder.decodeToString(secret as Uint8Array);
     } catch (error) {
-      // A missing asset is reported as an error; treat it as "no stored session".
-      return '';
+      // Only "asset not found" means no stored session. Any other failure
+      // (device locked, permission, service unavailable) must not be reported
+      // as "not logged in", otherwise a valid token could be treated as absent.
+      if (isAssetNotFound(error)) {
+        return '';
+      }
+      throw asStorageError(error);
     }
   }
 
@@ -46,7 +63,11 @@ export class HarmonyAssetSessionStorage implements SessionStorage {
     attributes.set(asset.Tag.ALIAS, this.aliasValue());
     attributes.set(asset.Tag.SECRET, this.encoder.encodeInto(token));
     attributes.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED);
-    await asset.add(attributes);
+    try {
+      await asset.add(attributes);
+    } catch (error) {
+      throw asStorageError(error);
+    }
   }
 
   async clear(): Promise<void> {
@@ -55,7 +76,23 @@ export class HarmonyAssetSessionStorage implements SessionStorage {
     try {
       await asset.remove(query);
     } catch (error) {
-      // Removing an alias that does not exist is a no-op for logout.
+      // Removing an absent alias is a no-op; other failures mean the token may
+      // still exist and the caller must not claim the local session was cleared.
+      if (!isAssetNotFound(error)) {
+        throw asStorageError(error);
+      }
     }
   }
+}
+
+function isAssetNotFound(error: Object): boolean {
+  const businessError = error as BusinessError;
+  return businessError.code === ASSET_NOT_FOUND;
+}
+
+function asStorageError(error: Object): SessionStorageUnavailableError {
+  const businessError = error as BusinessError;
+  const code: number = businessError.code === undefined ? -1 : businessError.code;
+  const message: string = businessError.message === undefined ? 'secure storage unavailable' : businessError.message;
+  return new SessionStorageUnavailableError(code, message);
 }
