@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -43,12 +44,60 @@ class TemplateConfigLoaderTest {
         assertEquals(new TemplateConfiguration.Field("party", true), loaded.fields().get(0));
         assertEquals(new TemplateConfiguration.Field("note", false), loaded.fields().get(1));
         assertEquals(List.of("opening", "details"), loaded.sections());
+        assertNull(loaded.layout());
+    }
+
+    @Test
+    void loadsHeadingsByKeyWhilePreservingTheSectionOrder() throws IOException {
+        String layout = """
+                "layout": {"title":"Fixture","headings":{"details":"Details","opening":"Opening"}},
+                """;
+        var configuration = load(CONFIG.replace("\"sections\":", layout + "\"sections\":"));
+
+        assertEquals("Fixture", configuration.layout().title());
+        assertEquals("Opening", configuration.layout().headings().get("opening"));
+        assertEquals(List.of("opening", "details"), configuration.sections());
+        assertThrows(UnsupportedOperationException.class, () -> configuration.layout().headings().clear());
+    }
+
+    @Test
+    void historicalInputWithoutLayoutRetainsTheOriginalIdentifiersAndMayHaveNoSections() throws IOException {
+        var configuration = load(CONFIG.replace("fictional-alpha", " old identifier ")
+                .replace("[\"opening\", \"details\"]", "[]"));
+        assertEquals(" old identifier ", configuration.templateId());
+        assertTrue(configuration.sections().isEmpty());
+        assertNull(configuration.layout());
     }
 
     @ParameterizedTest(name = "rejects {0}")
     @MethodSource("invalidConfigurations")
     void rejectsIncompleteMalformedOrAmbiguousConfigurations(String description, String json) {
         assertThrows(IllegalArgumentException.class, () -> load(json));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "null",
+            "{\"title\":\"Fixture\",\"headings\":{\"opening\":\"Opening\"}}",
+            "{\"title\":\"Fixture\",\"headings\":{\"opening\":\"Opening\",\"details\":\"Details\",\"extra\":\"Extra\"}}",
+            "{\"title\":\"Fixture\",\"headings\":{\"opening\":\"Opening\",\"details\":\"Details\"},\"other\":true}",
+            "{\"title\":\"Fixture\",\"headings\":{\"opening\":\"Opening\",\"details\":\" \"}}",
+            "{\"title\":\"Fixture\",\"headings\":[]}",
+            "{\"title\":\"Fixture\",\"headings\":{\"opening\":\"Opening\",\"details\":3}}",
+            "{\"title\":\"Fixture\",\"headings\":{\"opening\":\"Opening\",\"opening\":\"Duplicate\",\"details\":\"Details\"}}",
+            "{\"title\":\"\\uD800\",\"headings\":{\"opening\":\"Opening\",\"details\":\"Details\"}}",
+            "{\"title\":\"\\u0000\",\"headings\":{\"opening\":\"Opening\",\"details\":\"Details\"}}"
+    })
+    void rejectsInvalidLayouts(String layout) {
+        String config = CONFIG.replace("\"sections\":", "\"layout\":" + layout + ",\"sections\":");
+        assertThrows(IllegalArgumentException.class, () -> load(config));
+    }
+
+    @Test
+    void rejectsLayoutOnAnEmptySectionList() {
+        String config = CONFIG.replace("\"sections\": [\"opening\", \"details\"]",
+                "\"sections\": [], \"layout\": {\"title\":\"Fixture\", \"headings\":{}}");
+        assertThrows(IllegalArgumentException.class, () -> load(config));
     }
 
     private static Stream<Arguments> invalidConfigurations() {

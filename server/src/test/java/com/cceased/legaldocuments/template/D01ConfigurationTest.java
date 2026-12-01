@@ -2,6 +2,7 @@ package com.cceased.legaldocuments.template;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.InputStream;
@@ -24,6 +25,7 @@ class D01ConfigurationTest {
         assertEquals("d01-civil-complaint", loaded.templateId());
         assertEquals("D01", loaded.documentType());
         assertEquals(1, loaded.versionNo());
+        assertNull(loaded.layout(), "the merged candidate still uses the historical loading format");
         assertTrue(loaded.source().contains("未经专业核验"), "source must state the missing verification");
         assertTrue(loaded.applicability().contains("待专业核验"), "applicability must state the missing verification");
     }

@@ -3,7 +3,9 @@ package com.cceased.legaldocuments.template;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import tools.jackson.core.JacksonException;
@@ -12,18 +14,15 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Loads a caller-supplied JSON value. This local input shape is for component development,
- * not an approved shared configuration format. Loading does not publish a template or
- * establish its legal applicability.
- */
+/** Parses versioned template JSON. Publication is a separate management action. */
 public final class TemplateConfigLoader {
     private static final JsonMapper MAPPER = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
     private static final Set<String> TEMPLATE_PROPERTIES = Set.of(
-            "templateId", "documentType", "versionNo", "source", "applicability", "fields", "sections");
+            "templateId", "documentType", "versionNo", "source", "applicability", "fields", "sections", "layout");
+    private static final Set<String> LAYOUT_PROPERTIES = Set.of("title", "headings");
     private static final Set<String> FIELD_PROPERTIES = Set.of("key", "required");
 
     public TemplateConfiguration load(InputStream input) throws IOException {
@@ -65,7 +64,23 @@ public final class TemplateConfigLoader {
             sections.add(text(section));
         }
         return new TemplateConfiguration(text(root.get("templateId")), text(root.get("documentType")),
-                version.intValue(), text(root.get("source")), text(root.get("applicability")), fields, sections);
+                version.intValue(), text(root.get("source")), text(root.get("applicability")),
+                fields, sections, layout(root.get("layout")));
+    }
+
+    private static TemplateConfiguration.Layout layout(JsonNode node) {
+        if (node == null) {
+            return null;
+        }
+        if (!node.isObject() || !node.path("headings").isObject()) {
+            throw new IllegalArgumentException("Invalid template configuration");
+        }
+        rejectUnsupportedProperties(node, LAYOUT_PROPERTIES);
+        Map<String, String> headings = new HashMap<>();
+        for (var heading : node.get("headings").properties()) {
+            headings.put(heading.getKey(), text(heading.getValue()));
+        }
+        return new TemplateConfiguration.Layout(text(node.get("title")), headings);
     }
 
     private static String text(JsonNode node) {

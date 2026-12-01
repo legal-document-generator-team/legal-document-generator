@@ -3,70 +3,182 @@ package com.cceased.legaldocuments.export;
 import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy;
 import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Access;
 import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Decision;
-import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.ExportTarget;
+import com.cceased.legaldocuments.export.D01ExportVersions.Target;
+import com.cceased.legaldocuments.export.ExportEvent.Failure;
 import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-/** Coordinates D01 export checks and rendering before the response starts (SPEC-09 / AC09). */
+/** Coordinates both authorization checks and the rendering of the requested D01 version. */
 final class SpecifiedVersionExport {
-    record Current(Access access, ExportTarget target) { }
+    private static final Logger LOG = LoggerFactory.getLogger(SpecifiedVersionExport.class);
 
-    record RenderInput(UUID documentId, DocxRenderer.Layout layout, DocxRenderer.VersionContent content) { }
+    record Current(Access access, Target target) { }
+
+    record RenderInput(UUID documentId, int versionNo, DocxRenderer.Layout layout,
+                       DocxRenderer.VersionContent content) { }
 
     interface Source {
-        /**
-         * Reads fresh projections for the caller bound to this request. An absent identity or
-         * target is represented by a null field. A second call must observe current state.
-         */
-        Current readCurrent(UUID documentId, UUID versionId) throws IOException;
+        /** Runs the callback in a fresh transaction. The input reader is valid only inside that callback. */
+        <T> T read(UUID documentId, UUID versionId, Read<T> read) throws IOException;
+    }
 
-        /** Reads the exact version's immutable content and its bound template layout. */
-        RenderInput readInput(UUID documentId, UUID versionId) throws IOException;
+    @FunctionalInterface
+    interface InputReader {
+        RenderInput read() throws IOException;
+    }
+
+    @FunctionalInterface
+    interface Read<T> {
+        T apply(Current current, InputReader input) throws IOException;
     }
 
     @FunctionalInterface
     interface Output {
-        /** Starts writing the prepared file. The caller must defer the response until this call. */
-        void write(byte[] docx) throws IOException;
+        /** Starts writing the prepared file, after the final read transaction completes. */
+        void write(int versionNo, byte[] docx) throws IOException;
+    }
+
+    private record Preparation(Decision decision, UUID actor, Target target, RenderInput input) { }
+
+    private static final class InputUnavailable extends IOException {
+        private final UUID actor;
+
+        private InputUnavailable(UUID actor, Throwable cause) {
+            super("Requested export content is unavailable", cause);
+            this.actor = actor;
+        }
     }
 
     private final Source source;
+    private final ExportEventRecorder recorder;
+    private final Clock clock;
     private final DocumentAuthorizationPolicy policy = new DocumentAuthorizationPolicy();
     private final DocxRenderer renderer = new DocxRenderer();
 
-    SpecifiedVersionExport(Source source) {
+    SpecifiedVersionExport(Source source, ExportEventRecorder recorder, Clock clock) {
         this.source = Objects.requireNonNull(source, "source");
+        this.recorder = Objects.requireNonNull(recorder, "recorder");
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    Decision write(UUID documentId, UUID versionId, Output output) throws IOException {
+    Decision write(UUID documentId, UUID versionId, UUID requestId, Output output) throws IOException {
         Objects.requireNonNull(output, "output");
-        Decision initial = checkCurrent(documentId, versionId);
-        if (initial != Decision.ALLOW) {
-            return initial;
+        var requestedAt = clock.instant();
+        Preparation prepared;
+        try {
+            prepared = source.read(documentId, versionId, (current, reader) ->
+                    prepare(documentId, versionId, current, reader));
+        } catch (InputUnavailable failure) {
+            // The read transaction has already rolled back. The authorized attempt is independent.
+            var requested = ExportEvent.requested(versionId, failure.actor, requestId, requestedAt);
+            record(null, requested);
+            record(requested, requested.generationFailed(Failure.INPUT_UNAVAILABLE));
+            throw failure;
+        }
+        if (prepared.decision() != Decision.ALLOW) {
+            return prepared.decision();
         }
 
-        RenderInput input = source.readInput(documentId, versionId);
-        if (input == null || !documentId.equals(input.documentId()) || input.content() == null
-                || !versionId.toString().equals(input.content().versionId()) || input.layout() == null) {
-            throw new IOException("Requested export content is unavailable");
-        }
+        ExportEvent requested = ExportEvent.requested(versionId, prepared.actor(), requestId, requestedAt);
+        record(null, requested);
+        RenderInput input = prepared.input();
+
         byte[] docx;
         try {
             docx = renderer.render(input.layout(), input.content());
-        } catch (IllegalArgumentException invalidContent) {
-            throw new IOException("Could not render requested export");
+        } catch (IOException | IllegalArgumentException invalidContent) {
+            record(requested, requested.generationFailed(Failure.RENDER_FAILED));
+            throw new IOException("Could not render requested export", invalidContent);
         }
+        ExportEvent ready = requested.fileReady(sha256(docx));
+        record(requested, ready);
 
-        Decision beforeWrite = checkCurrent(documentId, versionId);
-        if (beforeWrite == Decision.ALLOW) {
-            output.write(docx);
+        Decision beforeWrite;
+        try {
+            beforeWrite = source.read(documentId, versionId, (current, reader) -> {
+                Decision decision = authorize(documentId, versionId, current);
+                if (decision == Decision.ALLOW) {
+                    if (!ready.actorId().equals(current.access().userId())) {
+                        return Decision.UNAUTHENTICATED;
+                    }
+                    if (!prepared.target().equals(current.target())) {
+                        throw new IOException("Export target changed before output");
+                    }
+                }
+                return decision;
+            });
+        } catch (IOException | RuntimeException failure) {
+            record(ready, ready.writeFailed(Failure.WRITE_CHECK_FAILED, null));
+            throw failure;
         }
-        return beforeWrite;
+        if (beforeWrite != Decision.ALLOW) {
+            record(ready, ready.writeFailed(Failure.WRITE_DENIED, null));
+            return beforeWrite;
+        }
+        try {
+            output.write(input.versionNo(), docx);
+        } catch (IOException | RuntimeException failure) {
+            record(ready, ready.writeFailed(Failure.OUTPUT_FAILED, clock.instant()));
+            throw failure;
+        }
+        record(ready, ready.writeCompleted(clock.instant()));
+        return Decision.ALLOW;
     }
 
-    private Decision checkCurrent(UUID documentId, UUID versionId) throws IOException {
-        Current current = source.readCurrent(documentId, versionId);
-        return policy.authorizeExport(current.access(), documentId, versionId, current.target());
+    private Preparation prepare(UUID documentId, UUID versionId, Current current, InputReader reader)
+            throws InputUnavailable {
+        Decision decision = authorize(documentId, versionId, current);
+        if (decision != Decision.ALLOW) {
+            return new Preparation(decision, null, null, null);
+        }
+        UUID actor = current.access().userId();
+        RenderInput input;
+        try {
+            input = reader.read();
+        } catch (IOException | IllegalArgumentException failure) {
+            throw new InputUnavailable(actor, failure);
+        }
+        if (input == null || !documentId.equals(input.documentId()) || current.target().versionNo() != input.versionNo()
+                || input.content() == null || !versionId.toString().equals(input.content().versionId())
+                || input.layout() == null) {
+            throw new InputUnavailable(actor, null);
+        }
+        return new Preparation(decision, actor, current.target(), input);
+    }
+
+    private Decision authorize(UUID documentId, UUID versionId, Current current) {
+        return policy.authorizeExport(current.access(), documentId, versionId,
+                current.target() == null ? null : current.target().authorization());
+    }
+
+    private void record(ExportEvent expected, ExportEvent next) throws IOException {
+        try {
+            if (expected == null) {
+                recorder.create(next);
+            } else {
+                recorder.update(expected, next);
+            }
+        } catch (IOException | RuntimeException failure) {
+            LOG.warn("D01 export audit could not be confirmed, requestId={}, eventId={}, "
+                            + "lastConfirmedStatus={}, attemptedStatus={}, eventFailure={}",
+                    next.requestId(), next.id(), expected == null ? null : expected.status(), next.status(),
+                    next.failure());
+            throw failure;
+        }
+    }
+
+    private static String sha256(byte[] docx) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(docx));
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException("SHA-256 is unavailable");
+        }
     }
 }
