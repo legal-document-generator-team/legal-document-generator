@@ -11,5 +11,16 @@
     { "key": "facts", "required": true },
     { "key": "evidence", "required": false }
   ],
-  "sections": ["title", "parties", "claims", "facts", "evidence", "signature"]
+  "sections": ["title", "parties", "claims", "facts", "evidence", "signature"],
+  "layout": {
+    "title": "民事起诉状",
+    "headings": {
+      "title": "民事起诉状",
+      "parties": "当事人信息",
+      "claims": "诉讼请求",
+      "facts": "事实与理由",
+      "evidence": "证据",
+      "signature": "具状人及日期"
+    }
+  }
 }
