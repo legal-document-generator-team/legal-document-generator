@@ -1,0 +1,54 @@
+{
+  "templateId": "fictional-d11-general-employment",
+  "documentType": "D11",
+  "versionNo": 1,
+  "source": "来源线索，待许可与专业核验。人力资源社会保障部《劳动合同（通用）》2019 年版，平顶山市人力资源和社会保障局转载及附件：https://rsj.pds.gov.cn/contents/66103/753807.html",
+  "applicability": "工程候选：通用劳动合同场景；劳务派遣及其他特殊用工范围待核验。仅用于虚构样例结构测试。",
+  "fields": [
+    {
+      "key": "employer",
+      "required": false
+    },
+    {
+      "key": "employee",
+      "required": false
+    },
+    {
+      "key": "term",
+      "required": false
+    },
+    {
+      "key": "work",
+      "required": false
+    },
+    {
+      "key": "pay",
+      "required": false
+    },
+    {
+      "key": "conditions",
+      "required": false
+    }
+  ],
+  "sections": [
+    "employer",
+    "employee",
+    "term",
+    "work",
+    "pay",
+    "conditions",
+    "signature"
+  ],
+  "layout": {
+    "title": "虚构样本｜劳动合同",
+    "headings": {
+      "employer": "用人方",
+      "employee": "劳动者",
+      "term": "合同期限",
+      "work": "岗位与工作地点",
+      "pay": "报酬",
+      "conditions": "工时与劳动条件",
+      "signature": "签署位置"
+    }
+  }
+}
