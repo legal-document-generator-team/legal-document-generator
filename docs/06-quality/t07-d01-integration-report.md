@@ -2,6 +2,60 @@
 
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
+## 2026-12-02 马侧正式接线与本机 HTTPS 验证
+
+基线 `c64a9af66da8668daaaa7a435617b0c848eaf695`。在独立工作树复用马侧 `451483b` 的唯一 Backend 接线、徐侧精确版本投影及相应组件测试。实际应用启动正式认证过滤器、会话、授权、模板和事件 JDBC 组件，数据库连接校验 TLS 主机身份。`D01HttpsMySqlIT` 在已授权的 `127.0.0.1:13306/legal_infra_verify_20261201` 使用随机生成的虚构账号和两版文书夹具，Spring 只监听本机动态端口。
+
+| 验证 | 实际结果 |
+|---|---|
+| 登录并按指定版下载（H02） | v1、v2 分别为 200。正文与各自版本匹配。MIME、文件名、长度和 `Cache-Control: no-store` 均通过。 |
+| 请求追踪与持久化（H05 / P03） | 每个成功响应的请求 ID 对应指定版本、操作者及唯一导出事件。数据库的 `REQUESTED`、`FILE_READY` 和 `WRITE_COMPLETED` 与实际写出一致。按响应字节重新计算的 SHA-256 与事件及审计匹配。 |
+| Spring 重启读回 | 关闭第一个应用上下文并启动新 HTTPS 服务。已有会话继续下载 v1，产生新的请求 ID，首轮审计仍可查询。 |
+| 拒绝和撤权（H01、H03 的适用路径） | 缺会话 401、未知版本 404、保留查看权时撤销导出权 403、注销 204 后导出 401。拒绝返回去敏 JSON。 |
+| 写出前复查（H04） | 测试装饰器等待正式 JDBC 记录器提交 `FILE_READY`，再用独立的 MySQL 连接撤权。返回 403 和 JSON，零 DOCX 字节。事件及审计记录 `WRITE_FAILED / WRITE_DENIED`，保留文件摘要，写出时间为空。 |
+
+首次验证发现响应体可在 `WRITE_COMPLETED` 提交前到达客户端。契约规定终态在写出后记录，因此用例等待最多五秒验证持久化终态，随后比对事件和审计。离线构建通过 275 项普通测试。干净编译后在隔离 MySQL 共通过 14 项，其中 `D01HttpsMySqlIT` 1 项、`PublicationAndExportIT` 7 项、`TemplateExportSchemaIT` 6 项，零失败、零错误、零跳过。
+
+```powershell
+mvn -o -B -ntp -Pmysql-integration '-Dit.test=D01HttpsMySqlIT,PublicationAndExportIT,TemplateExportSchemaIT' -f server/pom.xml clean test-compile failsafe:integration-test failsafe:verify
+```
+
+复跑需配置获准 `LEGAL_MYSQL_TEST_*`、与其匹配的 `LEGAL_DB_*` 及受信 CA。
+
+T07-D01 整体仍在进行。跨设备 HTTPS、鸿蒙保存和打开、真实模型生成链路、模板专业核验及非作者评审仍需独立证据。已验证的重启范围为 Spring 服务，MySQL 实例持续运行。
+
+## 2026-12-01 马：隔离 MySQL 持久化补验
+
+核对范围为总任务表 T01–T37、子任务表、马个人任务书、当前代码与既有交付。本轮成功 `git fetch origin`，以 `main@c64a9af66da8668daaaa7a435617b0c848eaf695` 新建 `feature/ma-t07-persistence-on-main`，工作树为 `H:/github/ma-t07-persistence-verification`。原 `feature/ma-t14-t16-infrastructure@06ed1cf` 的未合并接线及 LAN 记录保留，未覆盖。核查时 GitHub 无开放 Issue 或 PR；这不表示 T01–T37 已完成，仓库任务表仍是任务来源。
+
+本轮在用户明确授权后，仅轮换 `legal_infra_test@localhost` 的随机密码并更新本机 DPAPI 凭据。最初 4 项 IT 因旧凭据登录失败；轮换后通过。未修改其他账号、表结构、旧库、3306 或 GLOBAL 配置。
+
+| 验证范围 | 本轮实测结果 |
+|---|---|
+| 普通服务端单元 / 组件测试 | Surefire 259 项，零失败、零错误、零跳过；其中包含 H2、Mock 和本机 HTTPS 组件测试，不能计为真实 MySQL 端到端。 |
+| 模板 / 导出 JDBC | `PublicationAndExportIT` 7 项，真实 MySQL 全通过；包含原有 4 项及本轮新增 3 项。 |
+| V4 结构与保护 | `TemplateExportSchemaIT` 6 项，真实 MySQL 全通过。 |
+| 本轮真实 MySQL 合计 | 13 项，零失败、零错误、零跳过；不是在旧 22 项证据之外新增 13 项。 |
+
+新增测试证明：两个真实记录器并发使用同一 expected 快照，仅一个状态推进及对应审计提交；MySQL 拒绝超出 TIMESTAMP 范围的审计时间时，事件创建 / 状态推进和审计一起回滚；写入 JVM 正常退出后，另一独立 JVM 能按 UUID、自然键和历史列表精确读取同一模板的旧版与新版，拒绝重复创建导出事件，并以原 FILE_READY 快照继续完成导出，保留三阶段审计。子进程只通过环境继承数据库凭据，不在参数或输出中记录凭据。
+
+测试使用 MySQL 8.4.13、`127.0.0.1:13306/legal_infra_verify_20261201`、`sslMode=VERIFY_IDENTITY`，由现有测试账号运行，仅追加虚构夹具及执行受测事务。配置 `LEGAL_MYSQL_TEST_URL`、`LEGAL_MYSQL_TEST_USER`、`LEGAL_MYSQL_TEST_PASSWORD` 后执行：
+
+```powershell
+mvn -o -B -ntp '-Pcoverage,mysql-integration' '-Dit.test=PublicationAndExportIT,TemplateExportSchemaIT' -f server/pom.xml clean verify
+# 跨 JVM 历史断言补充到两版后，重新编译并重跑这两个真实 MySQL 测试类：
+mvn -o -B -ntp '-Pcoverage,mysql-integration' '-Dit.test=PublicationAndExportIT,TemplateExportSchemaIT' -f server/pom.xml test-compile failsafe:integration-test failsafe:verify
+# 随后移除数据库环境变量，单独复核普通离线构建：
+mvn -o -B -ntp -Pcoverage -f server/pom.xml verify
+python scripts/check-java-reports.py
+python scripts/scan-secrets.py
+git diff --check
+```
+
+本机另传入受信 CA 的 Java truststore 路径、类型及完整性密码；数据库密码仅从本机受保护凭据进入进程环境。报告文件为 `server/target/surefire-reports`、`server/target/failsafe-reports`。联合运行的现行 JaCoCo `append=false` 会使 IT 执行数据覆盖单测数据，故不将联合报告的覆盖率声称为全服务端覆盖率。另在未设置数据库环境变量的进程中执行普通离线 `verify`，259 项再次通过；该次单测独立覆盖数据为 1959 / 2148 行，代表本次普通测试范围。
+
+边界：这里验证的是 **JDBC 使用方跨 JVM 的持久性与恢复**，没有重启共享 MySQL 实例，也没有验证完整 Spring 服务重启、正式 HTTPS 成功下载、鸿蒙设备或法律专业核验。本节之后的正式接线及本机 HTTPS 实测见本报告上方 2026-12-02 记录。
+
 ## 2026-12-01 五人共用样例与验收
 
 本节用于陶、徐、马、陈、王复用同一套 D01 样例。开工基线为 `36686d28de8af2d6225f0a0f1da1152789a4fd74`。交付基线已快进至 `4cd896d47e92cd447d4a1417a7b9db1832967f92`。吕在独立分支 `feature/lu-d01-acceptance` 上整理。相关任务为 T03-D01、T14、T16-D01、T07-D01，技术验收关联 SPEC-09 / AC09、S09/S10。
