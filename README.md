@@ -32,3 +32,5 @@ pwsh -NoProfile -File scripts/test.ps1 -Module all
 按 [六人任务和文件所有权](docs/04-collaboration/team-roles.md#首轮并行任务与文件所有权2026-11-29) 建立功能分支；公共接口、数据和共享文件由对应负责人协调。PR 使用现有模板，按 D-28 由吕审查；吕为作者时记自审，课程要求的非作者独立评审和独立电脑构建另行留证。`main` 当前没有已核实的平台分支保护，合并人须执行[人工门禁](docs/04-collaboration/git-workflow.md#平台状态与人工合并门禁)。
 
 当前真实证据、R01–R28 和剩余阻塞见[开发准备检查报告](docs/06-quality/readiness-checklist.md#11-2026-11-29-协作开发修复与验收)。任务编号及 D01 依赖见[任务清单](docs/05-planning/tasks.md)。
+
+成员接入与环境回报见[开发环境指南](docs/07-environment/setup-guide.md#10-成员首次依赖准备与独立复核)。项目历史报告、Wiki 和图源见[团队资料索引](docs/00-project/source-inventory.md#2026-12-02-github-团队共享资料)。
