@@ -1,4 +1,5 @@
 import { D01FlowModel } from '../../common/main/D01FlowModel';
+import { D01DocumentGrantPage } from '../admin/D01DocumentGrantPage';
 import type { DocumentSummary, ReviewerSummary } from '../../common/main/D01FlowContracts';
 import type { ReviewedElement } from '../../common/main/ElementReviewModel';
 import type { ValidationIssue } from '../../common/main/DraftValidationGate';
@@ -140,6 +141,8 @@ export struct D01MainPage {
   @State private loginName: string = '';
   @State private loginPassword: string = '';
   @State private reviewOpen: boolean = false;
+  @State private grantPageOpen: boolean = false;
+  private grantDocumentId: string = '';
   @State private reviewTasks: ReviewTask[] = [];
   @State private selectedReview: ReviewTask | null = null;
   @State private reviewBody: string = '';
@@ -228,6 +231,7 @@ export struct D01MainPage {
   private async doLogout(): Promise<void> {
     await this.perform(async () => {
       await this.model.logout();
+      this.grantPageOpen = false;
       this.closeReviews();
     });
   }
@@ -415,12 +419,22 @@ export struct D01MainPage {
     this.sync();
   }
 
+  private openDocumentGrants(documentId: string = ''): void {
+    this.grantDocumentId = documentId;
+    this.grantPageOpen = true;
+  }
+
   build() {
     Column() {
       if (this.configError !== '') {
         this.configErrorView()
       } else if (this.sessionState !== 'authenticated') {
         this.loginView()
+      } else if (this.grantPageOpen) {
+        D01DocumentGrantPage({
+          api: this.api, initialDocumentId: this.grantDocumentId,
+          onClose: () => { this.grantPageOpen = false; }
+        })
       } else if (this.reviewOpen) {
         this.reviewerView()
       } else if (this.step === 'documents') {
@@ -514,8 +528,13 @@ export struct D01MainPage {
       .width('100%')
 
       if (this.api !== null) {
-        Button('审核待办').width('100%').backgroundColor('#226254').enabled(!this.busy)
-          .onClick(() => { this.openReviews(); })
+        Row({ space: 8 }) {
+          Button('审核待办').layoutWeight(1).backgroundColor('#226254').enabled(!this.busy)
+            .onClick(() => { this.openReviews(); })
+          Button('文书授权').layoutWeight(1).enabled(!this.busy)
+            .onClick(() => { this.openDocumentGrants(); })
+        }
+        .width('100%')
       }
 
       Button('新建 D01 文书')
@@ -627,6 +646,15 @@ export struct D01MainPage {
       .width('100%')
 
       Text(this.statusText).fontSize(13).fontColor(this.toneColor())
+
+      if (this.api !== null) {
+        Button('授权此文书', { type: ButtonType.Normal })
+          .enabled(!this.busy)
+          .onClick(() => {
+            const current = this.model.currentDocument;
+            if (current !== null) this.openDocumentGrants(current.documentId);
+          })
+      }
 
       if (this.errorText !== '') {
         Text(this.errorText).fontSize(13).fontColor(Color.Red)
