@@ -470,7 +470,8 @@ export class DocumentApi {
       if (error instanceof ApiFailure && error.status === 422 && error.code === 'RESULT_VALIDATION_FAILED') {
         return { status: 'FAILED', failureCode: error.code };
       }
-      throw error;
+      if (error instanceof Error) throw error;
+      throw new Error('无法读取任务状态');
     }
     const result: GenerationTaskStatus = { status: task.status };
     if (task.failureCode !== undefined) result.failureCode = task.failureCode;
