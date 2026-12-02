@@ -2,6 +2,7 @@ package com.cceased.legaldocuments.export;
 
 import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
 import com.cceased.legaldocuments.auth.JdbcSessionService;
+import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
 import com.cceased.legaldocuments.template.JdbcTemplatePublicationStore;
 import com.cceased.legaldocuments.template.TemplateConfiguration;
 import com.cceased.legaldocuments.template.TemplatePublicationStore;
@@ -34,7 +35,7 @@ public class D01ExportConfiguration {
         return new JdbcTemplatePublicationStore();
     }
 
-    /** Formal exact-version read adapter supplied by the document and review owners. */
+    /** Formal exact-version read adapter; it reads the body frozen at review submission. */
     @Bean
     D01ExportVersions d01ExportVersions(TemplatePublicationStore publications) {
         return new JdbcD01ExportVersions((connection, templateVersionId) -> publications
@@ -43,14 +44,20 @@ public class D01ExportConfiguration {
                     TemplateConfiguration configuration = publication.configuration();
                     return new JdbcD01ExportVersions.PublishedTemplate(
                             configuration.documentType(), configuration.sections());
-                }));
+                }), new JdbcReviewBodyStore());
     }
 
     @Bean
-    JdbcDocumentAuthorization documentAuthorization(JdbcSessionService sessions, Environment environment) {
-        return new JdbcDocumentAuthorization(sessions, new JdbcDocumentAuthorization.RoleMapping(
+    JdbcDocumentAuthorization.RoleMapping documentRoleMapping(Environment environment) {
+        return new JdbcDocumentAuthorization.RoleMapping(
                 roleCodes(environment, "legal.auth.input-roles"),
-                roleCodes(environment, "legal.auth.reviewer-roles")));
+                roleCodes(environment, "legal.auth.reviewer-roles"));
+    }
+
+    @Bean
+    JdbcDocumentAuthorization documentAuthorization(JdbcSessionService sessions,
+                                                     JdbcDocumentAuthorization.RoleMapping roles) {
+        return new JdbcDocumentAuthorization(sessions, roles);
     }
 
     @Bean

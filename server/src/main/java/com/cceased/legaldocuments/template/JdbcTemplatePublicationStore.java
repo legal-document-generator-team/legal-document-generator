@@ -99,7 +99,8 @@ public final class JdbcTemplatePublicationStore implements TemplatePublicationSt
     public Optional<Publication> find(Connection connection, UUID templateVersionId) throws SQLException {
         requireTransaction(connection);
         Objects.requireNonNull(templateVersionId);
-        try (PreparedStatement select = connection.prepareStatement(selectSql() + " WHERE v.id=?")) {
+        try (PreparedStatement select = connection.prepareStatement(
+                selectSql() + " WHERE v.id=? AND v.status='PUBLISHED'")) {
             select.setString(1, templateVersionId.toString());
             return readOne(select);
         }

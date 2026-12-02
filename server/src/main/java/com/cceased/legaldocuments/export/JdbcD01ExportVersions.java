@@ -5,6 +5,7 @@ import com.cceased.legaldocuments.document.DocumentVersion;
 import com.cceased.legaldocuments.document.DocumentVersionStatus;
 import com.cceased.legaldocuments.document.JdbcDocumentStore;
 import com.cceased.legaldocuments.document.JdbcDocumentStore.ExportVersion;
+import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
 import com.cceased.legaldocuments.review.JdbcReviewStore;
 import com.cceased.legaldocuments.review.JdbcReviewStore.VersionDecision;
 import com.cceased.legaldocuments.review.ReviewDecisionValue;
@@ -64,9 +65,19 @@ public final class JdbcD01ExportVersions implements D01ExportVersions {
     private final JdbcDocumentStore documents = new JdbcDocumentStore();
     private final JdbcReviewStore reviews = new JdbcReviewStore();
     private final TemplateLookup templates;
+    private final JdbcReviewBodyStore reviewBodies;
+    private final boolean requireFrozenReviewBody;
 
+    /** Legacy fixture constructor: keeps pre-V6 component tests on the historical read path. */
     public JdbcD01ExportVersions(TemplateLookup templates) {
+        this(templates, null);
+    }
+
+    /** Formal constructor: production export reads the body frozen at submission and nothing else. */
+    public JdbcD01ExportVersions(TemplateLookup templates, JdbcReviewBodyStore reviewBodies) {
         this.templates = Objects.requireNonNull(templates, "templates");
+        this.reviewBodies = reviewBodies;
+        this.requireFrozenReviewBody = reviewBodies != null;
     }
 
     @Override
@@ -114,6 +125,23 @@ public final class JdbcD01ExportVersions implements D01ExportVersions {
                 && versionId.equals(decision.get().versionId());
         if (version.status() != DocumentVersionStatus.APPROVED || !sameVersionApproval) {
             throw new ApprovedContentException(ContentFailure.VERSION_MISMATCH);
+        }
+
+        if (requireFrozenReviewBody) {
+            // Formal path: read the body fixed in the review-submission transaction. Do not
+            // rebuild sections from the version row or borrow another version/snapshot.
+            JdbcReviewBodyStore.FrozenReviewBody body = reviewBodies
+                    .findByVersion(connection, documentId, versionId)
+                    .orElseThrow(() -> new ApprovedContentException(ContentFailure.BODY_NOT_FOUND));
+            if (!documentId.equals(body.documentId())
+                    || !versionId.equals(body.versionId())
+                    || !version.templateVersionId().equals(body.templateVersionId())
+                    || !decision.get().reviewTaskId().equals(body.reviewTaskId())
+                    || !body.sections().keySet().equals(new java.util.LinkedHashSet<>(template.sections()))) {
+                throw new ApprovedContentException(ContentFailure.VERSION_MISMATCH);
+            }
+            return new Content(documentId, versionId, version.versionNo(),
+                    version.templateVersionId(), body.sections());
         }
 
         DocumentVersion row = documents.readVersion(connection, documentId, versionId);
