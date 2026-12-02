@@ -2,6 +2,56 @@
 
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
+## 2026-12-02 隔离库 V5/V6 迁移预检
+
+拟用本机 `127.0.0.1:13306/legal_infra_verify_20261201`，MySQL 8.4.13，数据目录 `G:/mysql/legal-document-8.4.13-data`。本次只读连接使用 TLS 主机身份校验，协商 `TLS_AES_128_GCM_SHA256`。实例强制 TLS，二进制日志开启，`log_bin_trust_function_creators=0`。当前业务账号仅有目标库读写权限。旧版下载 HTTPS 维持独立的 8443。
+
+| Flyway 版本 | 目标库已安装脚本 | 校验和 |
+| --- | --- | ---: |
+| 1 | `V1__auth_core.sql` | 2023364929 |
+| 2 | `V2__document_review_core.sql` | -1502593131 |
+| 3 | `V3__audit_events.sql` | -287280851 |
+| 4 | `V4__template_publications_and_export_events.sql` | -1608016285 |
+
+四条历史均成功，起始版本为 4。当前查询未见 `AI_TASK`、`D01_MODEL_BUDGET` 或 `REVIEW_BODY`，活动生成指针非空行数为 0。V6 引用的版本归属、模板绑定和审核任务复合唯一索引已回读。共享 V5 取 `96297ce`，正文 DDL 取徐补丁在 `79d26db` 中的 SQL，保留其表与触发器定义并顺延编号。
+
+| 待批准脚本 | 候选 Flyway 校验和 | UTF-8、LF 规范化 SHA-256 |
+| --- | ---: | --- |
+| `V5__d01_model_tasks.sql` | -1738588165 | `5cdfe8c591d342072736a75cbf466e613398bcd001b7709bafbe7ca8f2044c5e` |
+| `V6__review_body.sql` | 1322892252 | `b37d709894795ebd5fd840d0d41b0816fe531c3c27d6ea69663543afca7060ac` |
+
+只读 `flyway:info` 回读 V1–V4 Success，V5 与 V6 Pending。使用 `-Dflyway.ignoreMigrationPatterns=*:pending` 验证已执行历史与候选的对应关系，通过。完整 `flyway:validate` 用于批准迁移后的回执。
+
+### 审批与执行顺序
+
+1. 由吕批准 [V5 任务表](../../server/src/main/resources/db/migration/V5__d01_model_tasks.sql)、[V6 审核正文](../../server/src/main/resources/db/migration/V6__review_body.sql)、目标专库与迁移、虚构样本测试的范围。记录候选引用、脚本摘要和部署账号的适用权限。迁移账号须能在该专库创建及引用表、修改现有表并创建受保护触发器。当前应用账号只有 DML，需要已有权限的迁移管理员；数据库配置和应用账号权限保持原状。
+2. 执行前复核实例身份、目标 schema、Flyway 历史和校验和。取得包含触发器及 Flyway 历史的可恢复备份。按批准的停写范围协调写入端，在迁移前再次确认活动生成指针、表和触发器状态，避免并发写入打破外键前置条件。
+3. 起始为 V4 时先用 Flyway 从固定候选迁移到 V5，再回读 `AI_TASK`、`D01_MODEL_BUDGET`、活动任务外键和审计变更。随后迁移到 V6，回读正文表、三个外键和两个追加保护触发器。用最终候选执行 Flyway validate，保存迁移结果。如果同一 `V5__d01_model_tasks.sql` 已成功且校验和一致，识别已有记录后直接从 V5 继续到 V6。
+4. 若已安装的 V5 文件名或校验和与共享脚本不同，或已有同名表、触发器而无对应成功记录，暂停并交吕与数据库负责人处理。保留该库已安装的 V5 原脚本与原校验和。该库如需新增结构，另行审批后续版本，不重用 V5 编号。
+
+以下命令用于批准后的执行。先以受保护机制配置迁移账号和 TLS 信任。每条命令完成后核对相应对象及 Flyway 结果再继续。
+
+```powershell
+mvn -o -B -ntp -Pdatabase-migration -f server/pom.xml '-Dflyway.target=5' flyway:migrate
+mvn -o -B -ntp -Pdatabase-migration -f server/pom.xml flyway:info
+mvn -o -B -ntp -Pdatabase-migration -f server/pom.xml '-Dflyway.target=6' flyway:migrate
+mvn -o -B -ntp -Pdatabase-migration -f server/pom.xml flyway:info flyway:validate
+```
+
+MySQL DDL 可能隐式提交。出错时暂停后续迁移和候选启动，保留首条失败语句、SQLState、Flyway 版本和残留对象。先核对表、外键、触发器与 Flyway 历史，再由授权管理员按恢复方案处理。可在另一获准空库恢复并验证备份。禁止自动 clean、repair 或覆盖原有数据。
+
+### 批准后的验收
+
+继续运行时在独立候选复用徐的 `JdbcReviewBodyStore`。生成结果、版本推进、审核任务、冻结正文、任务成功状态与生成审计由一个事务提交。启用 D01 业务流后，指定版本读取和导出读取同源冻结栏目，导出还校验该冻结任务有同版通过决定。原有仅导出模式继续使用历史版本投影。
+
+本地 `D01FrozenGenerationTest` 使用 H2 和直接提供的虚构生成结果，核对待审读取与同版通过后的导出投影逐栏相等。测试还使生成成功审计在事务末尾写入失败，确认版本、任务与正文均回滚。该证据覆盖应用事务与投影。真实 Flyway 迁移、HTTPS 和 DOCX 回执仍须在获准目标环境取得。
+
+本地离线 `mvn -o -B -ntp -Pcoverage -f server/pom.xml clean verify` 通过 277 项，零失败、零错误、零跳过。JaCoCo 覆盖 2,412 / 3,217 行，报告核验和有限秘密扫描通过。生成用例直接接收虚构结果，本轮未调用外部模型。
+
+使用受控的虚构生成结果，在该实例验证成功路径。核对同一任务的结果、待审版本、开放审核任务、冻结正文、模板和生成审计。再使写入事务在冻结后、提交前失败，核对无成功终态、无新增待审任务和冻结正文、无生成成功审计，确认原版本修订与状态未被部分推进。外部模型调用需另获实际授权。
+
+经候选 HTTPS 登录，以指定审核人读取待审任务及该文书的指定版冻结正文，并用当前修订号提交通过决定。用具备 EXPORT 的账号下载同版，预期 HTTP 200、指定版本文件名、DOCX 的栏目顺序、逐栏文本和空项均与审核所见匹配。对下载字节计算 SHA-256，与同一 `X-Request-Id` 下的 `WRITE_COMPLETED` 导出事件和审计逐项比对。回执记录 Flyway 历史、测试结果和去敏请求 ID。本次仅执行只读预检，实际迁移和上述运行证据待批准后获取。
+
 ## 2026-12-02 第三棒 马到徐的接线交付
 
 共享基线为 `96297ce939c34e30fd468dd90be22415be1b3410`。本阶段复用该候选的普通表单、会话和文书授权路由，补上 T14 的部署侧登记校验与发布审计连接，以及 T05/T07-D01 的 HTTPS profile。徐可在此候选上实现法院字段、确认快照、同版审核。 [部署与登记配置](../../server/README.md#马到徐的迁移与-https-配置)

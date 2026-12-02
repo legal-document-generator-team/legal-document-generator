@@ -10,6 +10,7 @@ import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Decision;
 import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Operation;
 import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
 import com.cceased.legaldocuments.auth.JdbcSessionService;
+import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
 
 import static com.cceased.legaldocuments.document.DocumentCommandException.Code;
 
@@ -31,16 +32,24 @@ public final class JdbcDraftService {
     private final JdbcDocumentAuthorization authorization;
     private final JdbcDocumentStore store = new JdbcDocumentStore();
     private final TemplateBinding templates;
+    private final JdbcReviewBodyStore reviewBodies;
     private final DraftPatchMerger merger = new DraftPatchMerger();
     private final Clock clock;
 
     public JdbcDraftService(JdbcSessionService.Connections connections, JdbcSessionService sessions,
                             JdbcDocumentAuthorization.RoleMapping roles,
                             TemplateBinding templates, Clock clock) {
+        this(connections, sessions, roles, templates, clock, null);
+    }
+
+    JdbcDraftService(JdbcSessionService.Connections connections, JdbcSessionService sessions,
+                     JdbcDocumentAuthorization.RoleMapping roles, TemplateBinding templates, Clock clock,
+                     JdbcReviewBodyStore reviewBodies) {
         this.connections = Objects.requireNonNull(connections, "connections");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.authorization = new JdbcDocumentAuthorization(sessions, Objects.requireNonNull(roles, "roles"));
         this.templates = Objects.requireNonNull(templates, "templates");
+        this.reviewBodies = reviewBodies;
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
@@ -136,7 +145,16 @@ public final class JdbcDraftService {
             if (version == null) {
                 throw notFound();
             }
-            return DocumentVersion.View.of(version);
+            var view = DocumentVersion.View.of(version);
+            if (reviewBodies == null || version.status().editable()) return view;
+            var frozen = reviewBodies.findByVersion(connection, documentId, versionId).orElse(null);
+            if (frozen == null) return view; // Historical rows predate V6.
+            if (!version.templateVersionId().equals(frozen.templateVersionId())) {
+                throw new SQLException("Frozen body template differs from version");
+            }
+            var template = templates.find(connection, version.templateVersionId()).orElseThrow(
+                    () -> new SQLException("Frozen body template is unavailable"));
+            return view.withReviewedContent(D01ReviewedContent.from(template, frozen.sections()));
         });
     }
 

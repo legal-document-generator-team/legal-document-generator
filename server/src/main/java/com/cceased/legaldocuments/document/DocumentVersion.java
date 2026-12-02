@@ -78,6 +78,11 @@ public record DocumentVersion(
                     version.status(), version.templateVersionId(), version.parentVersionId(),
                     version.currentSnapshotId(), version.factText(), version.elements(), version.manualBody());
         }
+
+        View withReviewedContent(D01ReviewedContent reviewed) {
+            return new View(documentId, versionId, versionNo, revision, status, templateVersionId,
+                    parentVersionId, currentSnapshotId, factText, reviewed.elements(), reviewed.body());
+        }
     }
 
     /** Immutable confirmation snapshot (SPEC-03/04 / AC03/04). */

@@ -2,6 +2,7 @@ package com.cceased.legaldocuments.export;
 
 import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
 import com.cceased.legaldocuments.auth.JdbcSessionService;
+import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
 import com.cceased.legaldocuments.template.D01PublicationRegistration;
 import com.cceased.legaldocuments.template.JdbcTemplatePublicationStore;
 import com.cceased.legaldocuments.template.TemplateConfiguration;
@@ -38,14 +39,15 @@ public class D01ExportConfiguration {
 
     /** Formal exact-version read adapter supplied by the document and review owners. */
     @Bean
-    D01ExportVersions d01ExportVersions(TemplatePublicationStore publications) {
+    D01ExportVersions d01ExportVersions(TemplatePublicationStore publications,
+                                        ObjectProvider<JdbcReviewBodyStore> reviewBodies) {
         return new JdbcD01ExportVersions((connection, templateVersionId) -> publications
                 .find(connection, templateVersionId)
                 .map(publication -> {
                     TemplateConfiguration configuration = publication.configuration();
                     return new JdbcD01ExportVersions.PublishedTemplate(
                             configuration.documentType(), configuration.sections());
-                }));
+                }), reviewBodies.getIfAvailable());
     }
 
     @Bean
