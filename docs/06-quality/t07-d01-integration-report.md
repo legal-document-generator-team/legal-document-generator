@@ -2,6 +2,22 @@
 
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
+## 2026-12-02 第三棒 马到徐的接线交付
+
+共享基线为 `96297ce939c34e30fd468dd90be22415be1b3410`。本阶段复用该候选的普通表单、会话和文书授权路由，补上 T14 的部署侧登记校验与发布审计连接，以及 T05/T07-D01 的 HTTPS profile。徐可在此候选上实现法院字段、确认快照、同版审核。 [部署与登记配置](../../server/README.md#马到徐的迁移与-https-配置)
+
+| 接入项 | 请求与权限 |
+|---|---|
+| 会话 | `POST /api/v1/sessions` 登录，`GET /api/v1/me` 获取当前账号 UUID 和角色，`DELETE /api/v1/sessions/current` 撤销当前会话。 |
+| 模板与新建 | `GET /api/v1/templates` 读取部署所选发布版。录入账号用 `POST /api/v1/documents` 提交 `templateVersionId`，获得文书 UUID、首版 UUID 与 `revision`。创建人获该文书的 VIEW、EDIT、GENERATE、EXPORT。 |
+| 列表和读回 | `GET /api/v1/documents` 返回当前 VIEW 范围内的文书。用 `GET /api/v1/documents/{documentId}/versions/{versionId}` 读确切版本和修订号。 |
+| 保存和确认 | `PATCH .../draft` 携带 `expectedRevision` 及至少一个允许的修改字段，与共享候选一致。要素使用 `code/value/sourceKind/pending`。后端按实际绑定的发布版检查字段，确认入口为 `POST .../confirmations`。保存和确认需当前 VIEW 与 EDIT。 |
+| 按文书授权 | `PUT /api/v1/admin/documents/{documentId}/grants/{accountId}/{action}` 携带布尔 `active`。实际文书 UUID 来自新建响应，操作者必须当前持有该文书 MANAGE_GRANTS。审核人具备审核角色后，由获权操作者对该文书分别授予 VIEW 与 REVIEW。授权变更和审计同事务。 |
+
+目标获准 MySQL 8.4.13 只读回读为 V1–V4 成功，V5 所涉的活动生成指针当前为零。共享候选待执行 `V5__d01_model_tasks.sql`。当前测试样例模板缺正式发布核验引用。需由吕交付已确认字段、同版批准登记和发布资格，随后用获准账号执行迁移及启用候选服务。
+
+本阶段离线 `mvn -o -B -ntp -DskipTests -f server/pom.xml clean verify` 编译并生成 JAR。Flyway `info` 只读回读 V1–V4 为 Success，V5 d01 model tasks 为 Pending。有限秘密扫描通过。试跑文书、实际发布、模型调用和统一测试留在相应后续阶段。
+
 ## 2026-12-02 D01 滚动进度与普通表单
 
 主线基线 740dcc0。本机 HTTPS 和隔离 MySQL 对指定版导出、撤权和审计取得证据。陶在鸿蒙 API 22 模拟器经 HTTPS 下载预置夹具并保存到应用沙箱，设备内打开与普通表单正文核对仍待后续。 [模拟器实测](https://github.com/Cceased/legal-document-generator/pull/37#issuecomment-7318580160)
