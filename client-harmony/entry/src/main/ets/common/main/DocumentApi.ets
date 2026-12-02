@@ -463,7 +463,15 @@ export class DocumentApi {
   }
 
   async getTaskStatus(taskId: string): Promise<GenerationTaskStatus> {
-    const task = await this.readTask(taskId);
+    let task: AiTaskData;
+    try {
+      task = await this.readTask(taskId);
+    } catch (error) {
+      if (error instanceof ApiFailure && error.status === 422 && error.code === 'RESULT_VALIDATION_FAILED') {
+        return { status: 'FAILED', failureCode: error.code };
+      }
+      throw error;
+    }
     const result: GenerationTaskStatus = { status: task.status };
     if (task.failureCode !== undefined) result.failureCode = task.failureCode;
     return result;

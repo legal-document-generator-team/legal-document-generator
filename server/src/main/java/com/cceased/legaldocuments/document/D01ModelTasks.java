@@ -10,6 +10,7 @@ import com.cceased.legaldocuments.document.D01ModelTaskStore.Status;
 import com.cceased.legaldocuments.document.D01ModelTaskStore.Task;
 import com.cceased.legaldocuments.document.DocumentCommandException.Code;
 import com.cceased.legaldocuments.model.D01ModelClient;
+import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
 import com.cceased.legaldocuments.review.JdbcReviewService;
 import com.cceased.legaldocuments.review.ReviewerEligibility;
 import com.cceased.legaldocuments.template.TemplateConfiguration;
@@ -18,6 +19,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,6 +44,7 @@ final class D01ModelTasks {
     private final JdbcDocumentAuthorization authorization;
     private final ReviewerEligibility eligibility;
     private final JdbcReviewService reviews;
+    private final JdbcReviewBodyStore reviewBodies;
     private final D01PublishedTemplate templates;
     private final D01ModelClient model;
     private final JdbcDocumentStore documents = new JdbcDocumentStore();
@@ -49,12 +52,14 @@ final class D01ModelTasks {
 
     D01ModelTasks(JdbcSessionService.Connections connections, JdbcSessionService sessions,
                   JdbcDocumentAuthorization authorization, JdbcDocumentAuthorization.RoleMapping roles,
-                  JdbcReviewService reviews, D01PublishedTemplate templates, Environment environment) {
+                  JdbcReviewService reviews, JdbcReviewBodyStore reviewBodies,
+                  D01PublishedTemplate templates, Environment environment) {
         this.connections = connections;
         this.sessions = sessions;
         this.authorization = authorization;
         this.eligibility = new ReviewerEligibility(roles);
         this.reviews = reviews;
+        this.reviewBodies = reviewBodies;
         this.templates = templates;
         this.model = D01ModelClient.configured(environment);
     }
@@ -155,22 +160,27 @@ final class D01ModelTasks {
     // and a durable attempt commit before network I/O. Expired/uncertain attempts are never replayed.
     @Scheduled(fixedDelay = 1000)
     void runNext() {
+        runNext((extract, template, input) -> model.complete(extract, template, input));
+    }
+
+    void runNext(ModelCompletion completion) {
         UUID id = transaction(tasks::next);
         if (id == null) return;
         Claim claim = transaction(connection -> claim(connection, id));
         if (claim == null) return;
         JsonNode result;
         try {
-            result = model.complete(claim.task().kind() == Kind.EXTRACT, claim.template(), claim.input());
+            result = completion.complete(claim.task().kind() == Kind.EXTRACT, claim.template(), claim.input());
         } catch (D01ModelClient.Failure failure) {
-            transaction(connection -> {
-                complete(connection, claim, null, failure.getMessage());
-                return null;
-            });
+            complete(claim, null, failure.getMessage());
             return;
         }
+        complete(claim, result, null);
+    }
+
+    void complete(Claim claim, JsonNode result, String failure) {
         transaction(connection -> {
-            complete(connection, claim, result, null);
+            complete(connection, claim, result, failure);
             return null;
         });
     }
@@ -197,7 +207,7 @@ final class D01ModelTasks {
         var input = task.input();
         if (task.kind() == Kind.GENERATE) {
             var snapshot = documents.readSnapshot(connection, task.documentId(), task.versionId(), task.snapshotId());
-            if (snapshot == null) {
+            if (snapshot == null || !locked.version().templateVersionId().equals(snapshot.templateVersionId())) {
                 terminate(connection, locked, Status.FAILED, "STALE_INPUT");
                 return null;
             }
@@ -240,25 +250,23 @@ final class D01ModelTasks {
             return;
         }
 
-        Map<String, String> confirmed = confirmedValues(locked.version().elements());
-        if (!preservesConfirmed(output, confirmed)) {
+        var version = locked.version();
+        var snapshot = documents.readSnapshot(connection, task.documentId(), task.versionId(), task.snapshotId());
+        if (snapshot == null || !version.templateVersionId().equals(snapshot.templateVersionId())) {
+            terminate(connection, locked, Status.FAILED, "STALE_INPUT");
+            return;
+        }
+        var generated = D01GeneratedBody.assemble(claim.template(), output,
+                JSON.valueToTree(confirmedValues(snapshot.elements())));
+        if (generated == null) {
             terminate(connection, locked, Status.FAILED, "RESULT_VALIDATION_FAILED");
             return;
         }
-        ArrayNode sections = JSON.createArrayNode();
-        StringBuilder reviewed = new StringBuilder(claim.template().layout().title());
-        for (String key : claim.template().sections()) {
-            String value = output.path(key).stringValue();
-            sections.addObject().put("section", key).put("value", value);
-            reviewed.append("\n\n").append(claim.template().layout().headings().get(key)).append('\n').append(value);
-        }
-        var version = locked.version();
-        // Keep the confirmation pointer for traceability. The immutable reviewed result on the
-        // version row is the exact section/value source consumed by the existing export adapter.
-        documents.updateDraft(connection, version.versionId(), version.factText(), sections, reviewed.toString(),
-                DocumentVersionStatus.CONFIRMED, version.currentSnapshotId(), version.revision());
+        documents.writeGeneratedContent(connection, version, generated.content());
         var opened = reviews.openReviewTask(connection, new JdbcReviewService.GenerationHandoff(
                 task.documentId(), task.versionId(), task.snapshotId(), task.id(), version.revision(), task.reviewerId()));
+        reviewBodies.insert(connection, UUID.randomUUID(), task.documentId(), opened.versionId(),
+                opened.reviewTaskId(), version.templateVersionId(), task.sourceRevision(), generated.values(), Instant.now());
         var result = JSON.createObjectNode().put("versionId", opened.versionId().toString())
                 .put("reviewTaskId", opened.reviewTaskId().toString());
         tasks.finish(connection, task, Status.SUCCEEDED, null, result);
@@ -329,16 +337,6 @@ final class D01ModelTasks {
         return values;
     }
 
-    private static boolean preservesConfirmed(JsonNode output, Map<String, String> confirmed) {
-        Map<String, String> fields = Map.of("plaintiff", "parties", "defendant", "parties");
-        for (var entry : confirmed.entrySet()) {
-            if (entry.getValue().isBlank()) continue;
-            String section = fields.getOrDefault(entry.getKey(), entry.getKey());
-            if (!output.path(section).asString().contains(entry.getValue())) return false;
-        }
-        return !confirmed.getOrDefault("evidence", "").isBlank() || output.path("evidence").asString().isBlank();
-    }
-
     private <T> T transaction(Work<T> work) {
         try (Connection connection = connections.open()) {
             connection.setAutoCommit(false);
@@ -360,10 +358,15 @@ final class D01ModelTasks {
     }
 
     private record Locked(Task task, DocumentVersion version, Decision access) {}
-    private record Claim(Task task, UUID attempt, TemplateConfiguration template, String input) {
+    record Claim(Task task, UUID attempt, TemplateConfiguration template, String input) {
         @Override public String toString() { return "Claim[" + task.id() + "]"; }
     }
 
+    interface ModelCompletion {
+        JsonNode complete(boolean extract, TemplateConfiguration template, String input);
+    }
+
+    @FunctionalInterface
     private interface Work<T> {
         T run(Connection connection) throws SQLException;
     }

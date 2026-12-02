@@ -187,6 +187,27 @@ public final class JdbcDocumentStore {
         }
     }
 
+    /** Writes only the generated body. The review handoff owns the state and revision transition. */
+    void writeGeneratedContent(Connection connection, DocumentVersion version, D01ReviewedContent body)
+            throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                UPDATE DOCUMENT_VERSION SET elements_json=?,manual_body=?
+                WHERE document_id=? AND id=? AND status='CONFIRMED' AND revision=?
+                  AND current_snapshot_id=? AND active_generation_task_id=?
+                """)) {
+            statement.setString(1, body.elements().toString());
+            statement.setString(2, body.body());
+            statement.setString(3, version.documentId().toString());
+            statement.setString(4, version.versionId().toString());
+            statement.setLong(5, version.revision());
+            statement.setString(6, version.currentSnapshotId().toString());
+            statement.setString(7, version.activeGenerationTaskId().toString());
+            if (statement.executeUpdate() != 1) {
+                throw new SQLException("Generated content write affected no row");
+            }
+        }
+    }
+
     /** Status-only transition used by the review slice; content columns are untouched. */
     public void updateState(Connection connection, UUID versionId, DocumentVersionStatus status,
                             long revision) throws SQLException {

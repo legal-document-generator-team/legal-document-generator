@@ -2,6 +2,89 @@
 
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
+## 2026-12-02 D01 第一阶段组合候选
+
+第一阶段覆盖 T07-D01、T15-D01、T30-D01 和 SPEC-05/06/07/09。徐的 `32813e1` 独立复跑 284 项通过。马的基础、V6 接线、固定徐版 V6 三次重放分别得到 Git 树 `3e9738968f46e4280322295429ae39c0c06ffd00`、`a89166548051826e59b1b4044f4fd3ca78ffa6d2`、`c0325afd2de4ac3e80ce14c7923c20003a1d0668`。两份后续补丁 SHA-256 均与回执相同，最后一棵树全量 277 项通过。 [徐 PR #45](https://github.com/Cceased/legal-document-generator/pull/45) · [马的补丁](https://github.com/Cceased/legal-document-generator/issues/43#issuecomment-7343347776) · [固定徐版 SQL](https://github.com/Cceased/legal-document-generator/issues/43#issuecomment-7343656446)
+
+组合分支以马的接线为基座，接入陈的 `e1eb259` 校验、客户端 422 处理和虚构六栏样例。版本读取与导出复用一套 `REVIEW_BODY` 存储。生成完成后，从绑定的确认快照核对栏目，正文写入、待审状态推进、冻结正文、生成任务终态与审计同事务。徐 PR #45 的备选 HTTP 装配和冻结存储保留在其独立评审分支，避免正式流重复注册相同路由。 [陈的六栏样例](https://github.com/Cceased/legal-document-generator/blob/e1eb259ae61cd32201842a688defc335b7efb3d5/server/src/test/resources/d01-generation-six-column.json)
+
+| 固定脚本 | 原始字节 SHA-256 | Flyway 校验和 |
+|---|---|---:|
+| V5 原样取自 `96297ce` | `5cdfe8c591d342072736a75cbf466e613398bcd001b7709bafbe7ca8f2044c5e` | `-1738588165` |
+| V6 原样取自徐的 `32813e1` | `c8bb8c11f07ef0b351c6b3cfbc10624c68663fa9c374fb408691185ae6948c89` | `261394056` |
+
+Windows 检出这两份 SQL 时强制 LF，以便工作树和 JAR 保持审批记录中的原始字节。下文预检保留早期马版 V6 校验和作为历史记录，现行执行顺序与校验值以上表为准。 [迁移批准范围](https://github.com/Cceased/legal-document-generator/pull/44)
+
+组合候选执行 `mvn -o -B -ntp -Pcoverage -f server/pom.xml clean verify`，服务端 282 项通过，零失败、错误和跳过。定向用例用 H2 和虚构生成结果验证 `courtName` 返回 422、提交和回滚、审核与 DOCX 一致。客户端文书 API、D01 适配器和生成任务跟踪共 29 项通过。
+
+下一阶段以马的去敏预检为起点。目标库仍为 V4，缺可验证的恢复备份、具备 V5/V6 执行权限的受控账号，以及新建文书首位 `MANAGE_GRANTS` 持有人的落实方式。第一阶段未执行 MySQL 迁移、真实业务 HTTPS 联调或模型调用。 [马的预检回执](https://github.com/Cceased/legal-document-generator/issues/43#issuecomment-7343656446)
+
+## 2026-12-02 隔离库 V5/V6 迁移预检
+
+拟用本机 `127.0.0.1:13306/legal_infra_verify_20261201`，MySQL 8.4.13，数据目录 `G:/mysql/legal-document-8.4.13-data`。本次只读连接使用 TLS 主机身份校验，协商 `TLS_AES_128_GCM_SHA256`。实例强制 TLS，二进制日志开启，`log_bin_trust_function_creators=0`。当前业务账号仅有目标库读写权限。旧版下载 HTTPS 维持独立的 8443。
+
+| Flyway 版本 | 目标库已安装脚本 | 校验和 |
+| --- | --- | ---: |
+| 1 | `V1__auth_core.sql` | 2023364929 |
+| 2 | `V2__document_review_core.sql` | -1502593131 |
+| 3 | `V3__audit_events.sql` | -287280851 |
+| 4 | `V4__template_publications_and_export_events.sql` | -1608016285 |
+
+四条历史均成功，起始版本为 4。当前查询未见 `AI_TASK`、`D01_MODEL_BUDGET` 或 `REVIEW_BODY`，活动生成指针非空行数为 0。V6 引用的版本归属、模板绑定和审核任务复合唯一索引已回读。共享 V5 取 `96297ce`，正文 DDL 取徐补丁在 `79d26db` 中的 SQL，保留其表与触发器定义并顺延编号。
+
+| 待批准脚本 | 候选 Flyway 校验和 | UTF-8、LF 规范化 SHA-256 |
+| --- | ---: | --- |
+| `V5__d01_model_tasks.sql` | -1738588165 | `5cdfe8c591d342072736a75cbf466e613398bcd001b7709bafbe7ca8f2044c5e` |
+| `V6__review_body.sql` | 1322892252 | `b37d709894795ebd5fd840d0d41b0816fe531c3c27d6ea69663543afca7060ac` |
+
+只读 `flyway:info` 回读 V1–V4 Success，V5 与 V6 Pending。使用 `-Dflyway.ignoreMigrationPatterns=*:pending` 验证已执行历史与候选的对应关系，通过。完整 `flyway:validate` 用于批准迁移后的回执。
+
+### 审批与执行顺序
+
+1. 由吕批准 [V5 任务表](../../server/src/main/resources/db/migration/V5__d01_model_tasks.sql)、[V6 审核正文](../../server/src/main/resources/db/migration/V6__review_body.sql)、目标专库与迁移、虚构样本测试的范围。记录候选引用、脚本摘要和部署账号的适用权限。迁移账号须能在该专库创建及引用表、修改现有表并创建受保护触发器。当前应用账号只有 DML，需要已有权限的迁移管理员；数据库配置和应用账号权限保持原状。
+2. 执行前复核实例身份、目标 schema、Flyway 历史和校验和。取得包含触发器及 Flyway 历史的可恢复备份。按批准的停写范围协调写入端，在迁移前再次确认活动生成指针、表和触发器状态，避免并发写入打破外键前置条件。
+3. 起始为 V4 时先用 Flyway 从固定候选迁移到 V5，再回读 `AI_TASK`、`D01_MODEL_BUDGET`、活动任务外键和审计变更。随后迁移到 V6，回读正文表、三个外键和两个追加保护触发器。用最终候选执行 Flyway validate，保存迁移结果。如果同一 `V5__d01_model_tasks.sql` 已成功且校验和一致，识别已有记录后直接从 V5 继续到 V6。
+4. 若已安装的 V5 文件名或校验和与共享脚本不同，或已有同名表、触发器而无对应成功记录，暂停并交吕与数据库负责人处理。保留该库已安装的 V5 原脚本与原校验和。该库如需新增结构，另行审批后续版本，不重用 V5 编号。
+
+以下命令用于批准后的执行。先以受保护机制配置迁移账号和 TLS 信任。每条命令完成后核对相应对象及 Flyway 结果再继续。
+
+```powershell
+mvn -o -B -ntp -Pdatabase-migration -f server/pom.xml '-Dflyway.target=5' flyway:migrate
+mvn -o -B -ntp -Pdatabase-migration -f server/pom.xml flyway:info
+mvn -o -B -ntp -Pdatabase-migration -f server/pom.xml '-Dflyway.target=6' flyway:migrate
+mvn -o -B -ntp -Pdatabase-migration -f server/pom.xml flyway:info flyway:validate
+```
+
+MySQL DDL 可能隐式提交。出错时暂停后续迁移和候选启动，保留首条失败语句、SQLState、Flyway 版本和残留对象。先核对表、外键、触发器与 Flyway 历史，再由授权管理员按恢复方案处理。可在另一获准空库恢复并验证备份。禁止自动 clean、repair 或覆盖原有数据。
+
+### 批准后的验收
+
+继续运行时在独立候选复用徐的 `JdbcReviewBodyStore`。生成结果、版本推进、审核任务、冻结正文、任务成功状态与生成审计由一个事务提交。启用 D01 业务流后，指定版本读取和导出读取同源冻结栏目，导出还校验该冻结任务有同版通过决定。原有仅导出模式继续使用历史版本投影。
+
+本地 `D01FrozenGenerationTest` 使用 H2 和直接提供的虚构生成结果，核对待审读取与同版通过后的导出投影逐栏相等。测试还使生成成功审计在事务末尾写入失败，确认版本、任务与正文均回滚。该证据覆盖应用事务与投影。真实 Flyway 迁移、HTTPS 和 DOCX 回执仍须在获准目标环境取得。
+
+本地离线 `mvn -o -B -ntp -Pcoverage -f server/pom.xml clean verify` 通过 277 项，零失败、零错误、零跳过。JaCoCo 覆盖 2,412 / 3,217 行，报告核验和有限秘密扫描通过。生成用例直接接收虚构结果，本轮未调用外部模型。
+
+使用受控的虚构生成结果，在该实例验证成功路径。核对同一任务的结果、待审版本、开放审核任务、冻结正文、模板和生成审计。再使写入事务在冻结后、提交前失败，核对无成功终态、无新增待审任务和冻结正文、无生成成功审计，确认原版本修订与状态未被部分推进。外部模型调用需另获实际授权。
+
+经候选 HTTPS 登录，以指定审核人读取待审任务及该文书的指定版冻结正文，并用当前修订号提交通过决定。用具备 EXPORT 的账号下载同版，预期 HTTP 200、指定版本文件名、DOCX 的栏目顺序、逐栏文本和空项均与审核所见匹配。对下载字节计算 SHA-256，与同一 `X-Request-Id` 下的 `WRITE_COMPLETED` 导出事件和审计逐项比对。回执记录 Flyway 历史、测试结果和去敏请求 ID。本次仅执行只读预检，实际迁移和上述运行证据待批准后获取。
+
+## 2026-12-02 第三棒 马到徐的接线交付
+
+共享基线为 `96297ce939c34e30fd468dd90be22415be1b3410`。本阶段复用该候选的普通表单、会话和文书授权路由，补上 T14 的部署侧登记校验与发布审计连接，以及 T05/T07-D01 的 HTTPS profile。徐可在此候选上实现法院字段、确认快照、同版审核。 [部署与登记配置](../../server/README.md#马到徐的迁移与-https-配置)
+
+| 接入项 | 请求与权限 |
+|---|---|
+| 会话 | `POST /api/v1/sessions` 登录，`GET /api/v1/me` 获取当前账号 UUID 和角色，`DELETE /api/v1/sessions/current` 撤销当前会话。 |
+| 模板与新建 | `GET /api/v1/templates` 读取部署所选发布版。录入账号用 `POST /api/v1/documents` 提交 `templateVersionId`，获得文书 UUID、首版 UUID 与 `revision`。创建人获该文书的 VIEW、EDIT、GENERATE、EXPORT。 |
+| 列表和读回 | `GET /api/v1/documents` 返回当前 VIEW 范围内的文书。用 `GET /api/v1/documents/{documentId}/versions/{versionId}` 读确切版本和修订号。 |
+| 保存和确认 | `PATCH .../draft` 携带 `expectedRevision` 及至少一个允许的修改字段，与共享候选一致。要素使用 `code/value/sourceKind/pending`。后端按实际绑定的发布版检查字段，确认入口为 `POST .../confirmations`。保存和确认需当前 VIEW 与 EDIT。 |
+| 按文书授权 | `PUT /api/v1/admin/documents/{documentId}/grants/{accountId}/{action}` 携带布尔 `active`。实际文书 UUID 来自新建响应，操作者必须当前持有该文书 MANAGE_GRANTS。审核人具备审核角色后，由获权操作者对该文书分别授予 VIEW 与 REVIEW。授权变更和审计同事务。 |
+
+目标获准 MySQL 8.4.13 只读回读为 V1–V4 成功，V5 所涉的活动生成指针当前为零。共享候选待执行 `V5__d01_model_tasks.sql`。当前测试样例模板缺正式发布核验引用。需由吕交付已确认字段、同版批准登记和发布资格，随后用获准账号执行迁移及启用候选服务。
+
+本阶段离线 `mvn -o -B -ntp -DskipTests -f server/pom.xml clean verify` 编译并生成 JAR。Flyway `info` 只读回读 V1–V4 为 Success，V5 d01 model tasks 为 Pending。有限秘密扫描通过。试跑文书、实际发布、模型调用和统一测试留在相应后续阶段。
+
 ## 2026-12-02 D01 滚动进度与普通表单
 
 主线基线 740dcc0。本机 HTTPS 和隔离 MySQL 对指定版导出、撤权和审计取得证据。陶在鸿蒙 API 22 模拟器经 HTTPS 下载预置夹具并保存到应用沙箱，设备内打开与普通表单正文核对仍待后续。 [模拟器实测](https://github.com/Cceased/legal-document-generator/pull/37#issuecomment-7318580160)
@@ -22,6 +105,21 @@ D01 采用《67类纠纷要素式诉状范本汇总》第 2 项「民间借贷�
 串行实施以[团队提示词](../05-planning/member-assignments/README.md#d01-本轮串行执行与可复制提示词)为准。所有计划内业务实现后再跑单、测试、独立复核和逐栏验收。
 
 ### 普通表单本地实施
+
+#### 陈的生成与审核交接
+
+T15-D01 / T30-D01 对应 SPEC-04/05/06/07/09、AC04/05/06/07/09。生成按文书版本绑定的模板 UUID 校验并组装有序的 `section/value` 正文。P-08 六栏样例依次为 `title`、`parties`、`claims`、`facts`、`evidence`、`signature`，省略独立的受诉法院 `courtName`。模板声明独立的 `preservation.court` 时，该栏目保留确认快照中的保全法院原值。
+
+[虚构联调样例](../../server/src/test/resources/d01-generation-six-column.json) 包含确认要素与六栏模型输出。负例在 `output` 额外加入 `"courtName": "虚构受诉法院"`。复跑 `mvn -o -B -ntp -f server/pom.xml -Dtest=D01GenerationHandoffTest test`。
+
+| 场景 | 隔离验证结果 |
+|---|---|
+| 合法六栏 | `writeGeneratedContent` 后，以写入前的 revision 调用 `openReviewTask(GenerationHandoff)`，同事务提交。版本修订号只增加一次，进入 `PENDING_REVIEW`。调用审核决定服务批准后，指定版 DOCX 的标题、六栏和换行与审核所见一致。 |
+| 增加 `courtName` | 本机 HTTP 任务查询返回 `422 RESULT_VALIDATION_FAILED`。版本保持 `CONFIRMED`，revision、确认快照和输入保持原值，无新增审核任务、生成正文或成功审计。 |
+| 审核任务插入后审计写入故障 | 正文、版本状态、审核任务和 AI 任务完成结果一并回滚。 |
+| 独立的保全法院 | 使用声明该字段的测试模板验证原值进入独立栏目，模型补写或替换时拒绝。 |
+
+本轮使用进程内 H2、模型响应替身及实际 JDBC 审核、指定版本导出投影和 DOCX 渲染。`mvn -o -B -ntp -Pcoverage -f server/pom.xml clean verify` 通过 280 项，含 5 项生成交接回归。鸿蒙 API 定向回归通过 21 项。鸿蒙全量 Node 测试 151 通过、1 失败，重复确认用例在上游 `96297ce` 同样失败。本轮尚未验证实际 MySQL、外部模型、民间借贷结构化模板发布和鸿蒙设备。
 
 从 740dcc0 建立独立工作树。服务端接入文书新建、草稿保存、模板校验确认、已发布模板查询、合格审核人、待办和决定。V5 草案增加模型任务与调用额度记录，经权限、修订和模型结果复查后同事务写入生成正文、待审版本、审核任务和审计。鸿蒙从首页连接真实 HTTPS。在普通表单产生版本，审核人读同版正文作决定，录入人刷新状态后下载指定通过版并调用系统保存与打开。下载成功保留请求 ID。
 

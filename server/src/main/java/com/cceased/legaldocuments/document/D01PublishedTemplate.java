@@ -26,6 +26,7 @@ public final class D01PublishedTemplate implements TemplateBinding {
         return selectedVersionId;
     }
 
+    @Override
     public Optional<TemplateConfiguration> find(Connection connection, UUID versionId) throws SQLException {
         return publications.find(connection, versionId)
                 .map(publication -> publication.configuration())

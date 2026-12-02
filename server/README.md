@@ -29,3 +29,13 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 - 账号须分别具备已配置的录入角色和审核角色。经现有授权流程取得指定文书管理权的人员通过既有授权 API 为审核人设置该文书的 `VIEW` 与 `REVIEW` 权。创建人继续使用 D-22 的四项初始权。
 - 模型默认关闭。吕确认调用批准、配额和停止条件后，由获准部署配置 `legal.d01.model.enabled=true`。同一属性前缀下设置 `endpoint`（完整 HTTPS Chat Completions 地址）、`id`、`deployment-id`、`max-calls`、`max-input-characters`、`max-output-tokens` 和 `timeout-seconds`。通过既有秘密注入机制提供 `LEGAL_D01_MODEL_API_KEY`。调用开始前按部署 ID 持久预留一次额度，超时和不明结果保留预留记录。部署 ID 由所批准的额度窗口决定。
 - 鸿蒙首页连接项目 HTTPS，确保当前运行环境支持传输层的 PATCH 实现，并具备系统保存及 DOCX 打开应用。待办通过后，回到该版本刷新状态并下载。 [当前落地与验收状态](../docs/06-quality/t07-d01-integration-report.md#2026-12-02-d01-滚动进度与普通表单)
+
+### 马到徐的迁移与 HTTPS 配置
+
+部署前由获准的迁移账号在目标隔离库核对 Flyway 历史，并应用本候选的 [V5 任务迁移](src/main/resources/db/migration/V5__d01_model_tasks.sql)。先检查 `DOCUMENT_VERSION.active_generation_task_id` 无悬空记录。旧的正文冻结实验分支也曾使用 V5，两个迁移文件有相同编号。部署包从共享候选构建，只包含此处链接的 V5。迁移账号与应用的 DML 账号分别配置。 [迁移入口](src/main/resources/db/migration/README.md)
+
+获准启用候选服务时可选择 `d01-backend` profile。通过既有受控方式配置 `LEGAL_DB_URL`、`LEGAL_DB_USER`、`LEGAL_DB_PASSWORD`。连接字符串使用 `sslMode=VERIFY_IDENTITY`，JVM 需信任数据库 CA。候选监听地址和端口由 `D01_HTTPS_ADDRESS`、`D01_HTTPS_PORT` 提供。证书 PKCS12 路径与密码分别使用 `D01_HTTPS_KEYSTORE`、`D01_HTTPS_KEYSTORE_PASSWORD`。设置 `D01_TEMPLATE_VERSION_ID` 为确切发布 UUID，并用 `D01_INPUT_ROLES`、`D01_REVIEWER_ROLES` 指定对应的部署角色。该 profile 默认关闭模型和模板发布。
+
+在同版字段、署名核验和发布资格获批后，由部署方通过受控文件提供单条 D01 登记。登记 JSON 包含 `templateVersionId`、`publisherAccountId`、`approvedBy`、`approvedAt`（ISO 8601）、`configurationDigest`、`configurationReference`、`professionalReviewReference` 和完整的 `configuration`。配置摘要使用 `JdbcTemplatePublicationService.configurationDigest`。专业核验引用用于审计，使用最长 255 字符的 ASCII 引用标识。登记文件和批准材料保留在受控目录。
+
+批准后通过 `legal.d01.publication.enabled=true` 和 `legal.d01.publication.registration-file` 装配受信 Java 发布用例。内部调用用 `D01PublicationRegistration.request(templateVersionId)` 取得登记的候选，再以发布账号的有效会话调用 `JdbcTemplatePublicationService.publish`。发布与带专业核验引用、配置摘要和请求 ID 的审计同事务写入。本阶段的发布入口为 Java 用例。

@@ -5,6 +5,7 @@ import com.cceased.legaldocuments.administration.JdbcGrantAdministration;
 import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
 import com.cceased.legaldocuments.auth.JdbcSessionService;
 import com.cceased.legaldocuments.review.JdbcReviewService;
+import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
 import com.cceased.legaldocuments.template.TemplatePublicationStore;
 import java.time.Clock;
 import java.util.UUID;
@@ -26,9 +27,15 @@ public class D01FlowConfiguration {
     }
 
     @Bean
+    JdbcReviewBodyStore d01ReviewBodies() {
+        return new JdbcReviewBodyStore();
+    }
+
+    @Bean
     JdbcDraftService d01Drafts(JdbcSessionService.Connections connections, JdbcSessionService sessions,
-                                JdbcDocumentAuthorization.RoleMapping roles, D01PublishedTemplate template) {
-        return new JdbcDraftService(connections, sessions, roles, template, Clock.systemUTC());
+                                JdbcDocumentAuthorization.RoleMapping roles, D01PublishedTemplate template,
+                                JdbcReviewBodyStore reviewBodies) {
+        return new JdbcDraftService(connections, sessions, roles, template, Clock.systemUTC(), reviewBodies);
     }
 
     @Bean

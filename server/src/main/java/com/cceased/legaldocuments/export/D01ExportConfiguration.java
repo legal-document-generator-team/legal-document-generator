@@ -2,6 +2,8 @@ package com.cceased.legaldocuments.export;
 
 import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
 import com.cceased.legaldocuments.auth.JdbcSessionService;
+import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
+import com.cceased.legaldocuments.template.D01PublicationRegistration;
 import com.cceased.legaldocuments.template.JdbcTemplatePublicationStore;
 import com.cceased.legaldocuments.template.TemplateConfiguration;
 import com.cceased.legaldocuments.template.TemplatePublicationStore;
@@ -9,6 +11,7 @@ import java.time.Clock;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,20 +33,21 @@ public class D01ExportConfiguration {
 
     /** The V4 publication store reads the exact published template version in the caller's transaction. */
     @Bean
-    TemplatePublicationStore templatePublicationStore() {
-        return new JdbcTemplatePublicationStore();
+    TemplatePublicationStore templatePublicationStore(ObjectProvider<D01PublicationRegistration> registrations) {
+        return new JdbcTemplatePublicationStore(registrations.getIfAvailable());
     }
 
     /** Formal exact-version read adapter supplied by the document and review owners. */
     @Bean
-    D01ExportVersions d01ExportVersions(TemplatePublicationStore publications) {
+    D01ExportVersions d01ExportVersions(TemplatePublicationStore publications,
+                                        ObjectProvider<JdbcReviewBodyStore> reviewBodies) {
         return new JdbcD01ExportVersions((connection, templateVersionId) -> publications
                 .find(connection, templateVersionId)
                 .map(publication -> {
                     TemplateConfiguration configuration = publication.configuration();
                     return new JdbcD01ExportVersions.PublishedTemplate(
                             configuration.documentType(), configuration.sections());
-                }));
+                }), reviewBodies.getIfAvailable());
     }
 
     @Bean
