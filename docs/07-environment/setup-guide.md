@@ -150,7 +150,7 @@ legal-document-generator/     # 独立克隆目录；不等于当前资料目录
 
 ### 2026-11-19 至 2026-11-20 骨架构建记录
 
-2026-11-19 对评审提交 `cb9b31049fa89437735b52b2272e28aaf030947b` 完成 Java 离线构建与鸿蒙原生打包，原始记录见资料目录《团队协作与开发环境指南》第三节。2026-11-20 在新的独立目录复验同一提交。Java 21.0.10、Maven 3.9.9、Spring Boot 4.1.2 生成 JAR。鸿蒙使用 Command Line Tools 26.0.0.865、Hvigor 6.26.9 与编译 SDK 26.0.0.105，项目兼容与目标 API 均为 22。ArkTS 编译和 HAP 打包通过，构建日志记录跳过签名。
+2026-11-19 对评审提交 `cb9b31049fa89437735b52b2272e28aaf030947b` 完成 Java 离线构建与鸿蒙原生打包，历史来源为 2026-11-19《团队协作与开发环境指南》第三节。2026-11-20 在新的独立目录复验同一提交。Java 21.0.10、Maven 3.9.9、Spring Boot 4.1.2 生成 JAR。鸿蒙使用 Command Line Tools 26.0.0.865、Hvigor 6.26.9 与编译 SDK 26.0.0.105，项目兼容与目标 API 均为 22。ArkTS 编译和 HAP 打包通过，构建日志记录跳过签名。
 
 | 工作目录 | 2026-11-20 实际命令 | 产物 |
 |---|---|---|
@@ -201,10 +201,26 @@ legal-document-generator/     # 独立克隆目录；不等于当前资料目录
 
 2. 先检查工具和具体测试副作用：`java --version`、`javac -version`、`mvn --version`、`pwsh --version`；`pwsh -NoProfile -File scripts/check-env.ps1 -Module server` 检查 Java 和 Maven 运行的 JDK。需要鸿蒙构建时，在本人已有的 DevEco Studio / Command Line Tools 内确认配套 SDK，并检查 `Get-Command hvigorw`、`pwsh -NoProfile -File scripts/check-env.ps1 -Module harmony`；测试客户端纯逻辑还需支持 `stripTypeScriptTypes` 的 Node.js。命令存在不证明 SDK、签名或设备可用。
 
+   使用 Command Line Tools 时，可同时记录 `hvigorw -v` 和 `ohpm -v` 的输出。已在当前会话设置 `DEVECO_SDK_HOME` 的成员可从 SDK 的 `default/sdk-pkg.json` 读取版本。使用 DevEco Studio 的成员从 IDE 核对所选 SDK。旧版 CLI 版本及对应的打包记录见第 8 节。
+
 3. **首次 Maven 联网解析**：确认该提交的 POM、测试目标和许可，取得所需下载 / 费用授权后，在仓库根执行 `mvn -B -ntp -f server/pom.xml verify`。此命令会从配置的仓库下载缺失依赖和插件到成员的 Maven 本地缓存，编译并运行测试、写入本工作树的 `server/target/`；如需 JaCoCo，另按授权执行 `mvn -B -ntp -Pcoverage -f server/pom.xml verify`。联网或下载失败时记录实际失败，不关掉测试或伪报成功。不要通过聊天交换仓库认证信息。
 
-4. 缓存已齐且两种工具链具备时，代码 PR 的非作者评审人在自己的电脑运行 `pwsh -NoProfile -File scripts/build.ps1 -Module all`，并运行 `pwsh -NoProfile -File scripts/test.ps1 -Module all`，逐项记录结果。需要单独定位模块时，可以将 `-Module all` 改为 `-Module server` 或 `-Module harmony`；这些分项结果是否满足课程一键构建门禁，按本节最后一段核实。分模块结果汇总已随 PR #7 合入 `main`；仍以复核时检出的实际脚本为准。服务端入口默认 Maven `-o` 离线解析；`-o` 不阻止测试代码自身访问网络或数据库，先检查该提交的测试及运行条件。
+4. 缓存已齐且两种工具链具备时，代码 PR 的非作者评审人在自己的电脑运行 `pwsh -NoProfile -File scripts/build.ps1 -Module all`，并运行 `pwsh -NoProfile -File scripts/test.ps1 -Module all`，逐项记录结果。需要单独定位模块时，可以将 `-Module all` 改为 `-Module server` 或 `-Module harmony`；这些分项结果是否满足课程一键构建门禁，按下方[独立构建留证要求](#独立构建留证)核实。分模块结果汇总已随 PR #7 合入 `main`；仍以复核时检出的实际脚本为准。服务端入口默认 Maven `-o` 离线解析；`-o` 不阻止测试代码自身访问网络或数据库，先检查该提交的测试及运行条件。
 
 5. 按变更范围执行 `python -m unittest discover -s scripts -p 'test_*.py'`、`python scripts/scan-secrets.py`；如果已获准准备覆盖率插件，执行离线 `mvn -o -B -ntp -Pcoverage -f server/pom.xml verify` 后运行 `python scripts/check-java-reports.py`。秘密扫描只覆盖其说明中的有限范围；依赖漏洞扫描如未具备工具或授权则标记 `NOT_RUN`。HAP 未签名不等于设备运行通过；设备、真实数据库、模型及法律专业核验分别记录。
 
+### 独立构建留证
+
 评审人在 PR 记录真实身份、源 / 目标 SHA、工具版本、每条命令和退出码、各模块 `PASS` / `FAIL` / `BLOCKED` / `NOT_RUN`、测试数及截图或日志位置，并完成真实人类评审。项目与课程现行规定要求适用代码 PR 由非作者评审人在自己的电脑执行一键构建并留证。若一人缺少完整工具链，可由不同非作者分别提供模块证据，但须先由吕、王确认课程和项目门禁接受这种分项方式；未确认前不能据此宣称独立构建门禁已满足。作者本机、AI 静态复核及纯文件快照不替代上述要求。
+
+### 成员环境回报模板
+
+首次接入或工具链发生变化时，使用下列字段回报。已有任务或 PR 时，在对应记录留存可共享的版本和脱敏结果。访问失败时，可先回报已核实的工具版本，将构建结果标记为未运行并说明阻塞。
+
+| 字段 | 填写内容 |
+|---|---|
+| 成员、任务及本周可用工时 | 姓名或项目角色、实际任务编号、可投入时数。 |
+| 仓库访问 | 本人是否成功克隆，以及任务需要时验证的分支写入权限。 |
+| 工具版本 | Git、JDK、Maven，或 DevEco Studio / Command Line Tools、Hvigor、ohpm 与 SDK，按任务填写。 |
+| 构建证据 | 检出提交号、命令、通过 / 失败 / 未运行，以及可共享的产物路径或脱敏证据。 |
+| 阻塞与所需协助 | 首条相关错误和复现命令，或尚未具备的访问权限或环境。 |
