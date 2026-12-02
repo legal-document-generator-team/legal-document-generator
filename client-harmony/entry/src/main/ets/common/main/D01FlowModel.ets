@@ -328,7 +328,7 @@ export class D01FlowModel {
     if (this.confirmation === null) {
       throw new Error('尚未打开文书');
     }
-    if (this.validation === null || !this.validation.canConfirm()) {
+    if (!this.confirmation.canReuseSnapshot() && !this.canConfirm) {
       throw new Error('请先完成并通过校验');
     }
     const result = await this.confirmation.confirm();
