@@ -8,6 +8,8 @@ package com.cceased.legaldocuments.document;
 public final class DocumentCommandException extends RuntimeException {
     public enum Code {
         INVALID_REQUEST,
+        IDEMPOTENCY_KEY_REQUIRED,
+        IDEMPOTENCY_KEY_REUSED,
         UNAUTHENTICATED,
         NOT_FOUND,
         ACTION_FORBIDDEN,

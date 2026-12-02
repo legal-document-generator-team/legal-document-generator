@@ -21,6 +21,8 @@ public final class JdbcSessionService {
         public Principal { roles = Set.copyOf(roles); }
     }
 
+    public record RecordedSession(UUID sessionId, Principal principal) {}
+
     public record Login(String accessToken, String tokenType, Instant expiresAt) {
         @Override public String toString() { return "Login[REDACTED]"; }
     }
@@ -107,22 +109,36 @@ public final class JdbcSessionService {
      * Call before taking document/version locks; do not cache the returned identity.
      */
     public Principal authenticate(Connection c, String token) throws SQLException {
+        return recordSession(c, token).principal();
+    }
+
+    /** Resolve the non-secret session row ID after validating the supplied bearer token. */
+    public RecordedSession recordSession(Connection c, String token) throws SQLException {
         requireTransaction(c);
         if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) throw new Rejected();
-        String userId;
-        try (PreparedStatement s = c.prepareStatement("SELECT user_id FROM LOGIN_SESSION WHERE token_hash=?")) {
+        UUID sessionId;
+        UUID userId;
+        try (PreparedStatement s = c.prepareStatement("SELECT id,user_id FROM LOGIN_SESSION WHERE token_hash=?")) {
             s.setString(1, digest(token));
             try (ResultSet r = s.executeQuery()) {
                 if (!r.next()) throw new Rejected();
-                userId = r.getString(1);
+                sessionId = UUID.fromString(r.getString(1));
+                userId = UUID.fromString(r.getString(2));
             }
         }
+        return new RecordedSession(sessionId, authenticateRecordedSession(c, sessionId, userId));
+    }
+
+    /** Internal worker recheck. Both IDs must come from a previously authenticated durable task. */
+    Principal authenticateRecordedSession(Connection c, UUID sessionId, UUID ownerId) throws SQLException {
+        requireTransaction(c);
+        String userId = ownerId.toString();
         Account current = account(c, "id", userId, true);
         if (current == null || !current.enabled()) throw new Rejected();
         // A locking read observes revocation committed while waiting for the account lock.
         try (PreparedStatement s = c.prepareStatement("SELECT revoked_at,expires_at FROM LOGIN_SESSION "
-                + "WHERE token_hash=? AND user_id=? FOR UPDATE")) {
-            s.setString(1, digest(token));
+                + "WHERE id=? AND user_id=? FOR UPDATE")) {
+            s.setString(1, sessionId.toString());
             s.setString(2, userId);
             try (ResultSet r = s.executeQuery()) {
                 if (!r.next() || r.getTimestamp(1, utc()) != null) throw new Rejected();

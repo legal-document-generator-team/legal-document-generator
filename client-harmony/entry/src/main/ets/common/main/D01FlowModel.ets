@@ -208,7 +208,7 @@ export class D01FlowModel {
 
   async createDocument(): Promise<void> {
     const created: DocumentSummary = await this.deps.documents.createDocument(this.deps.templateVersionId);
-    await this.loadDocuments();
+    this.documentsValue = [created, ...this.documentsValue];
     await this.openDocument(created.documentId, created.versionId);
   }
 
@@ -218,7 +218,11 @@ export class D01FlowModel {
       throw new Error('未找到该文书');
     }
     const detail: DocumentDetail = await this.deps.documents.loadDocument(documentId, versionId);
-    this.currentValue = summary;
+    const selected: DocumentSummary = {
+      documentId: documentId, versionId: versionId, versionNo: detail.versionNo ?? summary.versionNo,
+      revision: detail.revision, status: detail.status ?? summary.status, label: summary.label
+    };
+    this.currentValue = selected;
     this.draft = new DraftEditSession(this.deps.draft, documentId, versionId,
       detail.revision, detail.factText);
     this.elementReview = new ElementReviewModel(detail.elements);
@@ -228,7 +232,15 @@ export class D01FlowModel {
     this.snapshotIdValue = '';
     this.reviewersValue = [];
     this.selectedReviewerIdValue = '';
-    this.stepValue = 'draft';
+    if (selected.status === 'PENDING_REVIEW' || selected.status === 'APPROVED' || selected.status === 'REJECTED') {
+      this.stepValue = 'done';
+    } else if (selected.status === 'CONFIRMED' && detail.currentSnapshotId !== undefined) {
+      this.snapshotIdValue = detail.currentSnapshotId;
+      this.stepValue = 'elements';
+      await this.loadReviewers();
+    } else {
+      this.stepValue = 'draft';
+    }
   }
 
   editText(text: string): void {
@@ -259,7 +271,7 @@ export class D01FlowModel {
       await this.saveDraft();
     }
     const candidates = await this.deps.documents.extractElements(
-      this.currentValue.documentId, this.currentValue.versionId);
+      this.currentValue.documentId, this.currentValue.versionId, this.draft.revision, this.deps.idempotencyKey());
     this.elementReview = new ElementReviewModel(candidates);
     this.validation = this.newValidationGate(this.currentValue.documentId, this.currentValue.versionId);
     this.confirmation = this.newConfirmationCoordinator(
@@ -316,10 +328,11 @@ export class D01FlowModel {
     if (this.confirmation === null) {
       throw new Error('尚未打开文书');
     }
-    if (this.validation === null || !this.validation.canConfirm()) {
+    if (!this.confirmation.canReuseSnapshot() && !this.canConfirm) {
       throw new Error('请先完成并通过校验');
     }
     const result = await this.confirmation.confirm();
+    this.draft?.adoptRevision(result.revision);
     this.snapshotIdValue = result.snapshotId;
     await this.loadReviewers();
     this.stepValue = 'elements';
@@ -337,7 +350,7 @@ export class D01FlowModel {
     if (this.tracker === null) {
       this.tracker = new GenerationTaskTracker(this.deps.generation,
         this.currentValue.documentId, this.currentValue.versionId, this.snapshotIdValue,
-        () => this.snapshotIdValue !== '');
+        () => this.snapshotIdValue !== '', this.draft?.revision);
     }
     await this.tracker.submit(this.selectedReviewerIdValue, this.deps.idempotencyKey());
     this.stepValue = 'generating';
@@ -349,6 +362,7 @@ export class D01FlowModel {
     }
     await this.tracker.refresh();
     if (this.tracker.state === 'succeeded') {
+      if (this.currentValue !== null) this.currentValue.status = 'PENDING_REVIEW';
       this.stepValue = 'done';
     }
   }

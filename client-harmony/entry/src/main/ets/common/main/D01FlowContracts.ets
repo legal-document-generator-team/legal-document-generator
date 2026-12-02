@@ -26,6 +26,9 @@ export interface DocumentDetail {
   factText: string;
   elements: CandidateElement[];
   revision: number;
+  status?: string;
+  versionNo?: number;
+  currentSnapshotId?: string;
 }
 
 export interface ReviewerSummary {
@@ -50,7 +53,8 @@ export interface DocumentGateway {
   listDocuments(): Promise<DocumentSummary[]>;
   createDocument(templateVersionId: string): Promise<DocumentSummary>;
   loadDocument(documentId: string, versionId: string): Promise<DocumentDetail>;
-  extractElements(documentId: string, versionId: string): Promise<CandidateElement[]>;
+  extractElements(documentId: string, versionId: string, expectedRevision?: number,
+    idempotencyKey?: string): Promise<CandidateElement[]>;
   listReviewers(documentId: string, versionId: string): Promise<ReviewerSummary[]>;
   saveElements(documentId: string, versionId: string, elements: ReviewedElement[],
     expectedRevision: number): Promise<RevisionResult>;

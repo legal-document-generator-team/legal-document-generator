@@ -10,6 +10,7 @@ import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Decision;
 import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Operation;
 import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
 import com.cceased.legaldocuments.auth.JdbcSessionService;
+import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
 
 import static com.cceased.legaldocuments.document.DocumentCommandException.Code;
 
@@ -31,16 +32,24 @@ public final class JdbcDraftService {
     private final JdbcDocumentAuthorization authorization;
     private final JdbcDocumentStore store = new JdbcDocumentStore();
     private final TemplateBinding templates;
+    private final JdbcReviewBodyStore reviewBodies;
     private final DraftPatchMerger merger = new DraftPatchMerger();
     private final Clock clock;
 
     public JdbcDraftService(JdbcSessionService.Connections connections, JdbcSessionService sessions,
                             JdbcDocumentAuthorization.RoleMapping roles,
                             TemplateBinding templates, Clock clock) {
+        this(connections, sessions, roles, templates, clock, null);
+    }
+
+    JdbcDraftService(JdbcSessionService.Connections connections, JdbcSessionService sessions,
+                     JdbcDocumentAuthorization.RoleMapping roles, TemplateBinding templates, Clock clock,
+                     JdbcReviewBodyStore reviewBodies) {
         this.connections = Objects.requireNonNull(connections, "connections");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.authorization = new JdbcDocumentAuthorization(sessions, Objects.requireNonNull(roles, "roles"));
         this.templates = Objects.requireNonNull(templates, "templates");
+        this.reviewBodies = reviewBodies;
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
@@ -80,7 +89,7 @@ public final class JdbcDraftService {
             if (!authorization.mayCreate(connection, token)) {
                 throw new DocumentCommandException(Code.ACTION_FORBIDDEN, "Action forbidden");
             }
-            if (!templates.isPublishedAndApplicable(templateVersionId)) {
+            if (!templates.isPublishedAndApplicable(connection, templateVersionId)) {
                 throw new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable");
             }
             UUID documentId = UUID.randomUUID();
@@ -136,7 +145,26 @@ public final class JdbcDraftService {
             if (version == null) {
                 throw notFound();
             }
-            return DocumentVersion.View.of(version);
+            var view = DocumentVersion.View.of(version);
+            if (reviewBodies == null || version.status().editable()) return view;
+            var frozen = reviewBodies.findByVersion(connection, documentId, versionId).orElse(null);
+            if (frozen == null) return view; // Historical rows predate V6.
+            if (!version.templateVersionId().equals(frozen.templateVersionId())) {
+                throw new SQLException("Frozen body template differs from version");
+            }
+            var template = templates.find(connection, version.templateVersionId()).orElseThrow(
+                    () -> new SQLException("Frozen body template is unavailable"));
+            return view.withReviewedContent(D01ReviewedContent.from(template, frozen.sections()));
+        });
+    }
+
+    public List<String> validate(String token, UUID documentId, UUID versionId, long expectedRevision) {
+        return inTransaction(connection -> {
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.EDIT, null));
+            DocumentVersion version = store.readVersion(connection, documentId, versionId);
+            if (version == null) throw notFound();
+            if (version.revision() != expectedRevision) throw conflict();
+            return List.copyOf(templates.validateContent(connection, version.templateVersionId(), version.content()));
         });
     }
 
@@ -161,7 +189,7 @@ public final class JdbcDraftService {
             if (current.status() != DocumentVersionStatus.DRAFT) {
                 throw new DocumentCommandException(Code.ILLEGAL_STATE, "Version is not a draft");
             }
-            List<String> issues = templates.validateContent(current.templateVersionId(), current.content());
+            List<String> issues = templates.validateContent(connection, current.templateVersionId(), current.content());
             if (issues != null && !issues.isEmpty()) {
                 throw new DocumentCommandException(Code.VALIDATION_FAILED,
                         "Content does not satisfy the bound template");

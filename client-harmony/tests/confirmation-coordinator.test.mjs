@@ -56,6 +56,7 @@ test('repeating a confirmation reuses the original snapshot without another requ
   await coordinator.confirm();
   const second = await coordinator.confirm();
   assert.equal(second.snapshotId, 'snap-1');
+  assert.equal(second.revision, 4);
   assert.equal(gateway.calls.length, 1);
 });
 
@@ -75,7 +76,13 @@ test('an illegal state error is surfaced without inventing a snapshot', async ()
 test('a new save invalidates the previously confirmed snapshot', async () => {
   const gateway = makeGateways();
   const { coordinator, draft } = makeCoordinator(gateway);
-  await coordinator.confirm();
-  draft.revision = 4;
+  const confirmed = await coordinator.confirm();
+  draft.revision = confirmed.revision;
+  assert.deepEqual(await coordinator.confirm(), confirmed);
+  draft.saved = false;
   assert.equal(coordinator.canReuseSnapshot(), false);
+  draft.saved = true;
+  draft.revision += 1;
+  assert.equal(coordinator.canReuseSnapshot(), false);
+  assert.equal(gateway.calls.length, 1);
 });

@@ -35,6 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @RestController
 @ConditionalOnProperty(name = "legal.auth.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "legal.d01.flow.enabled", havingValue = "false", matchIfMissing = true)
 public final class DocumentCommandController {
     public static final String CREATE_PATH = "/api/v1/documents";
     public static final String VERSION_PATH = "/api/v1/documents/{documentId}/versions/{versionId}";
@@ -337,11 +338,11 @@ public final class DocumentCommandController {
 
     private static int status(DocumentCommandException.Code code) {
         return switch (code) {
-            case INVALID_REQUEST -> 400;
+            case INVALID_REQUEST, IDEMPOTENCY_KEY_REQUIRED -> 400;
             case UNAUTHENTICATED -> 401;
             case ACTION_FORBIDDEN -> 403;
             case NOT_FOUND -> 404;
-            case REVISION_CONFLICT, ILLEGAL_STATE, ACTIVE_TASK_EXISTS -> 409;
+            case REVISION_CONFLICT, ILLEGAL_STATE, ACTIVE_TASK_EXISTS, IDEMPOTENCY_KEY_REUSED -> 409;
             case VALIDATION_FAILED, TEMPLATE_NOT_APPLICABLE, REJECTION_REASON_REQUIRED,
                     REVIEWER_INELIGIBLE -> 422;
             case SERVICE_UNAVAILABLE -> 503;

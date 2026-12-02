@@ -161,7 +161,7 @@ public final class JdbcReviewService {
     @Deprecated(forRemoval = true)
     public OpenedReviewTask openReviewTask(Connection connection, UUID documentId, UUID versionId,
                                            UUID reviewerId) throws SQLException {
-        return openReviewTask(connection, documentId, versionId, reviewerId, null);
+        return openReviewTask(connection, documentId, versionId, reviewerId, null, null);
     }
 
     /**
@@ -179,13 +179,20 @@ public final class JdbcReviewService {
      */
     public OpenedReviewTask openReviewTask(Connection connection, GenerationHandoff handoff)
             throws SQLException {
+        return openReviewTask(connection, handoff, null);
+    }
+
+    /** Opens review and freezes sections already validated against the bound template. */
+    public OpenedReviewTask openReviewTask(Connection connection, GenerationHandoff handoff,
+                                           Map<String, String> validatedSections) throws SQLException {
         Objects.requireNonNull(handoff, "handoff");
         return openReviewTask(connection, handoff.documentId(), handoff.versionId(),
-                handoff.reviewerId(), handoff);
+                handoff.reviewerId(), handoff, validatedSections);
     }
 
     private OpenedReviewTask openReviewTask(Connection connection, UUID documentId, UUID versionId,
-                                            UUID reviewerId, GenerationHandoff guard) throws SQLException {
+                                            UUID reviewerId, GenerationHandoff guard,
+                                            Map<String, String> validatedSections) throws SQLException {
         Objects.requireNonNull(connection, "connection");
         if (documentId == null || versionId == null || reviewerId == null) {
             throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
@@ -239,8 +246,11 @@ public final class JdbcReviewService {
         }
         UUID reviewTaskId = UUID.randomUUID();
         insertTask(connection, reviewTaskId, versionId, reviewerId);
-        freezeReviewBody(connection, documentId, versionId, reviewTaskId, version.templateVersionId(),
-                version.revision(), version.elements());
+        Map<String, String> sections = validatedSections == null
+                ? reviewBodyMapper.map(connection, version.templateVersionId(), version.elements())
+                : validatedSections;
+        reviewBodies.insert(connection, UUID.randomUUID(), documentId, versionId, reviewTaskId,
+                version.templateVersionId(), version.revision(), sections, clock.instant());
         return new OpenedReviewTask(reviewTaskId, versionId, DocumentVersionStatus.PENDING_REVIEW, revision);
     }
 

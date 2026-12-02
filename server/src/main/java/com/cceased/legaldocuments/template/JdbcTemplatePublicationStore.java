@@ -28,6 +28,15 @@ import tools.jackson.databind.json.JsonMapper;
 public final class JdbcTemplatePublicationStore implements TemplatePublicationStore {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final int MAX_TEMPLATE_KEY_BYTES = 255;
+    private final D01PublicationRegistration registration;
+
+    public JdbcTemplatePublicationStore() {
+        this(null);
+    }
+
+    public JdbcTemplatePublicationStore(D01PublicationRegistration registration) {
+        this.registration = registration;
+    }
 
     @Override
     public void append(Connection connection, Publication publication, UUID requestId)
@@ -52,6 +61,7 @@ public final class JdbcTemplatePublicationStore implements TemplatePublicationSt
         Objects.requireNonNull(requestId);
         var configuration = publication.configuration();
         byte[] templateKey = templateKey(configuration.templateId());
+        var evidence = registration == null ? null : registration.requireEvidence(connection, publication);
 
         // Insert first: two concurrent publishers of the same template must not take a gap lock
         // on a missing identity row, which would deadlock. The loser waits for the winner, sees
@@ -92,7 +102,10 @@ public final class JdbcTemplatePublicationStore implements TemplatePublicationSt
             // Duplicate UUID or (template_id, version_no); the database is the arbiter.
             throw new PublicationConflictException();
         }
-        appendAudit(connection, publication, requestId);
+        String digest = evidence == null
+                ? JdbcTemplatePublicationService.configurationDigest(configuration) : evidence.configurationDigest();
+        appendAudit(connection, publication, requestId, digest,
+                evidence == null ? null : evidence.professionalReviewReference());
     }
 
     @Override
@@ -191,20 +204,20 @@ public final class JdbcTemplatePublicationStore implements TemplatePublicationSt
         }
     }
 
-    private static void appendAudit(Connection connection, Publication publication, UUID requestId)
-            throws SQLException {
+    private static void appendAudit(Connection connection, Publication publication, UUID requestId,
+                                    String digest, String evidenceReference) throws SQLException {
         try (PreparedStatement audit = connection.prepareStatement(
                 "INSERT INTO AUDIT_EVENT(id,actor_id,action,target_type,target_id,result,request_id,"
-                        + "occurred_at,template_version_id,configuration_digest) "
-                        + "VALUES (?,?,'TEMPLATE_PUBLISHED','TEMPLATE_VERSION',?,'SUCCESS',?,?,?,?)")) {
+                        + "occurred_at,template_version_id,configuration_digest,evidence_reference) "
+                        + "VALUES (?,?,'TEMPLATE_PUBLISHED','TEMPLATE_VERSION',?,'SUCCESS',?,?,?,?,?)")) {
             audit.setString(1, UUID.randomUUID().toString());
             audit.setString(2, publication.publishedBy().toString());
             audit.setString(3, publication.templateVersionId().toString());
             audit.setString(4, requestId.toString());
             audit.setTimestamp(5, Timestamp.from(publication.publishedAt()), utc());
             audit.setString(6, publication.templateVersionId().toString());
-            audit.setString(7,
-                    JdbcTemplatePublicationService.configurationDigest(publication.configuration()));
+            audit.setString(7, digest);
+            audit.setString(8, evidenceReference);
             if (audit.executeUpdate() != 1) {
                 throw new SQLException("Publication audit append failed");
             }
