@@ -165,6 +165,17 @@ test('task status is read back from the ai-tasks endpoint', async () => {
   assert.equal(status.failureCode, 'MODEL_ERROR');
 });
 
+test('generation validation 422 is mapped to a terminal failed task', async () => {
+  const { api } = makeApi(async () => jsonResponse({
+    requestId: 'r8-invalid',
+    error: { code: 'RESULT_VALIDATION_FAILED', message: 'Generated content does not satisfy the bound template' }
+  }, 422));
+
+  assert.deepEqual(await api.getTaskStatus('task-1'), {
+    status: 'FAILED', failureCode: 'RESULT_VALIDATION_FAILED'
+  });
+});
+
 test('a 401 during a business call is surfaced as an API failure', async () => {
   const { api } = makeApi(async () => jsonResponse({
     requestId: 'r9', error: { code: 'UNAUTHORIZED', message: '会话失效' }

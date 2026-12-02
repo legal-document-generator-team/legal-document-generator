@@ -2,6 +2,23 @@
 
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
+## 2026-12-02 D01 第一阶段组合候选
+
+第一阶段覆盖 T07-D01、T15-D01、T30-D01 和 SPEC-05/06/07/09。徐的 `32813e1` 独立复跑 284 项通过。马的基础、V6 接线、固定徐版 V6 三次重放分别得到 Git 树 `3e9738968f46e4280322295429ae39c0c06ffd00`、`a89166548051826e59b1b4044f4fd3ca78ffa6d2`、`c0325afd2de4ac3e80ce14c7923c20003a1d0668`。两份后续补丁 SHA-256 均与回执相同，最后一棵树全量 277 项通过。 [徐 PR #45](https://github.com/Cceased/legal-document-generator/pull/45) · [马的补丁](https://github.com/Cceased/legal-document-generator/issues/43#issuecomment-7343347776) · [固定徐版 SQL](https://github.com/Cceased/legal-document-generator/issues/43#issuecomment-7343656446)
+
+组合分支以马的接线为基座，接入陈的 `e1eb259` 校验、客户端 422 处理和虚构六栏样例。版本读取与导出复用一套 `REVIEW_BODY` 存储。生成完成后，从绑定的确认快照核对栏目，正文写入、待审状态推进、冻结正文、生成任务终态与审计同事务。徐 PR #45 的备选 HTTP 装配和冻结存储保留在其独立评审分支，避免正式流重复注册相同路由。 [陈的六栏样例](https://github.com/Cceased/legal-document-generator/blob/e1eb259ae61cd32201842a688defc335b7efb3d5/server/src/test/resources/d01-generation-six-column.json)
+
+| 固定脚本 | 原始字节 SHA-256 | Flyway 校验和 |
+|---|---|---:|
+| V5 原样取自 `96297ce` | `5cdfe8c591d342072736a75cbf466e613398bcd001b7709bafbe7ca8f2044c5e` | `-1738588165` |
+| V6 原样取自徐的 `32813e1` | `c8bb8c11f07ef0b351c6b3cfbc10624c68663fa9c374fb408691185ae6948c89` | `261394056` |
+
+Windows 检出这两份 SQL 时强制 LF，以便工作树和 JAR 保持审批记录中的原始字节。下文预检保留早期马版 V6 校验和作为历史记录，现行执行顺序与校验值以上表为准。 [迁移批准范围](https://github.com/Cceased/legal-document-generator/pull/44)
+
+组合候选执行 `mvn -o -B -ntp -Pcoverage -f server/pom.xml clean verify`，服务端 282 项通过，零失败、错误和跳过。定向用例用 H2 和虚构生成结果验证 `courtName` 返回 422、提交和回滚、审核与 DOCX 一致。客户端文书 API、D01 适配器和生成任务跟踪共 29 项通过。
+
+下一阶段以马的去敏预检为起点。目标库仍为 V4，缺可验证的恢复备份、具备 V5/V6 执行权限的受控账号，以及新建文书首位 `MANAGE_GRANTS` 持有人的落实方式。第一阶段未执行 MySQL 迁移、真实业务 HTTPS 联调或模型调用。 [马的预检回执](https://github.com/Cceased/legal-document-generator/issues/43#issuecomment-7343656446)
+
 ## 2026-12-02 隔离库 V5/V6 迁移预检
 
 拟用本机 `127.0.0.1:13306/legal_infra_verify_20261201`，MySQL 8.4.13，数据目录 `G:/mysql/legal-document-8.4.13-data`。本次只读连接使用 TLS 主机身份校验，协商 `TLS_AES_128_GCM_SHA256`。实例强制 TLS，二进制日志开启，`log_bin_trust_function_creators=0`。当前业务账号仅有目标库读写权限。旧版下载 HTTPS 维持独立的 8443。
@@ -88,6 +105,21 @@ D01 采用《67类纠纷要素式诉状范本汇总》第 2 项「民间借贷�
 串行实施以[团队提示词](../05-planning/member-assignments/README.md#d01-本轮串行执行与可复制提示词)为准。所有计划内业务实现后再跑单、测试、独立复核和逐栏验收。
 
 ### 普通表单本地实施
+
+#### 陈的生成与审核交接
+
+T15-D01 / T30-D01 对应 SPEC-04/05/06/07/09、AC04/05/06/07/09。生成按文书版本绑定的模板 UUID 校验并组装有序的 `section/value` 正文。P-08 六栏样例依次为 `title`、`parties`、`claims`、`facts`、`evidence`、`signature`，省略独立的受诉法院 `courtName`。模板声明独立的 `preservation.court` 时，该栏目保留确认快照中的保全法院原值。
+
+[虚构联调样例](../../server/src/test/resources/d01-generation-six-column.json) 包含确认要素与六栏模型输出。负例在 `output` 额外加入 `"courtName": "虚构受诉法院"`。复跑 `mvn -o -B -ntp -f server/pom.xml -Dtest=D01GenerationHandoffTest test`。
+
+| 场景 | 隔离验证结果 |
+|---|---|
+| 合法六栏 | `writeGeneratedContent` 后，以写入前的 revision 调用 `openReviewTask(GenerationHandoff)`，同事务提交。版本修订号只增加一次，进入 `PENDING_REVIEW`。调用审核决定服务批准后，指定版 DOCX 的标题、六栏和换行与审核所见一致。 |
+| 增加 `courtName` | 本机 HTTP 任务查询返回 `422 RESULT_VALIDATION_FAILED`。版本保持 `CONFIRMED`，revision、确认快照和输入保持原值，无新增审核任务、生成正文或成功审计。 |
+| 审核任务插入后审计写入故障 | 正文、版本状态、审核任务和 AI 任务完成结果一并回滚。 |
+| 独立的保全法院 | 使用声明该字段的测试模板验证原值进入独立栏目，模型补写或替换时拒绝。 |
+
+本轮使用进程内 H2、模型响应替身及实际 JDBC 审核、指定版本导出投影和 DOCX 渲染。`mvn -o -B -ntp -Pcoverage -f server/pom.xml clean verify` 通过 280 项，含 5 项生成交接回归。鸿蒙 API 定向回归通过 21 项。鸿蒙全量 Node 测试 151 通过、1 失败，重复确认用例在上游 `96297ce` 同样失败。本轮尚未验证实际 MySQL、外部模型、民间借贷结构化模板发布和鸿蒙设备。
 
 从 740dcc0 建立独立工作树。服务端接入文书新建、草稿保存、模板校验确认、已发布模板查询、合格审核人、待办和决定。V5 草案增加模型任务与调用额度记录，经权限、修订和模型结果复查后同事务写入生成正文、待审版本、审核任务和审计。鸿蒙从首页连接真实 HTTPS。在普通表单产生版本，审核人读同版正文作决定，录入人刷新状态后下载指定通过版并调用系统保存与打开。下载成功保留请求 ID。
 

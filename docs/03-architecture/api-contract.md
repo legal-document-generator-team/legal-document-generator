@@ -60,7 +60,7 @@ D01 每次登录建立独立会话，鸿蒙端用平台安全存储保存令牌�
 | `POST /documents/{documentId}/versions/{versionId}/generation-tasks/{taskId}/retries` | **REV + 新 IDEM**；输入当前 `snapshotId`、`reviewerId`；返回新 `taskId`。 | D01 新建重试任务须有当前 `VIEW` 与 `GENERATE`；重复提交同一重试请求按第 1 节。原任务为失败或超时，快照未变且无活动生成；新任务关联原任务。费用和外部重复调用风险须在真实调用前确认。 | SPEC-05 / AC05 |
 | `GET /ai-tasks/{taskId}` | 返回当前状态、必要的非敏感错误；获权者可获取提取候选或生成结果摘要。 | 重新检查任务所属文书的当前权限；仅请求人不自动获得已撤销的文书访问权。 | SPEC-03/05/06 / AC03/05/06 |
 
-模型调用被禁用时，不应创建假成功结果；调用受理后的失败和超时通过任务状态反映。真实模型默认不启用，是否允许调用由用户单独决定；已领取任务崩溃后不自动重发。
+模型调用被禁用时，不应创建假成功结果。生成结果违反绑定模板的栏目约束时，任务持久化为 `FAILED`，查询返回 `422 RESULT_VALIDATION_FAILED`。其他受理后的失败和超时通过任务状态反映。真实模型默认不启用，是否允许调用由用户单独决定；已领取任务崩溃后不自动重发。
 
 ### 3.3 人工直送审、审核、修订与导出
 
@@ -179,7 +179,7 @@ DOCX 的 `Content-Type` 为 `application/vnd.openxmlformats-officedocument.wordp
 | 403 | `ACTION_FORBIDDEN` | 已能确认可见但无该动作权限时提示无权；不返回正文。 |
 | 404 | `NOT_FOUND` | 资源不存在或请求人既无该资源所需查看权、也无本次操作所需管理权限时统一处理，避免泄露存在性；持文书授权管理权不自动获得正文查看权。D01 导出按 [§3.3 的导出判定顺序](#d01-导出判定顺序)处理。 |
 | 409 | `REVISION_CONFLICT`、`ACTIVE_TASK_EXISTS`、`IDEMPOTENCY_KEY_REUSED`、`ILLEGAL_STATE` | 保留本地输入；获权后刷新状态并由用户处理。只有当前有查看权时才返回安全的当前修订号或活动任务 ID。 |
-| 422 | `VALIDATION_FAILED`、`TEMPLATE_NOT_APPLICABLE`、`REJECTION_REASON_REQUIRED`、`REVIEWER_INELIGIBLE` | 显示安全提示；对不存在及不合格的候选人使用相同资格错误，不泄露其他账号信息。不把未覆盖的问题描述为已通过。 |
+| 422 | `VALIDATION_FAILED`、`TEMPLATE_NOT_APPLICABLE`、`REJECTION_REASON_REQUIRED`、`REVIEWER_INELIGIBLE`、`RESULT_VALIDATION_FAILED` | 显示安全提示；生成任务查询遇到 `RESULT_VALIDATION_FAILED` 时按失败终态处理。对不存在及不合格的候选人使用相同资格错误，不泄露其他账号信息。 |
 | 429 | `RATE_LIMITED` | 如限流启用，按响应的安全提示延后；不能自动重发可能计费的模型请求。 |
 | 503 | `MODEL_DISABLED`、`SERVICE_UNAVAILABLE` | 真实模型未授权、费用保护未落实或服务不可用时提示并保留输入；不启用付费兜底。 |
 | 500 | `INTERNAL_ERROR` | 展示请求 ID，记录去敏日志；不返回堆栈或上游原始内容。 |

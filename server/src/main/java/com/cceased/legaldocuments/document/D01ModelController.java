@@ -53,6 +53,9 @@ final class D01ModelController {
     @GetMapping("/ai-tasks/{taskId}")
     ResponseEntity<?> read(HttpServletRequest request, @PathVariable UUID taskId) {
         Task task = tasks.read(bearer(request), taskId);
+        if (task.kind() == Kind.GENERATE && "RESULT_VALIDATION_FAILED".equals(task.failure())) {
+            return error(422, task.failure(), "Generated content does not satisfy the bound template");
+        }
         var data = response(task);
         data.put("documentId", task.documentId());
         data.put("versionId", task.versionId());
