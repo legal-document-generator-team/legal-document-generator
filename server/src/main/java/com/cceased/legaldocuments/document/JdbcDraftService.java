@@ -80,7 +80,7 @@ public final class JdbcDraftService {
             if (!authorization.mayCreate(connection, token)) {
                 throw new DocumentCommandException(Code.ACTION_FORBIDDEN, "Action forbidden");
             }
-            if (!templates.isPublishedAndApplicable(templateVersionId)) {
+            if (!templates.isPublishedAndApplicable(connection, templateVersionId)) {
                 throw new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable");
             }
             UUID documentId = UUID.randomUUID();
@@ -140,6 +140,16 @@ public final class JdbcDraftService {
         });
     }
 
+    public List<String> validate(String token, UUID documentId, UUID versionId, long expectedRevision) {
+        return inTransaction(connection -> {
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.EDIT, null));
+            DocumentVersion version = store.readVersion(connection, documentId, versionId);
+            if (version == null) throw notFound();
+            if (version.revision() != expectedRevision) throw conflict();
+            return List.copyOf(templates.validateContent(connection, version.templateVersionId(), version.content()));
+        });
+    }
+
     /** Confirms the current saved DRAFT; snapshot, pointer, status and revision commit together. */
     public ConfirmationResult confirm(String token, UUID documentId, UUID versionId, long expectedRevision) {
         if (expectedRevision < 0) {
@@ -161,7 +171,7 @@ public final class JdbcDraftService {
             if (current.status() != DocumentVersionStatus.DRAFT) {
                 throw new DocumentCommandException(Code.ILLEGAL_STATE, "Version is not a draft");
             }
-            List<String> issues = templates.validateContent(current.templateVersionId(), current.content());
+            List<String> issues = templates.validateContent(connection, current.templateVersionId(), current.content());
             if (issues != null && !issues.isEmpty()) {
                 throw new DocumentCommandException(Code.VALIDATION_FAILED,
                         "Content does not satisfy the bound template");

@@ -1,0 +1,45 @@
+package com.cceased.legaldocuments.document;
+
+import com.cceased.legaldocuments.administration.JdbcAuditStore;
+import com.cceased.legaldocuments.administration.JdbcGrantAdministration;
+import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
+import com.cceased.legaldocuments.auth.JdbcSessionService;
+import com.cceased.legaldocuments.review.JdbcReviewService;
+import com.cceased.legaldocuments.template.TemplatePublicationStore;
+import java.time.Clock;
+import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.scheduling.annotation.EnableScheduling;
+
+/** Opt-in D01 business routes. Existing session and export deployments can stay unchanged. */
+@Configuration(proxyBeanMethods = false)
+@EnableScheduling
+@ConditionalOnProperty(name = {"legal.auth.enabled", "legal.d01.flow.enabled"}, havingValue = "true")
+public class D01FlowConfiguration {
+    @Bean
+    D01PublishedTemplate d01PublishedTemplate(TemplatePublicationStore publications, Environment environment) {
+        return new D01PublishedTemplate(publications,
+                UUID.fromString(environment.getRequiredProperty("legal.d01.template-version-id")));
+    }
+
+    @Bean
+    JdbcDraftService d01Drafts(JdbcSessionService.Connections connections, JdbcSessionService sessions,
+                                JdbcDocumentAuthorization.RoleMapping roles, D01PublishedTemplate template) {
+        return new JdbcDraftService(connections, sessions, roles, template, Clock.systemUTC());
+    }
+
+    @Bean
+    JdbcGrantAdministration d01Grants(JdbcSessionService.Connections connections,
+                                      JdbcDocumentAuthorization authorization) {
+        return new JdbcGrantAdministration(connections, authorization, Clock.systemUTC());
+    }
+
+    @Bean
+    JdbcReviewService d01Reviews(JdbcSessionService.Connections connections, JdbcSessionService sessions,
+                                  JdbcDocumentAuthorization.RoleMapping roles) {
+        return new JdbcReviewService(connections, sessions, roles, new JdbcAuditStore(), Clock.systemUTC());
+    }
+}

@@ -1,8 +1,6 @@
-// Real-API adapters that let D01FlowModel run against the Java service through
-// DocumentApi. Only endpoints whose fields are defined in the API contract are
-// implemented; the rest fail explicitly instead of inventing shapes.
+// Adapts the D01 HTTPS API to the main flow model.
 
-import { DocumentApi } from './DocumentApi';
+import { ApiFailure, DocumentApi } from './DocumentApi';
 import type { DraftGateway, DraftSaveRequest } from './DraftEditSession';
 import type { ValidationGateway } from './DraftValidationGate';
 import type { ConfirmationGateway } from './ConfirmationCoordinator';
@@ -18,17 +16,6 @@ import type {
 } from './D01FlowContracts';
 import type { CandidateElement, ReviewedElement } from './ElementReviewModel';
 import type { ExportGateway, ExportResponse } from './ExportDownload';
-
-// Raised when the server contract for an operation is not published yet.
-export class ContractPendingError extends Error {
-  readonly operation: string;
-
-  constructor(operation: string) {
-    super(operation + ' 接口契约尚未确认，等待服务端开放');
-    this.name = 'ContractPendingError';
-    this.operation = operation;
-  }
-}
 
 export class D01ApiAuthGateway implements AuthGateway {
   private api: DocumentApi;
@@ -102,8 +89,8 @@ export class D01ApiGenerationGateway implements GenerationGateway {
   }
 
   async submitGeneration(documentId: string, versionId: string, request: GenerationSubmitRequest,
-    idempotencyKey: string): Promise<GenerationSubmitResult> {
-    return this.api.createGenerationTask(documentId, versionId, request, idempotencyKey);
+    idempotencyKey: string, previousTaskId?: string): Promise<GenerationSubmitResult> {
+    return this.api.createGenerationTask(documentId, versionId, request, idempotencyKey, previousTaskId);
   }
 
   async getTaskStatus(taskId: string): Promise<GenerationTaskStatus> {
@@ -111,9 +98,18 @@ export class D01ApiGenerationGateway implements GenerationGateway {
   }
 }
 
+interface ExtractionRequest {
+  documentId: string;
+  versionId: string;
+  revision: number;
+  key: string;
+  taskId: string;
+}
+
 export class D01ApiDocumentGateway implements DocumentGateway {
   private api: DocumentApi;
   private drafts: D01ApiDraftGateway;
+  private extraction: ExtractionRequest | null = null;
 
   constructor(api: DocumentApi, drafts: D01ApiDraftGateway) {
     this.api = api;
@@ -121,34 +117,95 @@ export class D01ApiDocumentGateway implements DocumentGateway {
   }
 
   async listDocuments(): Promise<DocumentSummary[]> {
-    // GET /documents is documented but its list envelope fields are still pending.
-    throw new ContractPendingError('文书列表');
+    const documents: DocumentSummary[] = [];
+    let cursor = '';
+    do {
+      const page = await this.api.readDocumentPage(cursor);
+      for (const item of page.documents) {
+        documents.push({ documentId: item.documentId, versionId: item.versionId, revision: item.revision,
+          versionNo: item.versionNo, status: item.status, label: 'D01 · ' + item.documentId.slice(0, 8) });
+      }
+      const next = page.nextCursor ?? '';
+      if (next !== '' && next === cursor) throw new Error('文书分页返回了重复游标');
+      cursor = next;
+    } while (cursor !== '');
+    return documents;
   }
 
   async createDocument(templateVersionId: string): Promise<DocumentSummary> {
-    const created = await this.api.createDocument(templateVersionId);
+    const available = (await this.api.listTemplates()).filter((template) => template.documentType === 'D01');
+    const selected = templateVersionId === '' ? available[0] :
+      available.find((template) => template.templateVersionId === templateVersionId);
+    if (selected === undefined) throw new Error('当前账户没有可用的已发布 D01 模板');
+    const created = await this.api.createDocument(selected.templateVersionId);
     return {
       documentId: created.documentId,
       versionId: created.versionId,
       versionNo: created.versionNo,
       revision: created.revision,
       status: created.status,
-      label: 'D01 · ' + created.documentId
+      label: 'D01 · ' + created.documentId.slice(0, 8)
     };
   }
 
   async loadDocument(documentId: string, versionId: string): Promise<DocumentDetail> {
-    // The version payload shape (factText/elements/revision) is not yet published.
-    throw new ContractPendingError('打开文书');
+    const version = await this.api.readVersion(documentId, versionId);
+    const elements: CandidateElement[] = [];
+    if (version.status === 'DRAFT' || version.status === 'CONFIRMED') {
+      for (const saved of version.elements ?? []) {
+        elements.push({ code: saved.code, value: saved.value, source: { kind: saved.sourceKind } });
+      }
+    }
+    return { factText: version.factText ?? '', elements: elements, revision: version.revision, status: version.status,
+      versionNo: version.versionNo,
+      currentSnapshotId: version.currentSnapshotId ?? undefined };
   }
 
-  async extractElements(documentId: string, versionId: string): Promise<CandidateElement[]> {
-    // Extraction is asynchronous (202 + task id); the result shape is pending.
-    throw new ContractPendingError('要素提取');
+  async extractElements(documentId: string, versionId: string, expectedRevision?: number,
+    idempotencyKey?: string): Promise<CandidateElement[]> {
+    if (expectedRevision === undefined || idempotencyKey === undefined) {
+      throw new Error('请先保存草稿后提取');
+    }
+    let pending = this.extraction;
+    if (pending === null || pending.documentId !== documentId || pending.versionId !== versionId ||
+      pending.revision !== expectedRevision) {
+      pending = { documentId: documentId, versionId: versionId, revision: expectedRevision,
+        key: idempotencyKey, taskId: '' };
+      this.extraction = pending;
+    }
+    try {
+      if (pending.taskId === '') {
+        pending.taskId = await this.api.createExtractionTask(documentId, versionId, expectedRevision, pending.key);
+      }
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const result = await this.api.getExtractionResult(pending.taskId, expectedRevision);
+        if (result !== null) {
+          this.extraction = null;
+          return result;
+        }
+        await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 1000); });
+      }
+    } catch (error) {
+      if (error instanceof ApiFailure && error.status < 500) this.extraction = null;
+      if (error instanceof Error) throw error;
+      throw new Error('要素提取未完成');
+    }
+    throw new Error('要素仍在提取中，可继续查询本次任务');
   }
 
-  async listReviewers(documentId: string, versionId: string): Promise<ReviewerSummary[]> {
-    throw new ContractPendingError('审核人列表');
+  async listReviewers(documentId: string, _versionId: string): Promise<ReviewerSummary[]> {
+    const reviewers: ReviewerSummary[] = [];
+    let cursor = '';
+    do {
+      const page = await this.api.listReviewers(documentId, cursor);
+      for (const reviewer of page.reviewers) {
+        reviewers.push({ reviewerId: reviewer.reviewerId, displayName: reviewer.displayName });
+      }
+      const next = page.nextCursor ?? '';
+      if (next !== '' && next === cursor) throw new Error('审核人分页返回了重复游标');
+      cursor = next;
+    } while (cursor !== '');
+    return reviewers;
   }
 
   async saveElements(documentId: string, versionId: string, elements: ReviewedElement[],

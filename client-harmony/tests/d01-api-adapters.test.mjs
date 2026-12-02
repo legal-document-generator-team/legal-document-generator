@@ -94,15 +94,21 @@ test('the auth adapter delegates login, /me and logout to the real endpoints', a
 });
 
 test('the document adapter maps a created document to the page summary shape', async () => {
-  const { api } = makeApi(async () => jsonResponse({
-    requestId: 'r3',
-    data: { documentId: 'doc-1', versionId: 'ver-1', versionNo: 1, revision: 1, status: 'DRAFT' }
-  }, 201));
+  const { api, requests } = makeApi(async (request) => {
+    if (request.url.endsWith('/templates')) {
+      return jsonResponse({ data: { templates: [{ templateVersionId: 'tpl-d01-v1', documentType: 'D01' }] } });
+    }
+    return jsonResponse({
+      requestId: 'r3',
+      data: { documentId: 'doc-1', versionId: 'ver-1', versionNo: 1, revision: 1, status: 'DRAFT' }
+    }, 201);
+  });
   const docs = new adapters.module.D01ApiDocumentGateway(api, new adapters.module.D01ApiDraftGateway(api));
   const created = await docs.createDocument('tpl-d01-v1');
   assert.equal(created.documentId, 'doc-1');
   assert.equal(created.versionId, 'ver-1');
   assert.match(created.label, /D01/);
+  assert.deepEqual(JSON.parse(requests[1].jsonBody), { templateVersionId: 'tpl-d01-v1' });
 });
 
 test('the draft adapter replaces the element set through PATCH', async () => {
@@ -120,24 +126,30 @@ test('the draft adapter replaces the element set through PATCH', async () => {
   assert.equal(requests[0].method, 'PATCH');
 });
 
-test('document operations without a published contract fail explicitly', async () => {
-  const { api } = makeApi(async () => jsonResponse({ requestId: 'r5', data: {} }));
+test('the document adapter reads version and reviewer data and adopts only a matching extraction result', async () => {
+  const { api, requests } = makeApi(async (request) => {
+    if (request.url.endsWith('/eligible-reviewers')) {
+      return jsonResponse({ data: { reviewers: [{ reviewerId: 'reviewer-1', displayName: '测试审核人' }], nextCursor: null } });
+    }
+    if (request.url.endsWith('/extraction-tasks')) {
+      return jsonResponse({ data: { taskId: 'task-1' } }, 202);
+    }
+    if (request.url.endsWith('/ai-tasks/task-1')) {
+      return jsonResponse({ data: { status: 'SUCCEEDED', result: { sourceRevision: 2,
+        elements: [{ code: 'facts', value: '测试事实', source: { kind: 'INPUT', startUtf16: 0, endUtf16: 4 } }] } } });
+    }
+    if (request.url.endsWith('/versions/ver-1')) {
+      return jsonResponse({ data: { status: 'DRAFT', revision: 2, factText: '测试事实', elements: [] } });
+    }
+    return jsonResponse({ data: { documents: [{ documentId: 'doc-1', versionId: 'ver-1', versionNo: 1,
+      revision: 2, status: 'DRAFT' }], nextCursor: null } });
+  });
   const docs = new adapters.module.D01ApiDocumentGateway(api, new adapters.module.D01ApiDraftGateway(api));
-  for (const operation of ['listDocuments', 'loadDocument', 'extractElements', 'listReviewers']) {
-    await assert.rejects(
-      operation === 'loadDocument'
-        ? docs.loadDocument('doc-1', 'ver-1')
-        : operation === 'extractElements'
-          ? docs.extractElements('doc-1', 'ver-1')
-          : operation === 'listReviewers'
-            ? docs.listReviewers('doc-1', 'ver-1')
-            : docs.listDocuments(),
-      (error) => {
-        assert.equal(error.name, 'ContractPendingError', operation);
-        return true;
-      }
-    );
-  }
+  assert.equal((await docs.listDocuments())[0].versionId, 'ver-1');
+  assert.equal((await docs.loadDocument('doc-1', 'ver-1')).factText, '测试事实');
+  assert.equal((await docs.listReviewers('doc-1', 'ver-1'))[0].reviewerId, 'reviewer-1');
+  assert.equal((await docs.extractElements('doc-1', 'ver-1', 2, 'key-1'))[0].code, 'facts');
+  assert.equal(requests[3].idempotencyKey, 'key-1');
 });
 
 test('the generation adapter forwards the idempotency key and reads task status', async () => {

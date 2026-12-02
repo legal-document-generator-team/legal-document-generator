@@ -100,7 +100,8 @@ export class HarmonyHttpTransport implements ApiTransport {
           body: body,
           contentType: contentType,
           contentDisposition: safeHeaderValue(responseHeaders, 'content-disposition'),
-          contentLength: Number.isFinite(parsedLength) && parsedLength >= 0 ? parsedLength : 0
+          contentLength: Number.isFinite(parsedLength) && parsedLength >= 0 ? parsedLength : 0,
+          requestId: safeHeaderValue(responseHeaders, 'x-request-id')
         };
       }
       throw new Error('Unexpected response type');

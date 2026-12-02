@@ -47,10 +47,16 @@ public class D01ExportConfiguration {
     }
 
     @Bean
-    JdbcDocumentAuthorization documentAuthorization(JdbcSessionService sessions, Environment environment) {
-        return new JdbcDocumentAuthorization(sessions, new JdbcDocumentAuthorization.RoleMapping(
+    JdbcDocumentAuthorization.RoleMapping businessRoles(Environment environment) {
+        return new JdbcDocumentAuthorization.RoleMapping(
                 roleCodes(environment, "legal.auth.input-roles"),
-                roleCodes(environment, "legal.auth.reviewer-roles")));
+                roleCodes(environment, "legal.auth.reviewer-roles"));
+    }
+
+    @Bean
+    JdbcDocumentAuthorization documentAuthorization(JdbcSessionService sessions,
+                                                      JdbcDocumentAuthorization.RoleMapping roles) {
+        return new JdbcDocumentAuthorization(sessions, roles);
     }
 
     @Bean

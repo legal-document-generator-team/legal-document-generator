@@ -8,7 +8,7 @@ import { DraftSaveFailure } from './DraftEditSession';
 import type { DraftSaveRequest } from './DraftEditSession';
 import type { ValidationIssue, ValidationResponse } from './DraftValidationGate';
 import type { GenerationSubmitRequest, GenerationSubmitResult, GenerationTaskStatus } from './GenerationTaskTracker';
-import type { ReviewedElement } from './ElementReviewModel';
+import type { CandidateElement, ReviewedElement } from './ElementReviewModel';
 import type { ExportResponse } from './ExportDownload';
 
 export interface LoginResult {
@@ -21,6 +21,66 @@ export interface DocumentContext {
   versionNo: number;
   revision: number;
   status: string;
+}
+
+export interface PublishedTemplateChoice {
+  templateVersionId: string;
+  documentType: string;
+}
+interface TemplateChoices {
+  templates: PublishedTemplateChoice[];
+}
+
+export interface VersionDetail extends DocumentContext {
+  factText: string | null;
+  elements: ReviewedElement[] | null;
+  body: string | null;
+  currentSnapshotId: string | null;
+}
+
+export interface ReviewTask {
+  reviewTaskId: string;
+  documentId: string;
+  versionId: string;
+  versionNo: number;
+  revision: number;
+  status: string;
+}
+
+export interface ReviewTaskPage {
+  tasks: ReviewTask[];
+  nextCursor: string | null;
+}
+
+export interface DocumentPage {
+  documents: DocumentContext[];
+  nextCursor: string | null;
+}
+
+export interface ReviewerChoice {
+  reviewerId: string;
+  displayName: string;
+}
+
+export interface ReviewerPage {
+  reviewers: ReviewerChoice[];
+  nextCursor: string | null;
+}
+
+interface DataEnvelope<T> {
+  data?: T;
+}
+
+interface ReviewDecisionBody {
+  expectedRevision: number;
+  decision: string;
+  opinion: string;
+}
+
+interface VersionTaskResult {
+  sourceRevision?: number;
+  elements?: CandidateElement[];
+  versionId?: string;
 }
 
 export interface DraftSaveResult {
@@ -145,10 +205,7 @@ interface AiTaskData {
   taskId: string;
   status: string;
   failureCode?: string;
-}
-
-interface AiTaskEnvelope {
-  data?: AiTaskData;
+  result?: VersionTaskResult;
 }
 
 function responseText(response: TransportResponse): string {
@@ -175,6 +232,25 @@ function parseFailure(response: TransportResponse): ApiFailure {
     }
   }
   return new ApiFailure(response.status, code, message);
+}
+
+function payload<T>(response: TransportResponse): T {
+  if (!isSuccess(response.status)) {
+    throw parseFailure(response);
+  }
+  const envelope: DataEnvelope<T> = JSON.parse(responseText(response)) as DataEnvelope<T>;
+  if (envelope.data === undefined) {
+    throw new ApiFailure(response.status, 'INVALID_RESPONSE', 'response had no data');
+  }
+  return envelope.data;
+}
+
+function pageQuery(cursor: string): string {
+  return cursor === '' ? '' : '?cursor=' + encodeURIComponent(cursor);
+}
+
+function versionPath(documentId: string, versionId: string): string {
+  return '/api/v1/documents/' + encodeURIComponent(documentId) + '/versions/' + encodeURIComponent(versionId);
 }
 
 export class DocumentApi {
@@ -231,6 +307,62 @@ export class DocumentApi {
       throw new ApiFailure(response.status, 'INVALID_RESPONSE', 'document response had no data');
     }
     return envelope.data;
+  }
+
+  async listTemplates(): Promise<PublishedTemplateChoice[]> {
+    const response = await this.client.request({ method: 'GET', path: '/api/v1/templates' });
+    return payload<TemplateChoices>(response).templates;
+  }
+
+  async readVersion(documentId: string, versionId: string): Promise<VersionDetail> {
+    const response = await this.client.request({ method: 'GET', path: versionPath(documentId, versionId) });
+    return payload<VersionDetail>(response);
+  }
+
+  async readDocumentPage(cursor: string): Promise<DocumentPage> {
+    return payload<DocumentPage>(await this.listDocuments(cursor));
+  }
+
+  async listReviewers(documentId: string, cursor: string): Promise<ReviewerPage> {
+    const response = await this.client.request({ method: 'GET',
+      path: '/api/v1/documents/' + encodeURIComponent(documentId) + '/eligible-reviewers' + pageQuery(cursor) });
+    return payload<ReviewerPage>(response);
+  }
+
+  async listReviewTasks(cursor: string): Promise<ReviewTaskPage> {
+    const response = await this.client.request({ method: 'GET', path: '/api/v1/review-tasks' + pageQuery(cursor) });
+    return payload<ReviewTaskPage>(response);
+  }
+
+  async decideReview(taskId: string, expectedRevision: number, decision: string, opinion: string): Promise<void> {
+    const request: ReviewDecisionBody = {
+      expectedRevision: expectedRevision, decision: decision, opinion: opinion
+    };
+    const response = await this.client.request({ method: 'POST',
+      path: '/api/v1/review-tasks/' + encodeURIComponent(taskId) + '/decisions', jsonBody: JSON.stringify(request) });
+    if (!isSuccess(response.status)) throw parseFailure(response);
+  }
+
+  async createExtractionTask(documentId: string, versionId: string, expectedRevision: number,
+    idempotencyKey: string): Promise<string> {
+    const request: RevisionBody = { expectedRevision: expectedRevision };
+    const response = await this.client.request({ method: 'POST',
+      path: versionPath(documentId, versionId) + '/extraction-tasks', jsonBody: JSON.stringify(request),
+      idempotencyKey: idempotencyKey });
+    return payload<TaskData>(response).taskId;
+  }
+
+  async getExtractionResult(taskId: string, expectedRevision: number): Promise<CandidateElement[] | null> {
+    const task = await this.readTask(taskId);
+    if (task.status === 'QUEUED' || task.status === 'RUNNING') return null;
+    if (task.status !== 'SUCCEEDED') {
+      throw new ApiFailure(200, task.failureCode ?? 'EXTRACTION_FAILED', '要素提取失败');
+    }
+    if (task.result === undefined || task.result.sourceRevision !== expectedRevision ||
+      task.result.elements === undefined) {
+      throw new ApiFailure(200, 'STALE_INPUT', '提取结果与当前草稿版本不一致');
+    }
+    return task.result.elements;
   }
 
   async saveDraft(documentId: string, versionId: string, request: DraftSaveRequest): Promise<DraftSaveResult> {
@@ -304,10 +436,12 @@ export class DocumentApi {
   }
 
   async createGenerationTask(documentId: string, versionId: string, request: GenerationSubmitRequest,
-    idempotencyKey: string): Promise<GenerationSubmitResult> {
+    idempotencyKey: string, previousTaskId?: string): Promise<GenerationSubmitResult> {
+    let path = versionPath(documentId, versionId) + '/generation-tasks';
+    if (previousTaskId !== undefined) path += '/' + encodeURIComponent(previousTaskId) + '/retries';
     const response: TransportResponse = await this.client.request({
       method: 'POST',
-      path: '/api/v1/documents/' + documentId + '/versions/' + versionId + '/generation-tasks',
+      path: path,
       jsonBody: JSON.stringify(request),
       idempotencyKey: idempotencyKey
     });
@@ -321,31 +455,24 @@ export class DocumentApi {
     return { taskId: envelope.data.taskId };
   }
 
-  async getTaskStatus(taskId: string): Promise<GenerationTaskStatus> {
-    const response: TransportResponse = await this.client.request({
-      method: 'GET',
-      path: '/api/v1/ai-tasks/' + taskId
+  private async readTask(taskId: string): Promise<AiTaskData> {
+    const response = await this.client.request({
+      method: 'GET', path: '/api/v1/ai-tasks/' + encodeURIComponent(taskId)
     });
-    if (!isSuccess(response.status)) {
-      throw parseFailure(response);
-    }
-    const envelope: AiTaskEnvelope = JSON.parse(responseText(response)) as AiTaskEnvelope;
-    if (envelope.data === undefined) {
-      throw new ApiFailure(response.status, 'INVALID_RESPONSE', 'task status response had no data');
-    }
-    const result: GenerationTaskStatus = { status: envelope.data.status };
-    if (envelope.data.failureCode !== undefined) {
-      result.failureCode = envelope.data.failureCode;
-    }
+    return payload<AiTaskData>(response);
+  }
+
+  async getTaskStatus(taskId: string): Promise<GenerationTaskStatus> {
+    const task = await this.readTask(taskId);
+    const result: GenerationTaskStatus = { status: task.status };
+    if (task.failureCode !== undefined) result.failureCode = task.failureCode;
     return result;
   }
 
-  // The list envelope is still being confirmed during integration; return the raw
-  // response so the page layer can adapt without inventing paging fields.
-  async listDocuments(): Promise<TransportResponse> {
+  async listDocuments(cursor: string = ''): Promise<TransportResponse> {
     const response: TransportResponse = await this.client.request({
       method: 'GET',
-      path: '/api/v1/documents'
+      path: '/api/v1/documents' + pageQuery(cursor)
     });
     if (!isSuccess(response.status)) {
       throw parseFailure(response);
@@ -377,11 +504,13 @@ export class DocumentApi {
     }
     const body = response.body;
     const bytes: ArrayBuffer = body instanceof ArrayBuffer ? body : new ArrayBuffer(0);
-    return {
+    const result: ExportResponse = {
       bytes: bytes,
       contentType: response.contentType !== undefined ? response.contentType : '',
       contentDisposition: response.contentDisposition !== undefined ? response.contentDisposition : '',
       contentLength: response.contentLength !== undefined ? response.contentLength : 0
     };
+    if (response.requestId !== undefined) result.requestId = response.requestId;
+    return result;
   }
 }

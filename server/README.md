@@ -1,6 +1,6 @@
 # 服务端开发入口
 
-服务端为 Java 21 / Spring Boot 4.1.2 的起步工程。它尚未实现登录、文书权限或任何业务接口，不能用于处理真实文书。默认仅监听 `127.0.0.1`；局域网使用前必须完成 HTTPS、证书信任和安全评审。
+服务端使用 Java 21 / Spring Boot 4.1.2。D01 提供会话、文书授权、普通表单、模型任务、审核与指定版本 DOCX 导出，按部署配置启用。默认仅监听 `127.0.0.1`；局域网使用前必须完成 HTTPS、证书信任和安全评审。
 
 ## 构建与测试
 
@@ -12,7 +12,7 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 ## 当前安全边界
 
-`FailClosedAuthenticationFilter` 在尚无真实认证前拒绝所有 HTTP 请求（包括登录），返回去敏 `401 UNAUTHENTICATED` 与 `WWW-Authenticate: Bearer`。它不是认证或授权实现；负责认证的成员应在真实会话检查和各业务动作授权及其测试齐备后，再审慎替换此临时边界。不要删除该边界以便前后端联调。
+`FailClosedAuthenticationFilter` 仅允许显式启用的 HTTPS 会话、导出和 D01 业务路径。各业务服务在短事务内检查会话及当前动作权限。
 
 `IdempotencyKey.isValid` 仅检查契约要求的键格式，不实现持久化幂等、权限或事务。`SimulatedModelAdapter` 是必须显式实例化的本地固定样本，不接收文书正文、不访问网络、不创建任务，其输出和各情形均标识为模拟。它不能证明真实模型效果，也不能直接当作业务任务成功结果。
 
@@ -20,4 +20,12 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 ## 数据库迁移边界
 
-服务正常启动不配置数据库、不自动连接或迁移。Maven 的 `database-migration` profile 定义了 Flyway 12.4.0 和 MySQL 驱动入口，未绑定到默认生命周期；没有迁移 SQL。需要专用数据库、权限和明确操作授权后，成员才可在私密环境注入 `LEGAL_DB_URL`、`LEGAL_DB_USER`、`LEGAL_DB_PASSWORD` 并由负责人评审、执行迁移。URL 不含凭证，密码不写入命令行、仓库或日志。`clean` 默认禁用，不自动创建 schema 或对已有库执行 baseline。此 profile 和未来 SQL 仍需在经授权的隔离数据库中完成真实集成验证。
+服务正常启动不配置数据库、不自动连接或迁移。Maven 的 `database-migration` profile 定义了 Flyway 12.4.0 和 MySQL 驱动入口，未绑定到默认生命周期，V1–V5 迁移分别评审与获准执行。需要专用数据库、权限和明确操作授权后，成员才可在私密环境注入 `LEGAL_DB_URL`、`LEGAL_DB_USER`、`LEGAL_DB_PASSWORD` 并由负责人评审、执行迁移。URL 不含凭证，密码不写入命令行、仓库或日志。`clean` 默认禁用，不自动创建 schema 或对已有库执行 baseline。此 profile 和未来 SQL 仍需在经授权的隔离数据库中完成真实集成验证。
+
+
+## D01 业务接线
+
+- 确认隔离 MySQL 已获准迁移至 V5，并复用原有数据库 TLS、应用 HTTPS 和角色配置。启用 `legal.auth.enabled=true` 后，额外配置 `legal.d01.flow.enabled=true` 和 `legal.d01.template-version-id`。后者为已专业核验并完成可信登记、正式发布的确切 UUID。普通新建仅接收该发布版本。
+- 账号须分别具备已配置的录入角色和审核角色。经现有授权流程取得指定文书管理权的人员通过既有授权 API 为审核人设置该文书的 `VIEW` 与 `REVIEW` 权。创建人继续使用 D-22 的四项初始权。
+- 模型默认关闭。吕确认调用批准、配额和停止条件后，由获准部署配置 `legal.d01.model.enabled=true`。同一属性前缀下设置 `endpoint`（完整 HTTPS Chat Completions 地址）、`id`、`deployment-id`、`max-calls`、`max-input-characters`、`max-output-tokens` 和 `timeout-seconds`。通过既有秘密注入机制提供 `LEGAL_D01_MODEL_API_KEY`。调用开始前按部署 ID 持久预留一次额度，超时和不明结果保留预留记录。部署 ID 由所批准的额度窗口决定。
+- 鸿蒙首页连接项目 HTTPS，确保当前运行环境支持传输层的 PATCH 实现，并具备系统保存及 DOCX 打开应用。待办通过后，回到该版本刷新状态并下载。 [当前落地与验收状态](../docs/06-quality/t07-d01-integration-report.md#2026-12-02-d01-滚动进度与普通表单)
