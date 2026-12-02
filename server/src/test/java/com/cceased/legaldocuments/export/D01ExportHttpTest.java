@@ -188,7 +188,7 @@ class D01ExportHttpTest {
     }
 
     @Test
-    void authenticatedOptInOpensOnlyTheExportRouteToTheProductionBackend() throws Exception {
+    void authenticatedOptInOpensOnlyTheApprovedRoutesToTheProductionBackend() throws Exception {
         Path keys = temporary.resolve("export-wiring-test.p12");
         String keyPassword = UUID.randomUUID().toString();
         try (HttpClient client = HttpClient.newBuilder().sslContext(testTls(keys, keyPassword)).build();
@@ -201,8 +201,13 @@ class D01ExportHttpTest {
             // adapter; the deliberately absent database makes it a sanitized 500, not a 401/503.
             assertError(500, "INTERNAL_ERROR", request(client, base + path, token,
                     HttpRequest.BodyPublishers.noBody()));
+            // The approved create route is opened too; the absent database fails closed as 503.
+            assertError(503, "SERVICE_UNAVAILABLE", request(client, base + "/api/v1/documents", token,
+                    HttpRequest.BodyPublishers.ofString("{}")));
             // Every other business route stays denied even though authentication is enabled.
-            assertError(401, "UNAUTHENTICATED", request(client, base + "/api/v1/documents", token,
+            String unapproved = "/api/v1/documents/" + UUID.randomUUID() + "/versions/" + UUID.randomUUID()
+                    + "/extraction-tasks";
+            assertError(401, "UNAUTHENTICATED", request(client, base + unapproved, token,
                     HttpRequest.BodyPublishers.ofString("{}")));
         }
     }
@@ -268,6 +273,7 @@ class D01ExportHttpTest {
     private static HttpResponse<byte[]> request(HttpClient client, String url, String token,
                                                 HttpRequest.BodyPublisher body) throws Exception {
         var request = HttpRequest.newBuilder(URI.create(url)).POST(body)
+                .header("Content-Type", "application/json")
                 .header(D01ExportController.REQUEST_ID_HEADER, "caller-chosen-id");
         if (token != null) {
             request.header("Authorization", "Bearer " + token);
@@ -576,7 +582,7 @@ class D01ExportHttpTest {
         }
     }
     @Test
-    void configuredApplicationOpensOnlyTheD01ExportRouteAndStillDefaultsToDenial() throws Exception {
+    void configuredApplicationOpensTheApprovedRoutesAndStillDefaultsToDenial() throws Exception {
         Path keys = temporary.resolve("export-wiring-test.p12");
         String keyPassword = UUID.randomUUID().toString();
         try (HttpClient client = HttpClient.newBuilder().sslContext(testTls(keys, keyPassword)).build();
@@ -603,7 +609,7 @@ class D01ExportHttpTest {
                     .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(401, denied.statusCode());
             assertTrue(denied.headers().firstValue(D01ExportController.REQUEST_ID_HEADER).isEmpty(),
-                    "other business routes stay at the fail-closed filter");
+                    "unauthenticated command routes still fail closed");
         }
     }
 

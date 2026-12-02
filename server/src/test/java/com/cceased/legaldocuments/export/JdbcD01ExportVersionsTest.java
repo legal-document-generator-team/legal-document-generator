@@ -108,6 +108,19 @@ class JdbcD01ExportVersionsTest {
     }
 
     @Test
+    void productionExportRefusesApprovedVersionWithoutFrozenReviewBody() throws Exception {
+        try (var db = new SyntheticDatabase()) {
+            var fixture = new Fixture(db);
+            UUID version = fixture.version(1, DocumentVersionStatus.APPROVED, "v1");
+            fixture.decide(version, ReviewDecisionValue.APPROVED);
+
+            var production = fixture.productionAdapter();
+            assertThrowsApproved(JdbcD01ExportVersions.ContentFailure.BODY_NOT_FOUND,
+                    () -> production.readApprovedContent(fixture.connection(), fixture.documentId, version));
+        }
+    }
+
+    @Test
     void x03MissingBodyWithoutContentFailsAsBodyNotFound() throws Exception {
         try (var db = new SyntheticDatabase()) {
             var fixture = new Fixture(db);
@@ -267,6 +280,12 @@ class JdbcD01ExportVersionsTest {
             this.templateId = templateVersion("D01", SECTIONS);
             this.adapter = new JdbcD01ExportVersions(
                     (connection, id) -> Optional.ofNullable(templates.get(id)));
+        }
+
+        private JdbcD01ExportVersions productionAdapter() {
+            return new JdbcD01ExportVersions(
+                    (connection, id) -> Optional.ofNullable(templates.get(id)),
+                    new com.cceased.legaldocuments.review.JdbcReviewBodyStore());
         }
 
         private UUID templateVersion(String documentType, List<String> sections) {

@@ -187,6 +187,27 @@ public final class JdbcDocumentStore {
         }
     }
 
+    /**
+     * Writes the generated result body at the generation handoff. Only the content columns are
+     * changed: status, revision, confirmation pointer and the bound template UUID stay as they
+     * are, so the transition and revision increment remain owned by the review handoff. The
+     * caller must hold the DOCUMENT_VERSION lock and commit this write together with the
+     * REVIEW_TASK and REVIEW_BODY inserts.
+     */
+    public void writeGeneratedContent(Connection connection, UUID versionId, String factText,
+                                      ArrayNode elements, String manualBody) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE DOCUMENT_VERSION SET fact_text=?,elements_json=?,manual_body=? WHERE id=?")) {
+            statement.setString(1, factText);
+            statement.setString(2, elements == null ? null : elements.toString());
+            statement.setString(3, manualBody);
+            statement.setString(4, versionId.toString());
+            if (statement.executeUpdate() != 1) {
+                throw new SQLException("Version update affected no row");
+            }
+        }
+    }
+
     /** Status-only transition used by the review slice; content columns are untouched. */
     public void updateState(Connection connection, UUID versionId, DocumentVersionStatus status,
                             long revision) throws SQLException {
