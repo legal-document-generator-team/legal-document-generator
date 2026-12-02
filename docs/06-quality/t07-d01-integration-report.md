@@ -2,6 +2,20 @@
 
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
+## 2026-12-02 吕批准 D01 隔离库迁移
+
+吕于 2026-12-02 在「解除专库迁移审批阻塞」会话中确认本人身份，指定两份共享脚本及唯一目标专库，并要求解决当前阻塞。此处记录 T07-D01 / T30-D01 / T06-D01 的执行授权。
+
+| 项目 | 批准范围与核对结果 |
+|---|---|
+| 目标 | 仅限持有该实例的机器本机 `127.0.0.1:13306/legal_infra_verify_20261201`。使用专库受限迁移账号及 TLS 主机身份校验。 |
+| V5 | 先执行共享候选的 [V5__d01_model_tasks.sql](https://github.com/Cceased/legal-document-generator/blob/96297ce939c34e30fd468dd90be22415be1b3410/server/src/main/resources/db/migration/V5__d01_model_tasks.sql)。Git 原始字节 SHA-256 为 `5cdfe8c591d342072736a75cbf466e613398bcd001b7709bafbe7ca8f2044c5e`。 |
+| V6 | 再执行共享组合中的 `V6__review_body.sql`。执行前须用徐可交付的共享文件引用核对原件和摘要。 |
+| 执行 | 先核对目标实例、备份、Flyway 历史和前置状态，只允许缺失的 V5、V6 依序执行。完成后用 `flyway:validate` 和只读回读确认历史及结构。遇到校验和冲突、历史失败或部分建表即停止，保留现场给迁移负责人处理。 |
+| 排除 | 其他库或 3306、账号和权限变更、全局配置、`clean`、`repair`、覆盖或清理旧数据、发布模板和外部模型调用均不在本次迁移授权内。 |
+
+**执行状态 `BLOCKED`。** 本次本机检查未发现 13306 监听，未取得受控 DDL 凭据注入或 V6 的共享原件。主线的历史 DPAPI 凭据记录对应 DML 测试账号。马在已有交接中回报目标实例曾只读核实 V1–V4 成功、V5 待执行。本次无 V5/V6 执行或代跑回执。马在持有目标实例及受控迁移凭据的机器运行，徐在 [D01 第三棒交接](https://github.com/Cceased/legal-document-generator/issues/43)关联 V6 的不可变引用。执行后回填实际脚本摘要、Flyway 前后状态、校验结果和执行时间。凭据仅经持有人控制的本机进程配置注入。 [迁移入口](../../server/src/main/resources/db/migration/README.md)
+
 ## 2026-12-02 马侧正式接线与本机 HTTPS 验证
 
 基线 `c64a9af66da8668daaaa7a435617b0c848eaf695`。在独立工作树复用马侧 `451483b` 的唯一 Backend 接线、徐侧精确版本投影及相应组件测试。实际应用启动正式认证过滤器、会话、授权、模板和事件 JDBC 组件，数据库连接校验 TLS 主机身份。`D01HttpsMySqlIT` 在已授权的 `127.0.0.1:13306/legal_infra_verify_20261201` 使用随机生成的虚构账号和两版文书夹具，Spring 只监听本机动态端口。
