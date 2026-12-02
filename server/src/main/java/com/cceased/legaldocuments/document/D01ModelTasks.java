@@ -155,13 +155,17 @@ final class D01ModelTasks {
     // and a durable attempt commit before network I/O. Expired/uncertain attempts are never replayed.
     @Scheduled(fixedDelay = 1000)
     void runNext() {
+        runNext((extract, template, input) -> model.complete(extract, template, input));
+    }
+
+    void runNext(ModelCompletion completion) {
         UUID id = transaction(tasks::next);
         if (id == null) return;
         Claim claim = transaction(connection -> claim(connection, id));
         if (claim == null) return;
         JsonNode result;
         try {
-            result = model.complete(claim.task().kind() == Kind.EXTRACT, claim.template(), claim.input());
+            result = completion.complete(claim.task().kind() == Kind.EXTRACT, claim.template(), claim.input());
         } catch (D01ModelClient.Failure failure) {
             transaction(connection -> {
                 complete(connection, claim, null, failure.getMessage());
@@ -197,7 +201,7 @@ final class D01ModelTasks {
         var input = task.input();
         if (task.kind() == Kind.GENERATE) {
             var snapshot = documents.readSnapshot(connection, task.documentId(), task.versionId(), task.snapshotId());
-            if (snapshot == null) {
+            if (snapshot == null || !locked.version().templateVersionId().equals(snapshot.templateVersionId())) {
                 terminate(connection, locked, Status.FAILED, "STALE_INPUT");
                 return null;
             }
@@ -240,25 +244,16 @@ final class D01ModelTasks {
             return;
         }
 
-        Map<String, String> confirmed = confirmedValues(locked.version().elements());
-        if (!preservesConfirmed(output, confirmed)) {
+        D01GeneratedBody body = D01GeneratedBody.assemble(claim.template(), output, JSON.readTree(claim.input()));
+        if (body == null) {
             terminate(connection, locked, Status.FAILED, "RESULT_VALIDATION_FAILED");
             return;
         }
-        ArrayNode sections = JSON.createArrayNode();
-        StringBuilder reviewed = new StringBuilder(claim.template().layout().title());
-        for (String key : claim.template().sections()) {
-            String value = output.path(key).stringValue();
-            sections.addObject().put("section", key).put("value", value);
-            reviewed.append("\n\n").append(claim.template().layout().headings().get(key)).append('\n').append(value);
-        }
         var version = locked.version();
-        // Keep the confirmation pointer for traceability. The immutable reviewed result on the
-        // version row is the exact section/value source consumed by the existing export adapter.
-        documents.updateDraft(connection, version.versionId(), version.factText(), sections, reviewed.toString(),
-                DocumentVersionStatus.CONFIRMED, version.currentSnapshotId(), version.revision());
+        long expectedRevision = version.revision();
+        documents.writeGeneratedContent(connection, version, body);
         var opened = reviews.openReviewTask(connection, new JdbcReviewService.GenerationHandoff(
-                task.documentId(), task.versionId(), task.snapshotId(), task.id(), version.revision(), task.reviewerId()));
+                task.documentId(), task.versionId(), task.snapshotId(), task.id(), expectedRevision, task.reviewerId()));
         var result = JSON.createObjectNode().put("versionId", opened.versionId().toString())
                 .put("reviewTaskId", opened.reviewTaskId().toString());
         tasks.finish(connection, task, Status.SUCCEEDED, null, result);
@@ -329,16 +324,6 @@ final class D01ModelTasks {
         return values;
     }
 
-    private static boolean preservesConfirmed(JsonNode output, Map<String, String> confirmed) {
-        Map<String, String> fields = Map.of("plaintiff", "parties", "defendant", "parties");
-        for (var entry : confirmed.entrySet()) {
-            if (entry.getValue().isBlank()) continue;
-            String section = fields.getOrDefault(entry.getKey(), entry.getKey());
-            if (!output.path(section).asString().contains(entry.getValue())) return false;
-        }
-        return !confirmed.getOrDefault("evidence", "").isBlank() || output.path("evidence").asString().isBlank();
-    }
-
     private <T> T transaction(Work<T> work) {
         try (Connection connection = connections.open()) {
             connection.setAutoCommit(false);
@@ -366,5 +351,10 @@ final class D01ModelTasks {
 
     private interface Work<T> {
         T run(Connection connection) throws SQLException;
+    }
+
+    @FunctionalInterface
+    interface ModelCompletion {
+        JsonNode complete(boolean extract, TemplateConfiguration template, String input);
     }
 }

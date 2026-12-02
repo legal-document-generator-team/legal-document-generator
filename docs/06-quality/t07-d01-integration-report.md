@@ -23,6 +23,21 @@ D01 采用《67类纠纷要素式诉状范本汇总》第 2 项「民间借贷�
 
 ### 普通表单本地实施
 
+#### 陈的生成与审核交接
+
+T15-D01 / T30-D01 对应 SPEC-04/05/06/07/09、AC04/05/06/07/09。生成按文书版本绑定的模板 UUID 校验并组装有序的 `section/value` 正文。P-08 六栏样例依次为 `title`、`parties`、`claims`、`facts`、`evidence`、`signature`，省略独立的受诉法院 `courtName`。模板声明独立的 `preservation.court` 时，该栏目保留确认快照中的保全法院原值。
+
+[虚构联调样例](../../server/src/test/resources/d01-generation-six-column.json) 包含确认要素与六栏模型输出。负例在 `output` 额外加入 `"courtName": "虚构受诉法院"`。复跑 `mvn -o -B -ntp -f server/pom.xml -Dtest=D01GenerationHandoffTest test`。
+
+| 场景 | 隔离验证结果 |
+|---|---|
+| 合法六栏 | `writeGeneratedContent` 后，以写入前的 revision 调用 `openReviewTask(GenerationHandoff)`，同事务提交。版本修订号只增加一次，进入 `PENDING_REVIEW`。调用审核决定服务批准后，指定版 DOCX 的标题、六栏和换行与审核所见一致。 |
+| 增加 `courtName` | 本机 HTTP 任务查询返回 `422 RESULT_VALIDATION_FAILED`。版本保持 `CONFIRMED`，revision、确认快照和输入保持原值，无新增审核任务、生成正文或成功审计。 |
+| 审核任务插入后审计写入故障 | 正文、版本状态、审核任务和 AI 任务完成结果一并回滚。 |
+| 独立的保全法院 | 使用声明该字段的测试模板验证原值进入独立栏目，模型补写或替换时拒绝。 |
+
+本轮使用进程内 H2、模型响应替身及实际 JDBC 审核、指定版本导出投影和 DOCX 渲染。`mvn -o -B -ntp -Pcoverage -f server/pom.xml clean verify` 通过 280 项，含 5 项生成交接回归。鸿蒙 API 定向回归通过 21 项。鸿蒙全量 Node 测试 151 通过、1 失败，重复确认用例在上游 `96297ce` 同样失败。本轮尚未验证实际 MySQL、外部模型、民间借贷结构化模板发布和鸿蒙设备。
+
 从 740dcc0 建立独立工作树。服务端接入文书新建、草稿保存、模板校验确认、已发布模板查询、合格审核人、待办和决定。V5 草案增加模型任务与调用额度记录，经权限、修订和模型结果复查后同事务写入生成正文、待审版本、审核任务和审计。鸿蒙从首页连接真实 HTTPS。在普通表单产生版本，审核人读同版正文作决定，录入人刷新状态后下载指定通过版并调用系统保存与打开。下载成功保留请求 ID。
 
 | 部署阻塞 | 接续责任 |
