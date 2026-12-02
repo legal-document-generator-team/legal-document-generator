@@ -1,6 +1,11 @@
--- T07-D01: freeze the same-version review body at submission.
--- Follows shared V5__d01_model_tasks.sql; this file does not replace or edit V5.
--- Write with REVIEW_TASK in one application transaction. Historical rows are not backfilled.
+-- T07-D01: freeze the six-section review body at review submission.
+-- Version 6 dependency: the shared V5__d01_model_tasks.sql (D01 formal flow) must be applied
+-- first. This table does not reference AI_TASK, but Flyway's default ordering rejects a later
+-- V5 once V6 has been applied, so verify flyway_schema_history before migrating.
+-- The mapping and read behavior are confirmed by 徐 on 2026-12-02 (ADR-003 §2):
+-- party -> parties, claim -> claims, facts -> facts, evidence -> evidence;
+-- title comes from the exact published layout and signature stays an empty string.
+-- This row is written in the same transaction as REVIEW_TASK and is append-only.
 
 CREATE TABLE REVIEW_BODY (
     id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
