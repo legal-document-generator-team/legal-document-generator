@@ -215,7 +215,7 @@ final class D01ModelTasks {
             return null;
         }
         if (!tasks.reserve(connection, model.deployment(), model.calls())) {
-            terminate(connection, locked, Status.FAILED, "PROVIDER_ERROR");
+            terminate(connection, locked, Status.FAILED, "MODEL_QUOTA_EXHAUSTED");
             return null;
         }
         UUID attempt = UUID.randomUUID();
