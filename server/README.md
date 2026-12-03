@@ -20,12 +20,18 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 ## 数据库迁移边界
 
-服务正常启动不配置数据库、不自动连接或迁移。Maven 的 `database-migration` profile 定义了 Flyway 12.4.0 和 MySQL 驱动入口，未绑定到默认生命周期，V1–V5 迁移分别评审与获准执行。需要专用数据库、权限和明确操作授权后，成员才可在私密环境注入 `LEGAL_DB_URL`、`LEGAL_DB_USER`、`LEGAL_DB_PASSWORD` 并由负责人评审、执行迁移。URL 不含凭证，密码不写入命令行、仓库或日志。`clean` 默认禁用，不自动创建 schema 或对已有库执行 baseline。此 profile 和未来 SQL 仍需在经授权的隔离数据库中完成真实集成验证。
+服务正常启动不配置数据库、不自动连接或迁移。Maven 的 `database-migration` profile 定义了 Flyway 12.4.0 和 MySQL 驱动入口，未绑定到默认生命周期。需要专用数据库、权限和明确操作授权后，成员才可在私密环境注入 `LEGAL_DB_URL`、`LEGAL_DB_USER`、`LEGAL_DB_PASSWORD` 并由负责人评审、执行迁移。URL 不含凭证，密码不写入命令行、仓库或日志。`clean` 默认禁用，不自动创建 schema 或对已有库执行 baseline。
 
 
 ## D01 业务接线
 
 - 确认隔离 MySQL 已依序应用 V5、V6 并通过 Flyway 校验，再复用原有数据库 TLS、应用 HTTPS 和角色配置。启用 `legal.auth.enabled=true` 后，额外配置 `legal.d01.flow.enabled=true` 和 `legal.d01.template-version-id`。后者为已专业核验并完成可信登记、正式发布的确切 UUID。普通新建仅接收该发布版本。
+
+### D01 民间借贷法院版
+
+1. 核对 [法院原件与 SHA-256](../docs/00-project/source-inventory.md#d01-法院公开模板)，在 Word 或 WPS 中将旧式 DOC 另存为 DOCX。用已有 Python 和 lxml 运行 `python scripts/prepare-d01-court-template.py "<原件.doc>" "<转换件.docx>" "<本地候选目录>"`。候选目录产生配置 JSON 和以 SHA-256 命名的 DOCX。每次确认的是这一份派生文件及其配置，二者均要留存。
+2. 使用虚构数据验证 `D01CourtDocxTest,D01ExportHttpTest`。将 `D01_COURT_CANDIDATE` 指向候选目录，运行 `mvn -o -B -ntp -f server/pom.xml "-Dtest=D01CourtDocxTest,D01ExportHttpTest" test`。候选目录会生成短件、长件和 HTTPS 下载样例。
+3. 在获准隔离库评审并执行 V7。取得模板转换与分发依据、同版专业核验以及可信发布登记后，按既有发布流程为 `d01-private-loan-court-form` 申请独立版本 UUID。部署设置 `legal.d01.court-template-directory` 指向受控资产目录，并把 `legal.d01.template-version-id` 切到该发布 UUID。将历史已发法院版资产继续保留在此目录。回退时把新建选择切至获准的既有模板。
 - 账号须分别具备已配置的录入角色和审核角色。经现有授权流程取得指定文书管理权的人员通过既有授权 API 为审核人设置该文书的 `VIEW` 与 `REVIEW` 权。创建人继续使用 D-22 的四项初始权。
 - 模型默认关闭。吕确认调用批准、配额和停止条件后，由获准部署配置 `legal.d01.model.enabled=true`。同一属性前缀下设置 `endpoint`（完整 HTTPS Chat Completions 地址）、`id`、`deployment-id`、`max-calls`、`max-input-characters`、`max-output-tokens` 和 `timeout-seconds`。通过既有秘密注入机制提供 `LEGAL_D01_MODEL_API_KEY`。调用开始前按部署 ID 持久预留一次额度，超时和不明结果保留预留记录。部署 ID 由所批准的额度窗口决定。
 - 鸿蒙首页连接项目 HTTPS，确保当前运行环境支持传输层的 PATCH 实现，并具备系统保存及 DOCX 打开应用。待办通过后，回到该版本刷新状态并下载。 [当前落地与验收状态](../docs/06-quality/t07-d01-integration-report.md#2026-12-02-d01-滚动进度与普通表单)

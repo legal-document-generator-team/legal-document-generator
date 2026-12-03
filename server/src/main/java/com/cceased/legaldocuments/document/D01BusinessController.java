@@ -60,6 +60,27 @@ final class D01BusinessController {
         return ok(200, drafts.readVersion(bearer(request), documentId, versionId));
     }
 
+    @PostMapping(VERSION + "/court-form-drafts")
+    ResponseEntity<?> copyToCourtDraft(HttpServletRequest request, @PathVariable UUID documentId,
+                                        @PathVariable UUID versionId) {
+        String token = bearer(request);
+        String key = D01ModelController.idempotency(request);
+        UUID target = uuid(body(request, Set.of("templateVersionId")), "templateVersionId");
+        return ok(201, drafts.copyToCourtDraft(token, documentId, versionId, target, key));
+    }
+
+    @GetMapping(VERSION + "/court-form-source")
+    ResponseEntity<?> courtDraftSource(HttpServletRequest request, @PathVariable UUID documentId,
+                                       @PathVariable UUID versionId) {
+        return ok(200, drafts.courtDraftSource(bearer(request), documentId, versionId));
+    }
+
+    @GetMapping(VERSION + "/court-form-fields")
+    ResponseEntity<?> courtFormFields(HttpServletRequest request, @PathVariable UUID documentId,
+                                      @PathVariable UUID versionId) {
+        return ok(200, drafts.courtFormFields(bearer(request), documentId, versionId));
+    }
+
     @PatchMapping(VERSION + "/draft")
     ResponseEntity<?> save(HttpServletRequest request, @PathVariable UUID documentId, @PathVariable UUID versionId) {
         String token = bearer(request);

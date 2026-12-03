@@ -2,7 +2,11 @@ package com.cceased.legaldocuments.document;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -11,6 +15,9 @@ import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Operation;
 import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
 import com.cceased.legaldocuments.auth.JdbcSessionService;
 import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
+import com.cceased.legaldocuments.review.JdbcReviewStore;
+import com.cceased.legaldocuments.review.ReviewDecisionValue;
+import com.cceased.legaldocuments.template.TemplateConfiguration.CourtField;
 
 import static com.cceased.legaldocuments.document.DocumentCommandException.Code;
 
@@ -92,13 +99,138 @@ public final class JdbcDraftService {
             if (!templates.isPublishedAndApplicable(connection, templateVersionId)) {
                 throw new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable");
             }
-            UUID documentId = UUID.randomUUID();
-            UUID versionId = UUID.randomUUID();
-            store.insertDocument(connection, documentId, creator.userId());
-            store.insertFirstVersion(connection, versionId, documentId, templateVersionId);
-            authorization.insertInitialCreatorGrants(connection, token, documentId);
-            return new CreatedDocument(documentId, versionId, 1, DocumentVersionStatus.DRAFT, 0L);
+            return insertDraft(connection, token, creator.userId(), templateVersionId);
         });
+    }
+
+    private CreatedDocument insertDraft(Connection connection, String token, UUID creator, UUID templateVersionId)
+            throws SQLException {
+        UUID documentId = UUID.randomUUID();
+        UUID versionId = UUID.randomUUID();
+        store.insertDocument(connection, documentId, creator);
+        store.insertFirstVersion(connection, versionId, documentId, templateVersionId);
+        authorization.insertInitialCreatorGrants(connection, token, documentId);
+        return new CreatedDocument(documentId, versionId, 1, DocumentVersionStatus.DRAFT, 0L);
+    }
+
+    public CreatedDocument copyToCourtDraft(String token, UUID sourceDocument, UUID sourceVersion,
+                                             UUID targetTemplate, String key) {
+        String keyDigest = copyKeyDigest(key);
+        return inTransaction(connection -> {
+            // Authentication locks the actor row before either the idempotency lookup or document locks.
+            var creator = sessions.authenticate(connection, token);
+            if (!authorization.mayCreate(connection, token)) {
+                throw new DocumentCommandException(Code.ACTION_FORBIDDEN, "Action forbidden");
+            }
+            requireAllowed(authorization.authorize(connection, token, sourceDocument, Operation.VIEW, null));
+            try (var select = connection.prepareStatement("""
+                    SELECT source_document_id,source_version_id,target_template_id,target_document_id,target_version_id
+                    FROM D01_COURT_DRAFT_SOURCE WHERE creator_id=? AND key_digest=? FOR UPDATE
+                    """)) {
+                select.setString(1, creator.userId().toString());
+                select.setString(2, keyDigest);
+                try (var row = select.executeQuery()) {
+                    if (row.next()) {
+                        if (!sourceDocument.toString().equals(row.getString(1))
+                                || !sourceVersion.toString().equals(row.getString(2))
+                                || !targetTemplate.toString().equals(row.getString(3))) {
+                            throw new DocumentCommandException(Code.IDEMPOTENCY_KEY_REUSED, "Idempotency key reused");
+                        }
+                        UUID target = UUID.fromString(row.getString(4));
+                        requireAllowed(authorization.authorize(connection, token, target, Operation.VIEW, null));
+                        return new CreatedDocument(target, UUID.fromString(row.getString(5)), 1,
+                                DocumentVersionStatus.DRAFT, 0L);
+                    }
+                }
+            }
+            readApprovedLegacyBody(connection, sourceDocument, sourceVersion);
+            var template = templates.find(connection, targetTemplate);
+            if (!templates.isPublishedAndApplicable(connection, targetTemplate)
+                    || template.isEmpty() || template.get().layout() == null
+                    || template.get().layout().courtForm() == null) {
+                throw new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable");
+            }
+            CreatedDocument draft = insertDraft(connection, token, creator.userId(), targetTemplate);
+            try (var insert = connection.prepareStatement("""
+                    INSERT INTO D01_COURT_DRAFT_SOURCE
+                        (creator_id,key_digest,source_document_id,source_version_id,
+                         target_template_id,target_document_id,target_version_id)
+                    VALUES (?,?,?,?,?,?,?)
+                    """)) {
+                insert.setString(1, creator.userId().toString());
+                insert.setString(2, keyDigest);
+                insert.setString(3, sourceDocument.toString());
+                insert.setString(4, sourceVersion.toString());
+                insert.setString(5, targetTemplate.toString());
+                insert.setString(6, draft.documentId().toString());
+                insert.setString(7, draft.versionId().toString());
+                insert.executeUpdate();
+            }
+            return draft;
+        });
+    }
+
+    public record CourtDraftSource(UUID versionId, int versionNo, String body) {
+        @Override
+        public String toString() {
+            return "CourtDraftSource[versionId=" + versionId + ", versionNo=" + versionNo + "]";
+        }
+    }
+
+    public CourtDraftSource courtDraftSource(String token, UUID documentId, UUID versionId) {
+        return inTransaction(connection -> {
+            if (authorization.authorize(connection, token, documentId, Operation.VIEW, null) != Decision.ALLOW
+                    || store.readExportVersion(connection, documentId, versionId).isEmpty()) {
+                throw notFound();
+            }
+            UUID sourceDocument;
+            UUID sourceVersion;
+            try (var select = connection.prepareStatement("""
+                    SELECT source_document_id,source_version_id FROM D01_COURT_DRAFT_SOURCE WHERE target_document_id=?
+                    """)) {
+                select.setString(1, documentId.toString());
+                try (var row = select.executeQuery()) {
+                    if (!row.next()) throw notFound();
+                    sourceDocument = UUID.fromString(row.getString(1));
+                    sourceVersion = UUID.fromString(row.getString(2));
+                }
+            }
+            if (authorization.authorize(connection, token, sourceDocument, Operation.VIEW, null) != Decision.ALLOW) {
+                throw notFound();
+            }
+            return readApprovedLegacyBody(connection, sourceDocument, sourceVersion);
+        });
+    }
+
+    private CourtDraftSource readApprovedLegacyBody(Connection connection, UUID documentId, UUID versionId)
+            throws SQLException {
+        var source = store.readExportVersion(connection, documentId, versionId)
+                .orElseThrow(JdbcDraftService::notFound);
+        var template = templates.find(connection, source.templateVersionId())
+                .orElseThrow(JdbcDraftService::notFound);
+        var decision = new JdbcReviewStore().readDecisionForVersion(connection, documentId, versionId);
+        if (source.status() != DocumentVersionStatus.APPROVED || decision.isEmpty()
+                || decision.get().decision() != ReviewDecisionValue.APPROVED || template.layout().courtForm() != null) {
+            throw new DocumentCommandException(Code.ILLEGAL_STATE, "Source is not an approved legacy version");
+        }
+        var frozen = (reviewBodies == null ? new JdbcReviewBodyStore() : reviewBodies)
+                .findByVersion(connection, documentId, versionId)
+                .orElseThrow(() -> new DocumentCommandException(Code.ILLEGAL_STATE, "Approved source body unavailable"));
+        if (!source.templateVersionId().equals(frozen.templateVersionId())
+                || !decision.get().reviewTaskId().equals(frozen.reviewTaskId())) {
+            throw new DocumentCommandException(Code.ILLEGAL_STATE, "Approved source body unavailable");
+        }
+        return new CourtDraftSource(versionId, source.versionNo(),
+                D01ReviewedContent.fromValues(template, frozen.values()).body());
+    }
+
+    private static String copyKeyDigest(String key) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(key.getBytes(StandardCharsets.US_ASCII)));
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException("SHA-256 unavailable", unavailable);
+        }
     }
 
     /** Applies a parsed PATCH. Omitted fields stay unchanged; elements replace the whole set. */
@@ -128,12 +260,35 @@ public final class JdbcDraftService {
             requireManualBodyAllowed(connection, current, patch);
 
             DraftPatchMerger.MergeResult merged = merger.merge(current.content(), patch);
+            if (patch.elements().present()) {
+                var template = templates.find(connection, current.templateVersionId());
+                if (template.isPresent() && template.get().layout() != null
+                        && template.get().layout().courtForm() != null
+                        && !D01CourtContent.issues(template.get(), merged.draft().elements(), false).isEmpty()) {
+                    throw new DocumentCommandException(Code.VALIDATION_FAILED, "Court form field is invalid");
+                }
+            }
             DocumentVersionStatus status = merged.contentChanged() ? DocumentVersionStatus.DRAFT : current.status();
             UUID snapshotId = merged.contentChanged() ? null : current.currentSnapshotId();
             long revision = current.revision() + 1;
             store.updateDraft(connection, versionId, merged.draft().factText(), merged.draft().elements(),
                     merged.draft().manualBody(), status, snapshotId, revision);
             return new SaveResult(versionId, status, revision, merged.contentChanged());
+        });
+    }
+
+    public record CourtFields(List<CourtField> fields, List<D01CourtContent.Input> inputs) {}
+
+    public CourtFields courtFormFields(String token, UUID documentId, UUID versionId) {
+        return inTransaction(connection -> {
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.VIEW, null));
+            var version = store.readVersion(connection, documentId, versionId);
+            if (version == null) throw notFound();
+            var template = templates.find(connection, version.templateVersionId()).orElseThrow(JdbcDraftService::notFound);
+            var layout = template.layout();
+            if (layout == null || layout.courtForm() == null) return new CourtFields(List.of(), List.of());
+            return new CourtFields(layout.courtForm().fields(), version.status().editable()
+                    ? D01CourtContent.draftInputs(template, version.elements()) : List.of());
         });
     }
 
@@ -146,15 +301,18 @@ public final class JdbcDraftService {
                 throw notFound();
             }
             var view = DocumentVersion.View.of(version);
+            var configuration = templates.find(connection, version.templateVersionId());
+            if (configuration.isPresent() && configuration.get().layout() != null
+                    && configuration.get().layout().courtForm() != null) view = view.asCourtForm();
             if (reviewBodies == null || version.status().editable()) return view;
             var frozen = reviewBodies.findByVersion(connection, documentId, versionId).orElse(null);
             if (frozen == null) return view; // Historical rows predate V6.
             if (!version.templateVersionId().equals(frozen.templateVersionId())) {
                 throw new SQLException("Frozen body template differs from version");
             }
-            var template = templates.find(connection, version.templateVersionId()).orElseThrow(
+            var template = configuration.orElseThrow(
                     () -> new SQLException("Frozen body template is unavailable"));
-            return view.withReviewedContent(D01ReviewedContent.from(template, frozen.sections()));
+            return view.withReviewedContent(D01ReviewedContent.fromValues(template, frozen.values()));
         });
     }
 

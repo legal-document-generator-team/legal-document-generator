@@ -1,4 +1,5 @@
 import { D01FlowModel } from '../../common/main/D01FlowModel';
+import { D01CourtFormEditor } from './D01CourtFormEditor';
 import { D01DocumentGrantPage } from '../admin/D01DocumentGrantPage';
 import type { DocumentSummary, ReviewerSummary } from '../../common/main/D01FlowContracts';
 import type { ReviewedElement } from '../../common/main/ElementReviewModel';
@@ -149,6 +150,11 @@ export struct D01MainPage {
   @State private reviewRevision: number = 0;
   @State private reviewOpinion: string = '';
   @State private documentStatus: string = '';
+  @State private isCourtVersion: boolean = false;
+  @State private courtCopyTemplate: string = '';
+  @State private courtDocumentId: string = '';
+  @State private courtVersionId: string = '';
+  private courtCopyKeys: Map<string, string> = new Map<string, string>();
 
   aboutToAppear(): void {
     if (this.mode === 'production') {
@@ -231,6 +237,9 @@ export struct D01MainPage {
   private async doLogout(): Promise<void> {
     await this.perform(async () => {
       await this.model.logout();
+      this.courtCopyKeys.clear();
+      this.isCourtVersion = false;
+      this.courtCopyTemplate = '';
       this.grantPageOpen = false;
       this.closeReviews();
     });
@@ -245,13 +254,48 @@ export struct D01MainPage {
   private async doCreateDocument(): Promise<void> {
     await this.perform(async () => {
       await this.model.createDocument();
+      await this.readCourtVersion();
     });
   }
 
   private async doOpenDocument(documentId: string, versionId: string): Promise<void> {
     await this.perform(async () => {
       await this.model.openDocument(documentId, versionId);
+      await this.readCourtVersion();
       this.resetDownload();
+    });
+  }
+
+  private async readCourtVersion(): Promise<void> {
+    this.isCourtVersion = false;
+    this.courtCopyTemplate = '';
+    const current = this.model.currentDocument;
+    if (this.api === null || current === null) return;
+    const version = await this.api.readVersion(current.documentId, current.versionId);
+    this.isCourtVersion = version.courtForm === true;
+    this.courtDocumentId = current.documentId;
+    this.courtVersionId = current.versionId;
+    if (!this.isCourtVersion && version.status === 'APPROVED') {
+      const template = (await this.api.listTemplates()).find((item) => item.courtForm === true);
+      this.courtCopyTemplate = template?.templateVersionId ?? '';
+    }
+  }
+
+  private async copyCourtDraft(): Promise<void> {
+    await this.perform(async () => {
+      const current = this.model.currentDocument;
+      if (this.api === null || current === null || this.courtCopyTemplate === '') return;
+      const fingerprint = current.versionId + ':' + this.courtCopyTemplate;
+      let key = this.courtCopyKeys.get(fingerprint);
+      if (key === undefined) {
+        key = util.generateRandomUUID(true);
+        this.courtCopyKeys.set(fingerprint, key);
+      }
+      const created = await this.api.copyToCourtDraft(current.documentId, current.versionId, this.courtCopyTemplate, key);
+      await this.model.openDocument(created.documentId, created.versionId);
+      await this.readCourtVersion();
+      this.resetDownload();
+      this.courtCopyKeys.delete(fingerprint);
     });
   }
 
@@ -364,7 +408,10 @@ export struct D01MainPage {
   private async refreshCurrent(): Promise<void> {
     await this.perform(async () => {
       const current = this.model.currentDocument;
-      if (current !== null) await this.model.openDocument(current.documentId, current.versionId);
+      if (current !== null) {
+        await this.model.openDocument(current.documentId, current.versionId);
+        await this.readCourtVersion();
+      }
     });
   }
 
@@ -662,16 +709,16 @@ export struct D01MainPage {
 
       Scroll() {
         Column({ space: 10 }) {
-          if (this.step === 'draft') {
+          if (this.isCourtVersion && (this.documentStatus === 'DRAFT' || this.documentStatus === 'CONFIRMED')) {
+            D01CourtFormEditor({ api: this.api, documentId: this.courtDocumentId, versionId: this.courtVersionId,
+              submitted: () => { this.refreshCurrent(); } })
+          } else if (this.step === 'draft') {
             this.draftView()
-          }
-          if (this.step === 'elements') {
+          } else if (this.step === 'elements') {
             this.elementsView()
-          }
-          if (this.step === 'generating') {
+          } else if (this.step === 'generating') {
             this.generatingView()
-          }
-          if (this.step === 'done') {
+          } else if (this.step === 'done') {
             this.doneView()
           }
         }
@@ -857,6 +904,9 @@ export struct D01MainPage {
         .fontWeight(FontWeight.Bold)
       if (this.api !== null && this.documentStatus === 'PENDING_REVIEW') {
         Button('刷新审核状态').onClick(() => { this.refreshCurrent(); })
+      }
+      if (this.documentStatus === 'APPROVED' && !this.isCourtVersion && this.courtCopyTemplate !== '') {
+        Button('复制为法院版草稿').enabled(!this.busy).onClick(() => { this.copyCourtDraft(); })
       }
       Button('下载 DOCX')
         .width('100%')
