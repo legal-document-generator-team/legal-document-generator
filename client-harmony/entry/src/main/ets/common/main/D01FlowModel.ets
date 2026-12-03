@@ -332,6 +332,12 @@ export class D01FlowModel {
     this.stepValue = 'elements';
   }
 
+  resumeElementReview(): void {
+    if (this.stepValue === 'draft' && this.isDraftSaved() && this.elements.length > 0) {
+      this.stepValue = 'elements';
+    }
+  }
+
   async openManualForm(): Promise<void> {
     const current = this.currentValue;
     const review = this.deps.manualReview;
