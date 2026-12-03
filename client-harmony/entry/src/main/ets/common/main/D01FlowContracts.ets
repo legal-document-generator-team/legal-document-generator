@@ -36,8 +36,8 @@ export interface DocumentDetail {
   status?: string;
   versionNo?: number;
   currentSnapshotId?: string;
-  activeGenerationTaskId?: string;
-  courtForm?: boolean;
+  templateVersionId?: string;
+  reviewTaskId?: string;
 }
 
 export interface ReviewerSummary {
@@ -48,6 +48,33 @@ export interface ReviewerSummary {
 export interface RevisionResult {
   revision: number;
   status: string;
+}
+
+export interface FormField {
+  code: string;
+  required: boolean;
+}
+
+export interface FormFields {
+  templateVersionId: string;
+  fields: FormField[];
+}
+
+export interface ReviewSubmissionRequest {
+  expectedRevision: number;
+  snapshotId: string;
+  reviewerId: string;
+}
+
+export interface ReviewSubmissionResult extends RevisionResult {
+  versionId: string;
+  reviewTaskId: string;
+}
+
+export interface ManualReviewGateway {
+  readFormFields(documentId: string, versionId: string): Promise<FormFields>;
+  submitForReview(documentId: string, versionId: string,
+    request: ReviewSubmissionRequest): Promise<ReviewSubmissionResult>;
 }
 
 // Login/logout/getMe are the only session operations the page needs. The real
@@ -76,6 +103,7 @@ export interface D01FlowDeps {
   validation: ValidationGateway;
   confirmation: ConfirmationGateway;
   generation: GenerationGateway;
+  manualReview?: ManualReviewGateway;
   storage: SessionStorage;
   sessionContext: SessionContext;
   templateVersionId: string;

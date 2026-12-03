@@ -55,8 +55,8 @@ public record DocumentVersion(
     /** Public read view for GET /documents/{documentId}/versions/{versionId}. */
     public record View(UUID documentId, UUID versionId, int versionNo, long revision,
                        DocumentVersionStatus status, UUID templateVersionId,
-                       UUID parentVersionId, UUID currentSnapshotId, UUID activeGenerationTaskId,
-                       String factText, ArrayNode elements, String body, boolean courtForm) {
+                       UUID parentVersionId, UUID currentSnapshotId,
+                       String factText, ArrayNode elements, String body, UUID reviewTaskId) {
         public View {
             elements = elements == null ? null : elements.deepCopy();
         }
@@ -76,17 +76,12 @@ public record DocumentVersion(
         static View of(DocumentVersion version) {
             return new View(version.documentId(), version.versionId(), version.versionNo(), version.revision(),
                     version.status(), version.templateVersionId(), version.parentVersionId(),
-                    version.currentSnapshotId(), version.activeGenerationTaskId(), version.factText(), version.elements(), version.manualBody(), false);
+                    version.currentSnapshotId(), version.factText(), version.elements(), version.manualBody(), null);
         }
 
-        View withReviewedContent(D01ReviewedContent reviewed) {
+        View withReviewedContent(D01ReviewedContent reviewed, UUID taskId) {
             return new View(documentId, versionId, versionNo, revision, status, templateVersionId,
-                    parentVersionId, currentSnapshotId, activeGenerationTaskId, factText, reviewed.elements(), reviewed.body(), courtForm);
-        }
-
-        View asCourtForm() {
-            return new View(documentId, versionId, versionNo, revision, status, templateVersionId,
-                    parentVersionId, currentSnapshotId, activeGenerationTaskId, factText, elements, body, true);
+                    parentVersionId, currentSnapshotId, factText, reviewed.elements(), reviewed.body(), taskId);
         }
     }
 

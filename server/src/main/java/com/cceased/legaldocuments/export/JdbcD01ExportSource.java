@@ -85,15 +85,7 @@ final class JdbcD01ExportSource implements SpecifiedVersionExport.Source {
             }
             var layout = new DocxRenderer.Layout(template.layout().title(), template.sections().stream()
                     .map(key -> new DocxRenderer.Section(key, template.layout().headings().get(key)))
-                    .toList());
-            var courtForm = template.layout().courtForm();
-            var structured = courtForm == null ? null : JSON.valueToTree(content.structured());
-            if (courtForm != null && !D01CourtContent.matchesFrozen(template, structured)) {
-                throw new ApprovedContentException(ContentFailure.VERSION_MISMATCH);
-            }
-            if (courtForm == null && content.structured().values().stream().anyMatch(value -> !value.isString())) {
-                throw new ApprovedContentException(ContentFailure.VERSION_MISMATCH);
-            }
+                    .toList(), true);
             return new SpecifiedVersionExport.RenderInput(content.documentId(), content.versionNo(), layout,
                     new DocxRenderer.VersionContent(content.versionId().toString(), content.sections()),
                     courtForm, structured);

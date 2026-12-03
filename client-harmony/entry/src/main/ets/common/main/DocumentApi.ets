@@ -10,6 +10,7 @@ import type { ValidationIssue, ValidationResponse } from './DraftValidationGate'
 import type { GenerationSubmitRequest, GenerationSubmitResult, GenerationTaskStatus } from './GenerationTaskTracker';
 import type { CandidateElement, ReviewedElement } from './ElementReviewModel';
 import type { ExportResponse } from './ExportDownload';
+import type { FormFields, ReviewSubmissionRequest, ReviewSubmissionResult } from './D01FlowContracts';
 
 export type DocumentGrantAction = 'VIEW' | 'EDIT' | 'GENERATE' | 'REVIEW' | 'EXPORT' | 'MANAGE_GRANTS';
 
@@ -95,39 +96,8 @@ export interface VersionDetail extends DocumentContext {
   elements: ReviewedElement[] | null;
   body: string | null;
   currentSnapshotId: string | null;
-  activeGenerationTaskId?: string | null;
-  courtForm?: boolean;
-}
-
-export interface CourtField {
-  path: string;
-  label: string;
-  type: string;
-  required: boolean;
-  options: string[];
-  when?: string | null;
-  equalsValue?: string | null;
-}
-
-export interface CourtInput {
-  path: string;
-  value: string;
-}
-
-export interface CourtFields {
-  fields: CourtField[];
-  inputs: CourtInput[];
-}
-
-export interface CourtSource {
-  versionNo: number;
-  body: string;
-}
-
-interface CourtReviewRequest {
-  expectedRevision: number;
-  snapshotId: string;
-  reviewerId: string;
+  templateVersionId?: string;
+  reviewTaskId?: string | null;
 }
 
 export interface ReviewTask extends DocumentMetadata {
@@ -413,38 +383,21 @@ export class DocumentApi {
     return payload<VersionDetail>(response);
   }
 
-  async copyToCourtDraft(documentId: string, versionId: string, templateVersionId: string,
-    key: string): Promise<DocumentContext> {
-    const request: CreateDocumentBody = { templateVersionId: templateVersionId };
+  async readFormFields(documentId: string, versionId: string): Promise<FormFields> {
+    const response = await this.client.request({ method: 'GET', path: versionPath(documentId, versionId) + '/form-fields' });
+    return payload<FormFields>(response);
+  }
+
+  async submitForReview(documentId: string, versionId: string,
+    request: ReviewSubmissionRequest): Promise<ReviewSubmissionResult> {
     const response = await this.client.request({ method: 'POST',
-      path: versionPath(documentId, versionId) + '/court-form-drafts',
-      jsonBody: JSON.stringify(request), idempotencyKey: key });
-    return payload<DocumentContext>(response);
-  }
-
-  async courtFormFields(documentId: string, versionId: string): Promise<CourtFields> {
-    return payload<CourtFields>(await this.client.request({ method: 'GET',
-      path: versionPath(documentId, versionId) + '/court-form-fields' }));
-  }
-
-  async courtFormSource(documentId: string, versionId: string): Promise<CourtSource | null> {
-    const response = await this.client.request({ method: 'GET',
-      path: versionPath(documentId, versionId) + '/court-form-source' });
-    return response.status === 404 ? null : payload<CourtSource>(response);
-  }
-
-  async saveCourtFields(documentId: string, versionId: string, revision: number,
-    elementsJson: string): Promise<DraftSaveResult> {
-    return payload<DraftSaveResult>(await this.client.request({ method: 'PATCH',
-      path: versionPath(documentId, versionId) + '/draft',
-      jsonBody: '{"expectedRevision":' + revision.toString() + ',"elements":' + elementsJson + '}' }));
-  }
-
-  async submitCourtReview(documentId: string, versionId: string, revision: number,
-    snapshotId: string, reviewerId: string): Promise<void> {
-    const request: CourtReviewRequest = { expectedRevision: revision, snapshotId: snapshotId, reviewerId: reviewerId };
-    payload<Object>(await this.client.request({ method: 'POST',
-      path: versionPath(documentId, versionId) + '/review-submissions', jsonBody: JSON.stringify(request) }));
+      path: versionPath(documentId, versionId) + '/review-submissions', jsonBody: JSON.stringify(request) });
+    const result = payload<ReviewSubmissionResult>(response);
+    if (!isUuid(result.reviewTaskId) || result.versionId !== versionId ||
+      result.status !== 'PENDING_REVIEW' || result.revision !== request.expectedRevision + 1) {
+      throw new ApiFailure(response.status, 'INVALID_RESPONSE', '送审结果与当前文书版本不符');
+    }
+    return result;
   }
 
   async readDocumentPage(cursor: string): Promise<DocumentPage> {
@@ -484,7 +437,8 @@ export class DocumentApi {
     const task = await this.readTask(taskId);
     if (task.status === 'QUEUED' || task.status === 'RUNNING') return null;
     if (task.status !== 'SUCCEEDED') {
-      throw new ApiFailure(200, task.failureCode ?? 'EXTRACTION_FAILED', '要素提取失败');
+      const code = task.failureCode ?? 'EXTRACTION_FAILED';
+      throw new ApiFailure(200, code, '要素提取失败（' + code + '）');
     }
     if (task.result === undefined || task.result.sourceRevision !== expectedRevision ||
       task.result.elements === undefined) {
