@@ -100,7 +100,9 @@ DOCX 的 `Content-Type` 为 `application/vnd.openxmlformats-officedocument.wordp
 | `PUT /admin/documents/{documentId}/grants/{accountId}/{action}` | 设置该文书的动作授权 `active` 状态。 | 需要文书授权管理权；写入和撤销后记录审计，撤权保留历史，创建人已撤销的权限不会因其创建人身份自动恢复。 |
 | `POST /admin/templates/{templateId}/versions` | 为模板创建新版本，提交来源、适用范围、字段规则和栏目定义。 | 模板管理权；已发布或已被引用的旧版本不可覆盖，专业内容仍需核验。 |
 | `POST /admin/template-versions/{templateVersionId}/publications` | 发布经评审的模板版本。 | 模板发布权限与审批过程待确认；发布操作留审计。 |
-| `GET /admin/audit-events` | 按授权范围和目标/时间查询审计元数据。 | 审计读取权独立于账户管理权和正文权；响应不含密码或完整正文。 |
+| `GET /admin/audit-events` | D01 试点按单份文书查询授权变更。必填 `documentId`，可选 UTC `from`（包含）、`to`（排除）、`limit`（1–100，默认 20）和 `cursor`。 | 需要独立的审计读取角色和该文书当前有效的 `MANAGE_GRANTS`。只返回 `DOCUMENT_GRANT_CHANGED` 元数据，不返回凭据、正文或其他文书的审计。 |
+
+D01 授权审计的 `data` 包含 `events` 和 `nextCursor`。记录含 `eventId`、`actorId`、`documentId`、`accountId`、`grantAction`、`previousActive`（可空）、`newActive`、`result`、`occurredAt` 和 `requestId`（可空）。按时间和事件 ID 倒序分页。后续分页使用同一文书及时间范围，每页重新校验当前会话、角色和文书授权。
 
 ## 4. 关键请求与响应字段
 

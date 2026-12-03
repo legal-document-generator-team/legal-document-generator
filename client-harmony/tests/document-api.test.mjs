@@ -96,6 +96,23 @@ test('the current account UUID comes from the authenticated identity response', 
   await assert.rejects(malformed.api.currentAccountId(), { code: 'INVALID_RESPONSE' });
 });
 
+test('authorization audit uses the document scope and rejects cross-document results', async () => {
+  const doc = 'c4cef122-e13a-4785-ae7e-bb6fed103042';
+  const event = '902c4076-1edb-438a-af9e-237c9b82d0e6';
+  const { api, requests } = makeApi(async () => jsonResponse({
+    data: { events: [{ documentId: doc, eventId: event }], nextCursor: null }
+  }));
+  assert.equal((await api.listGrantAudit(doc, event)).events[0].eventId, event);
+  assert.equal(requests[0].method, 'GET');
+  assert.equal(requests[0].token, 'token-1');
+  assert.equal(requests[0].url,
+    'https://example.test/api/v1/admin/audit-events?documentId=' + doc + '&cursor=' + event);
+  await assert.rejects(api.listGrantAudit(event), { code: 'INVALID_RESPONSE' });
+  await assert.rejects(api.listGrantAudit(doc, '../other'), /UUID/);
+  const forbidden = makeApi(async () => jsonResponse({ error: { code: 'ACTION_FORBIDDEN', message: 'denied' } }, 403));
+  await assert.rejects(forbidden.api.listGrantAudit(doc), { status: 403, code: 'ACTION_FORBIDDEN' });
+});
+
 test('grant and revoke write the requested state for the exact document and account', async () => {
   const doc = 'c4cef122-e13a-4785-ae7e-bb6fed103042';
   const user = '902c4076-1edb-438a-af9e-237c9b82d0e6';

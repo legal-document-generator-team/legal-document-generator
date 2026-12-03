@@ -22,6 +22,7 @@ import java.security.KeyStore;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.zip.ZipInputStream;
 import javax.net.ssl.SSLContext;
@@ -296,6 +297,73 @@ class DocumentCommandHttpTest {
                 var missing = send(client, base + "/api/v1/documents/" + UUID.randomUUID() + "/versions/"
                         + UUID.randomUUID() + "/draft", "PATCH", token, patch(0, LOAN_FORM));
                 assertError(missing, 404, "NOT_FOUND");
+            }
+        }
+    }
+
+    @Test
+    void readsGrantAuditOnlyWithTheSeparateRoleAndCurrentDocumentGrant() throws Exception {
+        Path keys = temporary.resolve("grant-audit.p12");
+        String keyPassword = UUID.randomUUID().toString();
+        String auditRole = "SYNTHETIC_GRANT_AUDITOR";
+        try (var database = new SyntheticDatabase()) {
+            database.createPublicationSchema();
+            UUID template = database.publishD01Template(database.user);
+            UUID manager = database.newUser("synthetic-auditor");
+            UUID roleOnly = database.newUser("synthetic-auditor-without-grant");
+            database.assignRole(manager, auditRole);
+            database.assignRole(roleOnly, auditRole);
+            try (HttpClient client = HttpClient.newBuilder().sslContext(testTls(keys, keyPassword)).build();
+                 var app = start(database, keys, keyPassword, "legal.d01.flow.enabled=true",
+                         "legal.d01.template-version-id=" + template, "legal.auth.grant-audit-role=" + auditRole)) {
+                String base = "https://localhost:" + app.getEnvironment().getProperty("local.server.port");
+                String creatorToken = database.login();
+                String managerToken = database.loginAs("synthetic-auditor");
+                String roleOnlyToken = database.loginAs("synthetic-auditor-without-grant");
+                UUID document = UUID.fromString(create(client, base, creatorToken, template).path("documentId").asString());
+                UUID other = UUID.fromString(create(client, base, creatorToken, template).path("documentId").asString());
+                database.grant(document, database.user, "MANAGE_GRANTS");
+                database.grant(document, manager, "MANAGE_GRANTS");
+                database.grant(other, manager, "MANAGE_GRANTS");
+
+                String root = base + "/api/v1/admin/audit-events?documentId=";
+                String query = root + document;
+                assertError(send(client, query, "GET", null, null), 401, "UNAUTHENTICATED");
+                assertError(send(client, query, "GET", creatorToken, null), 403, "ACTION_FORBIDDEN");
+                assertError(send(client, query, "GET", roleOnlyToken, null), 404, "NOT_FOUND");
+                assertError(send(client, root, "GET", managerToken, null), 400, "INVALID_REQUEST");
+                assertError(send(client, query + "&from=2026-12-03T00:00:00Z&to=2026-12-02T00:00:00Z",
+                        "GET", managerToken, null), 400, "INVALID_REQUEST");
+
+                String grant = base + "/api/v1/admin/documents/" + document + "/grants/" + roleOnly + "/";
+                assertEquals(200, send(client, grant + "VIEW", "PUT", managerToken, "{\"active\":true}").statusCode());
+                assertEquals(200, send(client, grant + "REVIEW", "PUT", managerToken, "{\"active\":true}").statusCode());
+                var response = send(client, query + "&limit=1", "GET", managerToken, null);
+                assertEquals(200, response.statusCode());
+                assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
+                var first = data(response);
+                var event = first.path("events").get(0);
+                assertEquals(manager.toString(), event.path("actorId").asString());
+                assertEquals(document.toString(), event.path("documentId").asString());
+                assertEquals(roleOnly.toString(), event.path("accountId").asString());
+                assertEquals("SUCCESS", event.path("result").asString());
+                assertEquals(true, event.path("newActive").asBoolean());
+                assertEquals(true, event.path("previousActive").isNull());
+                assertEquals(true, event.path("occurredAt").isString());
+                assertEquals(false, event.has("body"));
+                String next = first.path("nextCursor").asString();
+                assertEquals(event.path("eventId").asString(), next);
+                var last = data(send(client, query + "&limit=1&cursor=" + next, "GET", managerToken, null));
+                assertEquals(Set.of("VIEW", "REVIEW"),
+                        Set.of(event.path("grantAction").asString(), last.path("events").get(0).path("grantAction").asString()));
+                assertEquals(true, last.path("nextCursor").isNull());
+                assertEquals(0, data(send(client, query + "&to=1971-01-01T00:00:00Z",
+                        "GET", managerToken, null)).path("events").size());
+                assertError(send(client, root + other + "&cursor=" + next, "GET", managerToken, null),
+                        400, "INVALID_REQUEST");
+                String revoke = base + "/api/v1/admin/documents/" + document + "/grants/" + manager + "/MANAGE_GRANTS";
+                assertEquals(200, send(client, revoke, "PUT", creatorToken, "{\"active\":false}").statusCode());
+                assertError(send(client, query + "&cursor=" + next, "GET", managerToken, null), 404, "NOT_FOUND");
             }
         }
     }
