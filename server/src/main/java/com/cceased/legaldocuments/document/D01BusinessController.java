@@ -7,6 +7,8 @@ import com.cceased.legaldocuments.review.JdbcReviewService;
 import com.cceased.legaldocuments.review.ReviewDecisionValue;
 import jakarta.servlet.http.HttpServletRequest;
 import java.sql.SQLException;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -120,6 +122,32 @@ final class D01BusinessController {
                                   @RequestParam(defaultValue = "20") int limit) {
         if (!Set.of("OPEN", "DECIDED").contains(status)) throw invalid();
         return ok(200, queries.reviewTasks(bearer(request), status, cursor(cursor), limit(limit)));
+    }
+
+    @GetMapping("/admin/audit-events")
+    ResponseEntity<?> grantAudit(HttpServletRequest request, @RequestParam(defaultValue = "") String documentId,
+                                 @RequestParam(defaultValue = "") String from,
+                                 @RequestParam(defaultValue = "") String to,
+                                 @RequestParam(defaultValue = "") String cursor,
+                                 @RequestParam(defaultValue = "20") int limit) {
+        String token = bearer(request);
+        Instant start = auditDate(from);
+        Instant end = auditDate(to);
+        if (start != null && end != null && !start.isBefore(end)) throw invalid();
+        return ok(200, queries.grantAudit(token, uuid(documentId), start, end, cursor(cursor), limit(limit)));
+    }
+
+    private static Instant auditDate(String value) {
+        if (value.isEmpty()) return null;
+        try {
+            Instant date = Instant.parse(value);
+            if (date.isBefore(Instant.EPOCH) || !date.isBefore(Instant.parse("9999-12-31T00:00:00Z"))) {
+                throw invalid();
+            }
+            return date;
+        } catch (DateTimeParseException failure) {
+            throw invalid();
+        }
     }
 
     @PostMapping("/review-tasks/{reviewTaskId}/decisions")

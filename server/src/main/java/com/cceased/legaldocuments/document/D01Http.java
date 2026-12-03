@@ -60,7 +60,7 @@ public final class D01Http {
         return uuid(value.stringValue());
     }
 
-    private static UUID uuid(String value) {
+    static UUID uuid(String value) {
         try {
             UUID id = UUID.fromString(value);
             if (id.toString().equalsIgnoreCase(value)) return id;

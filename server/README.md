@@ -36,6 +36,8 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 获准启用候选服务时可选择 `d01-backend` profile。通过既有受控方式配置 `LEGAL_DB_URL`、`LEGAL_DB_USER`、`LEGAL_DB_PASSWORD`。连接字符串使用 `sslMode=VERIFY_IDENTITY`，JVM 需信任数据库 CA。候选监听地址和端口由 `D01_HTTPS_ADDRESS`、`D01_HTTPS_PORT` 提供。证书 PKCS12 路径与密码分别使用 `D01_HTTPS_KEYSTORE`、`D01_HTTPS_KEYSTORE_PASSWORD`。设置 `D01_TEMPLATE_VERSION_ID` 为确切发布 UUID，并用 `D01_INPUT_ROLES`、`D01_REVIEWER_ROLES` 指定对应的部署角色。该 profile 默认关闭模型和模板发布。
 
+D01 授权审计按需设置 `D01_GRANT_AUDIT_ROLE`，例如为隔离测试设置 `D01_GRANT_AUDITOR`。通过已有角色登记给获准账号单独分配该角色。查询同时要求该账号持有目标 D01 文书当前有效的 `MANAGE_GRANTS`，并复用已有 V3 审计表，部署无需变更迁移脚本。
+
 在同版字段、署名核验和发布资格获批后，由部署方通过受控文件提供单条 D01 登记。登记 JSON 包含 `templateVersionId`、`publisherAccountId`、`approvedBy`、`approvedAt`（ISO 8601）、`configurationDigest`、`configurationReference`、`professionalReviewReference` 和完整的 `configuration`。配置摘要使用 `JdbcTemplatePublicationService.configurationDigest`。专业核验引用用于审计，使用最长 255 字符的 ASCII 引用标识。登记文件和批准材料保留在受控目录。
 
 批准后通过 `legal.d01.publication.enabled=true` 和 `legal.d01.publication.registration-file` 装配受信 Java 发布用例。内部调用用 `D01PublicationRegistration.request(templateVersionId)` 取得登记的候选，再以发布账号的有效会话调用 `JdbcTemplatePublicationService.publish`。发布与带专业核验引用、配置摘要和请求 ID 的审计同事务写入。本阶段的发布入口为 Java 用例。

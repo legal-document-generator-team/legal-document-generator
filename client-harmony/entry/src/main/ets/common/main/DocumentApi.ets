@@ -21,6 +21,24 @@ interface DocumentGrantState {
   active: boolean;
 }
 
+export interface GrantAuditEvent {
+  eventId: string;
+  actorId: string;
+  documentId: string;
+  accountId: string;
+  grantAction: string;
+  previousActive: boolean | null;
+  newActive: boolean;
+  result: string;
+  occurredAt: string;
+  requestId: string | null;
+}
+
+export interface GrantAuditPage {
+  events: GrantAuditEvent[];
+  nextCursor: string | null;
+}
+
 export function isUuid(value: string): boolean {
   return value.length === 36 && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
@@ -538,6 +556,24 @@ export class DocumentApi {
     if (payload<DocumentGrantState>(response)?.active !== active) {
       throw new ApiFailure(response.status, 'INVALID_RESPONSE', '服务端未确认所请求的授权状态');
     }
+  }
+
+  async listGrantAudit(documentId: string, cursor: string = ''): Promise<GrantAuditPage> {
+    if (!isUuid(documentId) || (cursor !== '' && !isUuid(cursor))) {
+      throw new Error('请输入有效的文书或游标 UUID');
+    }
+    const response = await this.client.request({
+      method: 'GET',
+      path: '/api/v1/admin/audit-events?documentId=' + documentId + (cursor === '' ? '' : '&cursor=' + cursor)
+    });
+    const page = payload<GrantAuditPage>(response);
+    if (!Array.isArray(page?.events) || (page.nextCursor !== null &&
+      (typeof page.nextCursor !== 'string' || !isUuid(page.nextCursor))) ||
+      page.events.some((event: GrantAuditEvent) => event === null ||
+        typeof event.documentId !== 'string' || event.documentId.toLowerCase() !== documentId.toLowerCase())) {
+      throw new ApiFailure(response.status, 'INVALID_RESPONSE', '未收到这份文书的有效审计记录');
+    }
+    return page;
   }
 
   // Frozen export contract: no body, no query, no idempotency key; only a complete

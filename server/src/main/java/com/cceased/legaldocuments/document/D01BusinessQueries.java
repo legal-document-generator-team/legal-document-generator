@@ -7,12 +7,17 @@ import com.cceased.legaldocuments.auth.JdbcSessionService;
 import com.cceased.legaldocuments.review.ReviewerEligibility;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.UUID;
 import java.util.function.Function;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -24,15 +29,22 @@ final class D01BusinessQueries {
     private final JdbcDocumentAuthorization authorization;
     private final JdbcDocumentAuthorization.RoleMapping roles;
     private final D01PublishedTemplate template;
+    private final String grantAuditRole;
 
     D01BusinessQueries(JdbcSessionService.Connections connections, JdbcSessionService sessions,
                        JdbcDocumentAuthorization authorization, JdbcDocumentAuthorization.RoleMapping roles,
-                       D01PublishedTemplate template) {
+                       D01PublishedTemplate template,
+                       @Value("${legal.auth.grant-audit-role:}") String grantAuditRole) {
         this.connections = connections;
         this.sessions = sessions;
         this.authorization = authorization;
         this.roles = roles;
         this.template = template;
+        this.grantAuditRole = grantAuditRole;
+        if (!grantAuditRole.isBlank()
+                && (roles.inputCodes().contains(grantAuditRole) || roles.reviewerCodes().contains(grantAuditRole))) {
+            throw new IllegalArgumentException("The grant audit role must be separate from input and reviewer roles");
+        }
     }
 
     record TemplateChoice(UUID templateVersionId, String templateId, String documentType, int versionNo,
@@ -42,6 +54,9 @@ final class D01BusinessQueries {
     record ReviewerChoice(UUID reviewerId, String displayName) {}
     record ReviewTaskChoice(UUID reviewTaskId, UUID documentId, UUID versionId, int versionNo,
                             long revision, String status) {}
+    record GrantAuditEvent(UUID eventId, UUID actorId, UUID documentId, UUID accountId, String grantAction,
+                           Boolean previousActive, boolean newActive, String result, Instant occurredAt,
+                           String requestId) {}
 
     List<TemplateChoice> templates(String token) {
         return query(connection -> {
@@ -143,6 +158,69 @@ final class D01BusinessQueries {
                 return page("tasks", choices, limit, ReviewTaskChoice::reviewTaskId);
             }
         });
+    }
+
+    Map<String, Object> grantAudit(String token, UUID documentId, Instant from, Instant to, String cursor, int limit) {
+        return query(connection -> {
+            var principal = sessions.authenticate(connection, token);
+            if (grantAuditRole.isBlank() || !principal.roles().contains(grantAuditRole)) {
+                requireAllowed(Decision.ACTION_FORBIDDEN);
+            }
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.MANAGE_GRANTS, null));
+            var utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+            Timestamp anchor = auditAnchor(connection, documentId, cursor, utc);
+            if (anchor != null && ((from != null && anchor.toInstant().isBefore(from))
+                    || (to != null && !anchor.toInstant().isBefore(to)))) throw D01Http.invalid();
+            List<GrantAuditEvent> events = new ArrayList<>();
+            String statement = """
+                    SELECT a.id,a.actor_id,a.account_id,a.grant_action,a.previous_active,a.new_active,
+                           a.result,a.occurred_at,a.request_id
+                    FROM AUDIT_EVENT a
+                    WHERE a.document_id=? AND a.action='DOCUMENT_GRANT_CHANGED'
+                      AND EXISTS (SELECT 1 FROM DOCUMENT_VERSION v JOIN TEMPLATE_VERSION tv ON v.template_version_id=tv.id
+                                  JOIN TEMPLATE t ON tv.template_id=t.id
+                                  WHERE v.document_id=a.document_id AND t.document_type='D01')
+                    """
+                    + (from == null ? "" : " AND a.occurred_at>=?")
+                    + (to == null ? "" : " AND a.occurred_at<?")
+                    + (anchor == null ? "" : " AND (a.occurred_at<? OR (a.occurred_at=? AND a.id<?))")
+                    + " ORDER BY a.occurred_at DESC,a.id DESC LIMIT ?";
+            try (var sql = connection.prepareStatement(statement)) {
+                int parameter = 1;
+                sql.setString(parameter++, documentId.toString());
+                if (from != null) sql.setTimestamp(parameter++, Timestamp.from(from), utc);
+                if (to != null) sql.setTimestamp(parameter++, Timestamp.from(to), utc);
+                if (anchor != null) {
+                    sql.setTimestamp(parameter++, anchor, utc);
+                    sql.setTimestamp(parameter++, anchor, utc);
+                    sql.setString(parameter++, cursor);
+                }
+                sql.setInt(parameter, limit + 1);
+                try (var rows = sql.executeQuery()) {
+                    while (rows.next()) {
+                        events.add(new GrantAuditEvent(UUID.fromString(rows.getString(1)),
+                                UUID.fromString(rows.getString(2)), documentId, UUID.fromString(rows.getString(3)),
+                                rows.getString(4), rows.getObject(5, Boolean.class), rows.getBoolean(6),
+                                rows.getString(7), rows.getTimestamp(8, utc).toInstant(), rows.getString(9)));
+                    }
+                }
+            }
+            return page("events", events, limit, GrantAuditEvent::eventId);
+        });
+    }
+
+    private static Timestamp auditAnchor(Connection connection, UUID documentId, String cursor, Calendar utc)
+            throws SQLException {
+        if (cursor.isEmpty()) return null;
+        try (var sql = connection.prepareStatement("SELECT occurred_at FROM AUDIT_EVENT"
+                + " WHERE id=? AND document_id=? AND action='DOCUMENT_GRANT_CHANGED'")) {
+            sql.setString(1, cursor);
+            sql.setString(2, documentId.toString());
+            try (var rows = sql.executeQuery()) {
+                if (!rows.next()) throw D01Http.invalid();
+                return rows.getTimestamp(1, utc);
+            }
+        }
     }
 
     static void requireAllowed(Decision decision) {
