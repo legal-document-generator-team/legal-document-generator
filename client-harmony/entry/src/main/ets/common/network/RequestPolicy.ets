@@ -11,6 +11,18 @@ export function isSecureOrigin(origin: string): boolean {
   return true;
 }
 
+export interface DeploymentTrust {
+  origin: string;
+  caPem: string;
+}
+
+export function deploymentCaForRequest(trust: DeploymentTrust | undefined, url: string): string | undefined {
+  if (trust === undefined || !isSecureOrigin(trust.origin) || !url.startsWith(trust.origin + '/')) {
+    return undefined;
+  }
+  return trust.caPem;
+}
+
 export function isApiPath(path: string): boolean {
   if (!(path === '/api/v1' || path.startsWith('/api/v1/')) || /[\x00-\x20\x7f\\#]/.test(path)) {
     return false;

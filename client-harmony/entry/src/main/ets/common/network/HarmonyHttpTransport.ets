@@ -1,8 +1,9 @@
 import { http } from '@kit.NetworkKit';
-import { deviceInfo } from '@kit.BasicServicesKit';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { ApiMethod, ApiTransport, TransportRequest, TransportResponse } from './ApiClient';
-import { safeHeaderValue } from './RequestPolicy';
+import { D01_DEPLOYMENT_TRUST } from './D01DeploymentTrust';
+import { deploymentCaForRequest, safeHeaderValue } from './RequestPolicy';
 
 class RejectRedirect implements http.HttpInterceptor {
   interceptorType: http.InterceptorType = http.InterceptorType.REDIRECTION;
@@ -67,6 +68,10 @@ export class HarmonyHttpTransport implements ApiTransport {
         readTimeout: 30000,
         expectDataType: input.binary ? http.HttpDataType.ARRAY_BUFFER : http.HttpDataType.STRING
       };
+      const deploymentCa = deploymentCaForRequest(D01_DEPLOYMENT_TRUST, input.url);
+      if (deploymentCa !== undefined) {
+        options.caData = deploymentCa;
+      }
       if (input.jsonBody !== undefined) {
         if (input.method === 'PATCH') {
           // PATCH is available only after methodFor's API 26.0.0 guard.
@@ -75,7 +80,16 @@ export class HarmonyHttpTransport implements ApiTransport {
           options.extraData = input.jsonBody;
         }
       }
-      const response = await request.request(input.url, options);
+      // HarmonyOS applies the redirect interceptor to the callback overload.
+      const response = await new Promise<http.HttpResponse>((resolve, reject) => {
+        request.request(input.url, options, (error, result) => {
+          if (error) {
+            reject(error);
+          } else {
+            resolve(result);
+          }
+        });
+      });
       if (response.responseCode === 204) {
         return { status: 204 };
       }
@@ -105,7 +119,11 @@ export class HarmonyHttpTransport implements ApiTransport {
         };
       }
       throw new Error('Unexpected response type');
-    } catch (_) {
+    } catch (error) {
+      const code = (error as BusinessError).code;
+      if (code === 2300060 || code === 2300077) {
+        throw new Error('无法验证服务端证书，请核对 HTTPS 地址和应用的证书配置。');
+      }
       // Do not surface URLs, tokens, document content or platform exception details.
       throw new Error('Network request failed');
     } finally {
