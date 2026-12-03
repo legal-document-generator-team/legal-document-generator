@@ -133,6 +133,24 @@ test('extract auto-saves a dirty draft and marks unresolved fields pending', asy
   assert.deepEqual(flow.model.pendingCodes.sort(), ['claim', 'evidence', 'party']);
 });
 
+test('reopening a draft can resume review of its saved elements', async () => {
+  const flow = setup();
+  await loginAndOpen(flow);
+  await flow.model.extract();
+  flow.model.setElement('party', '虚构当事人');
+  await flow.model.saveElements();
+  await flow.model.openDocument('doc-d01-1', 'ver-d01-1');
+
+  flow.model.editText('尚未保存的虚构事实');
+  flow.model.resumeElementReview();
+  assert.equal(flow.model.step, 'draft');
+
+  await flow.model.openDocument('doc-d01-1', 'ver-d01-1');
+  flow.model.resumeElementReview();
+  assert.equal(flow.model.step, 'elements');
+  assert.equal(flow.model.elements.find((element) => element.code === 'party').value, '虚构当事人');
+});
+
 test('validation reports missing fields and blocks confirmation', async () => {
   const flow = setup();
   await loginAndOpen(flow);
