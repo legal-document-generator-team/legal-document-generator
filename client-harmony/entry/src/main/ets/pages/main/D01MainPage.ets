@@ -1,6 +1,6 @@
 import { D01FlowModel } from '../../common/main/D01FlowModel';
 import { D01DocumentGrantPage } from '../admin/D01DocumentGrantPage';
-import type { DocumentSummary, ReviewerSummary } from '../../common/main/D01FlowContracts';
+import type { DocumentSummary, FormField, ReviewerSummary } from '../../common/main/D01FlowContracts';
 import type { ReviewedElement } from '../../common/main/ElementReviewModel';
 import type { ValidationIssue } from '../../common/main/DraftValidationGate';
 import type { SessionContext } from '../../common/main/SessionRestorer';
@@ -22,15 +22,7 @@ import {
 import { ExportDownload } from '../../common/main/ExportDownload';
 import { HarmonyFileStore } from '../../common/storage/HarmonyFileStore';
 import { common } from '@kit.AbilityKit';
-import {
-  FakeD01Backend,
-  FakeSessionContext,
-  FakeToken,
-  FakeTokenStorage
-} from '../../common/dev/FakeD01Backend';
-
-// Demo mode is an explicit, local-only fixture backend. Production mode never falls
-// back to it: a missing or invalid origin is reported as a configuration error.
+import { isSecureOrigin } from '../../common/network/RequestPolicy';
 
 class ApiSessionContext implements SessionContext {
   private session: MemorySession;
@@ -54,30 +46,6 @@ class ApiSessionContext implements SessionContext {
   }
 }
 
-function createDemoFlow(): D01FlowModel {
-  const token: FakeToken = new FakeToken();
-  const backend: FakeD01Backend = new FakeD01Backend(token);
-  const storage: FakeTokenStorage = new FakeTokenStorage(token);
-  const context: FakeSessionContext = new FakeSessionContext(token);
-  let counter: number = 0;
-  const nextKey: () => string = (): string => {
-    counter = counter + 1;
-    return 'd01-demo-' + Date.now().toString() + '-' + counter.toString();
-  };
-  return new D01FlowModel({
-    auth: backend,
-    documents: backend,
-    draft: backend,
-    validation: backend,
-    confirmation: backend,
-    generation: backend,
-    storage: storage,
-    sessionContext: context,
-    templateVersionId: 'tpl-d01-v1',
-    idempotencyKey: nextKey
-  });
-}
-
 interface LiveWiring {
   model: D01FlowModel;
   api: DocumentApi;
@@ -97,6 +65,7 @@ function createLiveFlow(origin: string): LiveWiring {
     validation: new D01ApiValidationGateway(api),
     confirmation: new D01ApiConfirmationGateway(api),
     generation: new D01ApiGenerationGateway(api),
+    manualReview: documents,
     storage: new HarmonyAssetSessionStorage(),
     sessionContext: new ApiSessionContext(session, origin),
     templateVersionId: '',
@@ -107,9 +76,8 @@ function createLiveFlow(origin: string): LiveWiring {
 
 @Component
 export struct D01MainPage {
-  mode: string = 'demo';
   origin: string = '';
-  private model: D01FlowModel = createDemoFlow();
+  private activeModel: D01FlowModel | null = null;
   @State private step: string = 'login';
   @State private sessionState: string = 'unknown';
   @State private documents: DocumentSummary[] = [];
@@ -118,6 +86,7 @@ export struct D01MainPage {
   @State private draftState: string = 'saved';
   @State private draftError: string = '';
   @State private elements: ReviewedElement[] = [];
+  @State private formFields: FormField[] = [];
   @State private pendingCodes: string[] = [];
   @State private validationState: string = 'unchecked';
   @State private issues: ValidationIssue[] = [];
@@ -149,20 +118,23 @@ export struct D01MainPage {
   @State private reviewRevision: number = 0;
   @State private reviewOpinion: string = '';
   @State private documentStatus: string = '';
+  @State private currentReviewTaskId: string = '';
+  @State private needsReviewReadback: boolean = false;
+
+  private get model(): D01FlowModel {
+    const current = this.activeModel;
+    if (current === null) throw new Error('项目服务尚未连接');
+    return current;
+  }
 
   aboutToAppear(): void {
-    if (this.mode === 'production') {
-      if (this.origin === '') {
-        this.configError = '未配置服务地址，无法进入真实环境；演示模式不会替代真实登录。';
-        return;
-      }
-      const wiring = createLiveFlow(this.origin);
-      this.model = wiring.model;
-      this.api = wiring.api;
-    } else {
-      this.loginName = 'demo';
-      this.loginPassword = 'demo123';
+    if (!isSecureOrigin(this.origin)) {
+      this.configError = '请输入有效的项目 HTTPS 地址';
+      return;
     }
+    const wiring = createLiveFlow(this.origin);
+    this.activeModel = wiring.model;
+    this.api = wiring.api;
     this.restoreSession();
   }
 
@@ -199,11 +171,14 @@ export struct D01MainPage {
     this.draftState = this.model.draftState;
     this.draftError = this.model.draftError;
     this.elements = this.model.elements;
+    this.formFields = this.model.formFields;
     this.pendingCodes = this.model.pendingCodes;
     this.validationState = this.model.validationState;
     this.issues = this.model.issues;
     this.validationError = this.model.validationError;
     this.snapshotId = this.model.snapshotId;
+    this.currentReviewTaskId = this.model.reviewTaskId;
+    this.needsReviewReadback = this.model.needsReviewReadback;
     this.reviewers = this.model.reviewers;
     this.selectedReviewerId = this.model.selectedReviewerId;
     this.generationState = this.model.generationState;
@@ -276,6 +251,18 @@ export struct D01MainPage {
   private async doValidate(): Promise<void> {
     await this.perform(async () => {
       await this.model.validate();
+    });
+  }
+
+  private async doOpenManualForm(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.openManualForm();
+    });
+  }
+
+  private async doSubmitReview(): Promise<void> {
+    await this.perform(async () => {
+      await this.model.submitReview();
     });
   }
 
@@ -370,7 +357,7 @@ export struct D01MainPage {
 
   private async doDownload(): Promise<void> {
     if (this.api === null) {
-      this.downloadError = '当前为演示模式，不提供真实下载';
+      this.downloadError = '项目服务尚未连接';
       return;
     }
     const current = this.model.currentDocument;
@@ -458,7 +445,7 @@ export struct D01MainPage {
       Text(this.configError)
         .fontSize(14)
         .fontColor(Color.Red)
-      Text('请由项目配置提供 HTTPS 服务地址后重新启动；演示模式不会替代真实登录。')
+      Text('请返回并输入项目 HTTPS 服务地址。')
         .fontSize(12)
         .fontColor(Color.Gray)
     }
@@ -473,9 +460,9 @@ export struct D01MainPage {
         Text('法律文书辅助生成')
           .fontSize(24)
           .fontWeight(FontWeight.Bold)
-        Text(this.mode === 'demo' ? 'D01 民事起诉状 · 本地演示模式' : 'D01 民事起诉状 · 真实环境')
+        Text('D01 民事起诉状')
           .fontSize(14)
-          .fontColor(this.mode === 'demo' ? Color.Gray : Color.Blue)
+          .fontColor(Color.Blue)
         TextInput({ placeholder: '登录名', text: this.loginName })
           .onChange((value: string) => {
             this.loginName = value;
@@ -497,9 +484,7 @@ export struct D01MainPage {
         if (this.errorText !== '') {
           Text(this.errorText).fontSize(13).fontColor(Color.Red)
         }
-        Text(this.mode === 'demo'
-          ? '本地演示模式：使用内置模拟数据，不连接真实服务、数据库或模型。'
-          : '真实环境：请求经 HTTPS 发往 ' + this.origin + '；尚未开放的业务接口会明确提示，不会回退到模拟数据。')
+        Text('项目服务 ' + this.origin)
           .fontSize(12)
           .fontColor(Color.Gray)
       }
@@ -714,7 +699,11 @@ export struct D01MainPage {
         .onClick(() => {
           this.doExtract();
         })
-      Text('提取结果只是候选，必须人工核对；当前为本地模拟。')
+      Button('手工录入要素')
+        .width('100%')
+        .enabled(!this.busy)
+        .onClick(() => { this.doOpenManualForm(); })
+      Text('模型提取结果需要人工核对。')
         .fontSize(12)
         .fontColor(Color.Gray)
     }
@@ -733,7 +722,8 @@ export struct D01MainPage {
       ForEach(this.elements, (element: ReviewedElement) => {
         Column({ space: 4 }) {
           Row({ space: 8 }) {
-            Text(element.code)
+            Text(this.formFields.some((field: FormField) => field.code === element.code && field.required)
+              ? element.code + '（必填）' : element.code)
               .fontSize(12)
               .fontColor(Color.Gray)
               .layoutWeight(1)
@@ -742,9 +732,11 @@ export struct D01MainPage {
               .fontColor(element.pending ? Color.Orange : Color.Green)
           }
           .width('100%')
-          TextInput({ placeholder: '请输入或确认', text: element.value })
+          TextArea({ placeholder: '请输入或确认', text: element.value })
+            .enabled(!this.busy && this.snapshotId === '')
             .onChange((value: string) => {
               this.model.setElement(element.code, value);
+              this.sync();
             })
         }
         .alignItems(HorizontalAlign.Start)
@@ -812,7 +804,14 @@ export struct D01MainPage {
           .onClick(() => {
             this.doGenerate();
           })
-        Text('生成成功后会创建待审版本；审核与下载由 T09.2 接入。')
+        Button('提交人工审核')
+          .width('100%')
+          .enabled(!this.busy && this.model.canSubmitReview)
+          .onClick(() => { this.doSubmitReview(); })
+        if (this.needsReviewReadback) {
+          Button('刷新文书状态').onClick(() => { this.refreshCurrent(); })
+        }
+        Text('生成成功后会创建审核任务。')
           .fontSize(12)
           .fontColor(Color.Gray)
       }
@@ -841,9 +840,6 @@ export struct D01MainPage {
           })
       }
       .width('100%')
-      Text('当前为本地模拟任务；真实模型调用与审核由后续任务接入。')
-        .fontSize(12)
-        .fontColor(Color.Gray)
     }
     .width('100%')
   }
@@ -855,6 +851,9 @@ export struct D01MainPage {
         (this.documentStatus === 'REJECTED' ? '此版本已退回' : '等待审核'))
         .fontSize(18)
         .fontWeight(FontWeight.Bold)
+      if (this.currentReviewTaskId !== '') {
+        Text('审核任务 ' + this.currentReviewTaskId).fontSize(12).fontColor(Color.Gray)
+      }
       if (this.api !== null && this.documentStatus === 'PENDING_REVIEW') {
         Button('刷新审核状态').onClick(() => { this.refreshCurrent(); })
       }

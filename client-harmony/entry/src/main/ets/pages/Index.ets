@@ -21,18 +21,17 @@ import { isSecureOrigin } from '../common/network/RequestPolicy';
 struct Index {
   @State private serverAddress: string = '';
   @State private origin: string = '';
-  @State private mode: string = '';
   @State private connectionError: string = '';
 
   onBackPress(): boolean {
-    if (this.mode === '') return false;
-    this.mode = '';
+    if (this.origin === '') return false;
+    this.origin = '';
     return true;
   }
 
   build() {
-    if (this.mode !== '') {
-      D01MainPage({ mode: this.mode, origin: this.origin })
+    if (this.origin !== '') {
+      D01MainPage({ origin: this.origin })
     } else {
       Column({ space: 14 }) {
         Text('D01 民事起诉状').fontSize(28).fontWeight(FontWeight.Bold).fontColor('#162B29')
@@ -52,14 +51,7 @@ struct Index {
             return;
           }
           this.origin = value;
-          this.mode = 'production';
         })
-        Button('打开本地演示', { type: ButtonType.Normal })
-          .fontColor('#365653').backgroundColor(Color.Transparent)
-          .onClick(() => {
-            this.origin = '';
-            this.mode = 'demo';
-          })
       }
       .alignItems(HorizontalAlign.Start)
       .justifyContent(FlexAlign.Center)

@@ -7,6 +7,8 @@ import type {
   D01FlowDeps,
   DocumentDetail,
   DocumentSummary,
+  FormField,
+  ManualReviewGateway,
   RevisionResult,
   ReviewerSummary
 } from './D01FlowContracts';
@@ -18,7 +20,7 @@ import { ConfirmationCoordinator } from './ConfirmationCoordinator';
 import { GenerationTaskTracker } from './GenerationTaskTracker';
 import type { GenerationState } from './GenerationTaskTracker';
 import { ElementReviewModel } from './ElementReviewModel';
-import type { ReviewedElement } from './ElementReviewModel';
+import type { CandidateElement, ReviewedElement } from './ElementReviewModel';
 import { SessionRestorer } from './SessionRestorer';
 import type { SessionState } from './SessionRestorer';
 import { describeFlow } from './MainFlowViewState';
@@ -41,6 +43,11 @@ export class D01FlowModel {
   private reviewersValue: ReviewerSummary[] = [];
   private selectedReviewerIdValue: string = '';
   private snapshotIdValue: string = '';
+  private boundTemplateVersion: string = '';
+  private formFieldsValue: FormField[] = [];
+  private elementsDirty: boolean = false;
+  private reviewTaskIdValue: string = '';
+  private reviewReadbackRequired: boolean = false;
 
   constructor(deps: D01FlowDeps) {
     this.deps = deps;
@@ -118,6 +125,18 @@ export class D01FlowModel {
     return this.snapshotIdValue;
   }
 
+  get formFields(): FormField[] {
+    return this.formFieldsValue.slice();
+  }
+
+  get reviewTaskId(): string {
+    return this.reviewTaskIdValue;
+  }
+
+  get needsReviewReadback(): boolean {
+    return this.reviewReadbackRequired;
+  }
+
   get reviewers(): ReviewerSummary[] {
     return this.reviewersValue.slice();
   }
@@ -147,14 +166,18 @@ export class D01FlowModel {
   }
 
   get canConfirm(): boolean {
-    return this.validation !== null && this.validation.canConfirm();
+    return !this.elementsDirty && this.validation !== null && this.validation.canConfirm();
   }
 
   get canGenerate(): boolean {
-    if (this.snapshotIdValue === '' || this.selectedReviewerIdValue === '') {
+    if (this.reviewReadbackRequired || this.snapshotIdValue === '' || this.selectedReviewerIdValue === '') {
       return false;
     }
     return this.tracker === null || this.tracker.state === 'idle' || this.tracker.canRetry();
+  }
+
+  get canSubmitReview(): boolean {
+    return this.deps.manualReview !== undefined && this.canGenerate;
   }
 
   get canRetry(): boolean {
@@ -226,6 +249,11 @@ export class D01FlowModel {
     this.draft = new DraftEditSession(this.deps.draft, documentId, versionId,
       detail.revision, detail.factText);
     this.elementReview = new ElementReviewModel(detail.elements);
+    this.boundTemplateVersion = detail.templateVersionId ?? '';
+    this.formFieldsValue = [];
+    this.elementsDirty = false;
+    this.reviewTaskIdValue = detail.reviewTaskId ?? '';
+    this.reviewReadbackRequired = false;
     this.validation = this.newValidationGate(documentId, versionId);
     this.confirmation = this.newConfirmationCoordinator(documentId, versionId);
     this.tracker = null;
@@ -273,6 +301,8 @@ export class D01FlowModel {
     const candidates = await this.deps.documents.extractElements(
       this.currentValue.documentId, this.currentValue.versionId, this.draft.revision, this.deps.idempotencyKey());
     this.elementReview = new ElementReviewModel(candidates);
+    this.formFieldsValue = [];
+    this.elementsDirty = true;
     this.validation = this.newValidationGate(this.currentValue.documentId, this.currentValue.versionId);
     this.confirmation = this.newConfirmationCoordinator(
       this.currentValue.documentId, this.currentValue.versionId);
@@ -283,17 +313,51 @@ export class D01FlowModel {
     this.stepValue = 'elements';
   }
 
+  async openManualForm(): Promise<void> {
+    const current = this.currentValue;
+    const review = this.deps.manualReview;
+    if (current === null || this.draft === null || review === undefined) {
+      throw new Error('当前文书不支持手工录入');
+    }
+    if (!this.draft.canConfirm()) await this.saveDraft();
+    const form = await review.readFormFields(current.documentId, current.versionId);
+    if (this.boundTemplateVersion === '' || form.templateVersionId !== this.boundTemplateVersion ||
+      form.fields.length === 0) {
+      throw new Error('模板字段与当前版本不符，请重新打开文书');
+    }
+    const saved = this.elements;
+    const candidates: CandidateElement[] = [];
+    for (const field of form.fields) {
+      const item = saved.find((element: ReviewedElement) => element.code === field.code);
+      if (item === undefined) {
+        candidates.push({ code: field.code, value: '', source: { kind: 'UNKNOWN' }, pending: field.required });
+      } else {
+        candidates.push({ code: item.code, value: item.value, source: { kind: item.sourceKind }, pending: item.pending });
+      }
+    }
+    this.formFieldsValue = form.fields;
+    this.elementReview = new ElementReviewModel(candidates);
+    this.stepValue = 'elements';
+  }
+
   setElement(code: string, value: string): void {
     if (this.elementReview === null) {
       return;
     }
+    const previous = this.elementReview.elements.find((item: ReviewedElement) => item.code === code);
+    if (previous?.value === value) return;
     this.elementReview.setValue(code, value);
+    this.elementsDirty = true;
+    if (this.currentValue !== null && this.validation?.state !== 'unchecked') {
+      this.validation = this.newValidationGate(this.currentValue.documentId, this.currentValue.versionId);
+    }
   }
 
   async saveElements(): Promise<void> {
     if (this.currentValue === null || this.draft === null || this.elementReview === null) {
       throw new Error('尚未打开文书');
     }
+    if (!this.elementsDirty) return;
     const result: RevisionResult = await this.deps.documents.saveElements(
       this.currentValue.documentId,
       this.currentValue.versionId,
@@ -301,6 +365,7 @@ export class D01FlowModel {
       this.draft.revision
     );
     this.draft.adoptRevision(result.revision);
+    this.elementsDirty = false;
     // Changed elements invalidate any earlier validation or confirmation.
     this.validation = this.newValidationGate(this.currentValue.documentId, this.currentValue.versionId);
     this.confirmation = this.newConfirmationCoordinator(
@@ -340,6 +405,42 @@ export class D01FlowModel {
 
   selectReviewer(reviewerId: string): void {
     this.selectedReviewerIdValue = reviewerId;
+  }
+
+  async submitReview(): Promise<void> {
+    const current = this.currentValue;
+    const review: ManualReviewGateway | undefined = this.deps.manualReview;
+    if (!this.canSubmitReview || review === undefined || current === null || this.draft === null) {
+      throw new Error('请先确认要素并选择审核人');
+    }
+    const reviewer = this.selectedReviewerIdValue;
+    const requestRevision = this.draft.revision;
+    try {
+      const result = await review.submitForReview(current.documentId, current.versionId, {
+        expectedRevision: requestRevision, snapshotId: this.snapshotIdValue, reviewerId: reviewer
+      });
+      this.reviewTaskIdValue = result.reviewTaskId;
+      current.status = result.status;
+      current.revision = result.revision;
+      this.draft.adoptRevision(result.revision);
+      this.stepValue = 'done';
+    } catch (error) {
+      this.reviewReadbackRequired = true;
+      try {
+        // Read the committed version and its frozen review task before permitting a retry.
+        await this.openDocument(current.documentId, current.versionId);
+      } catch (_) {
+        this.reviewReadbackRequired = true;
+        throw new Error('暂时无法核对送审结果，请先刷新文书状态');
+      }
+      if (this.stepValue === 'done' && this.reviewTaskIdValue !== '') {
+        throw new Error('版本已进入审核流程，请核对待审任务和审核人');
+      }
+      this.selectReviewer(this.reviewersValue.some((item: ReviewerSummary) => item.reviewerId === reviewer)
+        ? reviewer : '');
+      if (error instanceof Error) throw error;
+      throw new Error('送审失败，请核对文书状态和审核人');
+    }
   }
 
   async generate(): Promise<void> {
@@ -385,6 +486,10 @@ export class D01FlowModel {
     this.reviewersValue = [];
     this.selectedReviewerIdValue = '';
     this.snapshotIdValue = '';
+    this.formFieldsValue = [];
+    this.elementsDirty = false;
+    this.reviewTaskIdValue = '';
+    this.reviewReadbackRequired = false;
     this.stepValue = 'documents';
   }
 
@@ -398,7 +503,7 @@ export class D01FlowModel {
     }
     this.reviewersValue = await this.deps.documents.listReviewers(
       this.currentValue.documentId, this.currentValue.versionId);
-    if (this.reviewersValue.length > 0 && this.selectedReviewerIdValue === '') {
+    if (this.deps.manualReview === undefined && this.reviewersValue.length > 0 && this.selectedReviewerIdValue === '') {
       this.selectedReviewerIdValue = this.reviewersValue[0].reviewerId;
     }
   }
@@ -447,5 +552,9 @@ export class D01FlowModel {
     this.reviewersValue = [];
     this.selectedReviewerIdValue = '';
     this.snapshotIdValue = '';
+    this.formFieldsValue = [];
+    this.elementsDirty = false;
+    this.reviewTaskIdValue = '';
+    this.reviewReadbackRequired = false;
   }
 }

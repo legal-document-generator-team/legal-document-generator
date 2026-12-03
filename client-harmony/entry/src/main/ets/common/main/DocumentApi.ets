@@ -10,6 +10,7 @@ import type { ValidationIssue, ValidationResponse } from './DraftValidationGate'
 import type { GenerationSubmitRequest, GenerationSubmitResult, GenerationTaskStatus } from './GenerationTaskTracker';
 import type { CandidateElement, ReviewedElement } from './ElementReviewModel';
 import type { ExportResponse } from './ExportDownload';
+import type { FormFields, ReviewSubmissionRequest, ReviewSubmissionResult } from './D01FlowContracts';
 
 export type DocumentGrantAction = 'VIEW' | 'REVIEW' | 'MANAGE_GRANTS';
 
@@ -68,6 +69,8 @@ export interface VersionDetail extends DocumentContext {
   elements: ReviewedElement[] | null;
   body: string | null;
   currentSnapshotId: string | null;
+  templateVersionId?: string;
+  reviewTaskId?: string | null;
 }
 
 export interface ReviewTask {
@@ -351,6 +354,23 @@ export class DocumentApi {
     return payload<VersionDetail>(response);
   }
 
+  async readFormFields(documentId: string, versionId: string): Promise<FormFields> {
+    const response = await this.client.request({ method: 'GET', path: versionPath(documentId, versionId) + '/form-fields' });
+    return payload<FormFields>(response);
+  }
+
+  async submitForReview(documentId: string, versionId: string,
+    request: ReviewSubmissionRequest): Promise<ReviewSubmissionResult> {
+    const response = await this.client.request({ method: 'POST',
+      path: versionPath(documentId, versionId) + '/review-submissions', jsonBody: JSON.stringify(request) });
+    const result = payload<ReviewSubmissionResult>(response);
+    if (!isUuid(result.reviewTaskId) || result.versionId !== versionId ||
+      result.status !== 'PENDING_REVIEW' || result.revision !== request.expectedRevision + 1) {
+      throw new ApiFailure(response.status, 'INVALID_RESPONSE', '送审结果与当前文书版本不符');
+    }
+    return result;
+  }
+
   async readDocumentPage(cursor: string): Promise<DocumentPage> {
     return payload<DocumentPage>(await this.listDocuments(cursor));
   }
@@ -388,7 +408,8 @@ export class DocumentApi {
     const task = await this.readTask(taskId);
     if (task.status === 'QUEUED' || task.status === 'RUNNING') return null;
     if (task.status !== 'SUCCEEDED') {
-      throw new ApiFailure(200, task.failureCode ?? 'EXTRACTION_FAILED', '要素提取失败');
+      const code = task.failureCode ?? 'EXTRACTION_FAILED';
+      throw new ApiFailure(200, code, '要素提取失败（' + code + '）');
     }
     if (task.result === undefined || task.result.sourceRevision !== expectedRevision ||
       task.result.elements === undefined) {

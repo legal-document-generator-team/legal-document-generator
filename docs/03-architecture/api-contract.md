@@ -41,6 +41,7 @@
 | `GET /documents` | 查询获授权文书列表、分页游标。 | 服务端过滤当前可见文书。 | SPEC-01/02 / AC01/02 |
 | `GET /documents/{documentId}/versions` | 返回获授权的版本摘要列表。 | 无权者不返回历史正文或版本清单。 | SPEC-08 / AC08 |
 | `GET /documents/{documentId}/versions/{versionId}` | 返回指定版本、当前 `revision` 及授权范围内内容。 | 文书查看权；核验版本属于文书。 | SPEC-01/02/08 / AC01/02/08 |
+| `GET /documents/{documentId}/versions/{versionId}/form-fields` | 返回指定版本绑定的 `templateVersionId` 和按模板排序的 `fields`，每项包含 `code`、`required`。 | D01 须同时具备当前 `VIEW` 与 `EDIT`；按文书与版本归属校验，从版本绑定的已发布模板读取。 | SPEC-02/03 / AC02/03 |
 | `GET /documents/{documentId}/versions/{versionId}/trace` | 返回该版本的模板版本、审核结果 / 意见和关联任务的非密钥配置；任务可分页。 | 当前文书查看权；核验版本归属。无记录时如实返回空值 / 空列表，不开放独立的管理审计。 | SPEC-07/08 / AC07/08；D-17 |
 | `GET /documents/{documentId}/eligible-reviewers` | 返回该文书合格审核人的最小识别信息，支持分页。 | 向当前获准发起生成或送审者，以及具有该文书授权管理权的有效用户开放。候选账户须有效，具审核角色与必要文书权限，D01 候选须有该文书的 `VIEW` 与 `REVIEW`。提交时重新检查资格。 | SPEC-07 / AC07；D-17、D-23 |
 | `PATCH /documents/{documentId}/versions/{versionId}/draft` | **REV**；可含 `factText`、`elements`、`manualBody`；返回新版本状态与 `revision`。 | 有编辑权、可编辑且无活动生成。D01 须同时具有当前 `VIEW` 与 `EDIT`。事实或要素/正文变更使既有确认失效并转 `DRAFT`。`manualBody` 仅用于终态版本派生的新草稿。 | SPEC-02/03/08 / AC02/03/08 |
@@ -66,7 +67,7 @@ D01 每次登录建立独立会话，鸿蒙端用平台安全存储保存令牌�
 
 | 方法与路径 | 请求 / 主要响应 | 权限与规则 | 追踪 |
 |---|---|---|---|
-| `POST /documents/{documentId}/versions/{versionId}/review-submissions` | **REV**；输入 `snapshotId`、`reviewerId`；返回 `reviewTaskId`、`PENDING_REVIEW` 和新 `revision`。 | D01 须有当前 `VIEW`、`EDIT` 与 `GENERATE`。仅用于终态版本派生且已人工修订正文的已确认快照；模板、正文、关键要素和审核人当前账户 / 角色 / 文书权限通过检查后原子创建审核任务。模型生成成功由后台事务直接创建审核任务，不要求重复调用此接口。 | SPEC-06/07/08 / AC06/07/08 |
+| `POST /documents/{documentId}/versions/{versionId}/review-submissions` | **REV**；输入 `snapshotId`、`reviewerId`；返回 `reviewTaskId`、`versionId`、`PENDING_REVIEW` 和新 `revision`。 | D01 须有当前 `VIEW`、`EDIT` 与 `GENERATE`。接受首稿及派生草稿的当前已确认快照，按绑定模板及已确认要素冻结正文，并在同一事务核验审核资格、创建任务。版本读回中的 `reviewTaskId` 对应已冻结的审核任务。`manualBody` 仍仅允许终态派生草稿写入。模型生成成功时由后台事务创建审核任务。 | SPEC-06/07/08 / AC06/07/08 |
 | `GET /documents/{documentId}/review-management/open-tasks` | 分页返回同一文书开放待审任务的最小信息。 | 仅当前有效且具有该文书授权管理权的用户可查询。只返回 `OPEN` 任务且版本为 `PENDING_REVIEW`，正文及独立审计权仍需分别授予。 | SPEC-07/10 / AC07/10；D-23 |
 | `GET /review-tasks` | 查询当前用户获授权的分配任务，支持状态和分页。 | 不显示他人的任务；撤销文书权后不返回正文。 | SPEC-07 / AC07 |
 | `POST /review-tasks/{reviewTaskId}/decisions` | **REV**；输入 `decision`、`opinion`；返回绑定版本的结论与新 `revision`。 | 版本待审、用户具有审核角色及该文书所需权限且本人被分配。D01 须有当前 `VIEW` 与 `REVIEW`；`REJECTED` 时 `opinion` 非空。 | SPEC-07 / AC07 |

@@ -60,6 +60,21 @@ function jsonResponse(body, status = 200) {
   return { status, body: JSON.stringify(body), contentType: 'application/json' };
 }
 
+test('bound form reads and manual review submissions use their exact version routes', async () => {
+  const task = '902c4076-1edb-438a-af9e-237c9b82d0e6';
+  const form = { templateVersionId: 'template-1', fields: [{ code: 'facts', required: true }] };
+  const result = { versionId: 'v1', reviewTaskId: task, status: 'PENDING_REVIEW', revision: 4 };
+  const { api, requests } = makeApi(async (request) => jsonResponse({ data: request.method === 'GET' ? form : result }));
+  assert.deepEqual(await api.readFormFields('d1', 'v1'), form);
+  assert.equal(requests[0].url, 'https://example.test/api/v1/documents/d1/versions/v1/form-fields');
+  const expected = { expectedRevision: 3, snapshotId: 's1', reviewerId: 'r1' };
+  assert.deepEqual(await api.submitForReview('d1', 'v1', expected), result);
+  assert.equal(requests[1].url, 'https://example.test/api/v1/documents/d1/versions/v1/review-submissions');
+  assert.deepEqual(JSON.parse(requests[1].jsonBody), expected);
+  const stale = makeApi(async () => jsonResponse({ data: { ...result, versionId: 'other' } }));
+  await assert.rejects(stale.api.submitForReview('d1', 'v1', expected), { code: 'INVALID_RESPONSE' });
+});
+
 test('login stores the returned token in the memory session', async () => {
   const { api, session, requests } = makeApi(async () => jsonResponse({
     requestId: 'r1', data: { accessToken: 'opaque-token', tokenType: 'Bearer', expiresAt: null }

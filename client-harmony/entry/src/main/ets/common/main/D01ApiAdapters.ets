@@ -10,7 +10,11 @@ import type {
   DocumentDetail,
   DocumentGateway,
   DocumentSummary,
+  FormFields,
   LoginResult,
+  ManualReviewGateway,
+  ReviewSubmissionRequest,
+  ReviewSubmissionResult,
   ReviewerSummary,
   RevisionResult
 } from './D01FlowContracts';
@@ -106,7 +110,7 @@ interface ExtractionRequest {
   taskId: string;
 }
 
-export class D01ApiDocumentGateway implements DocumentGateway {
+export class D01ApiDocumentGateway implements DocumentGateway, ManualReviewGateway {
   private api: DocumentApi;
   private drafts: D01ApiDraftGateway;
   private extraction: ExtractionRequest | null = null;
@@ -153,12 +157,24 @@ export class D01ApiDocumentGateway implements DocumentGateway {
     const elements: CandidateElement[] = [];
     if (version.status === 'DRAFT' || version.status === 'CONFIRMED') {
       for (const saved of version.elements ?? []) {
-        elements.push({ code: saved.code, value: saved.value, source: { kind: saved.sourceKind } });
+        elements.push({ code: saved.code, value: saved.value, source: { kind: saved.sourceKind }, pending: saved.pending });
       }
     }
-    return { factText: version.factText ?? '', elements: elements, revision: version.revision, status: version.status,
+    const detail: DocumentDetail = { factText: version.factText ?? '', elements: elements, revision: version.revision, status: version.status,
       versionNo: version.versionNo,
       currentSnapshotId: version.currentSnapshotId ?? undefined };
+    if (version.templateVersionId) detail.templateVersionId = version.templateVersionId;
+    if (version.reviewTaskId) detail.reviewTaskId = version.reviewTaskId;
+    return detail;
+  }
+
+  async readFormFields(documentId: string, versionId: string): Promise<FormFields> {
+    return this.api.readFormFields(documentId, versionId);
+  }
+
+  async submitForReview(documentId: string, versionId: string,
+    request: ReviewSubmissionRequest): Promise<ReviewSubmissionResult> {
+    return this.api.submitForReview(documentId, versionId, request);
   }
 
   async extractElements(documentId: string, versionId: string, expectedRevision?: number,

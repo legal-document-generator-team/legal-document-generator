@@ -79,6 +79,10 @@ public final class JdbcDraftService {
         }
     }
 
+    public record FormField(String code, boolean required) {}
+
+    public record FormFields(UUID templateVersionId, List<FormField> fields) {}
+
     /** D-22: DOCUMENT, the first DRAFT version and the creator's four grants commit together. */
     public CreatedDocument createDocument(String token, UUID templateVersionId) {
         if (templateVersionId == null) {
@@ -154,7 +158,20 @@ public final class JdbcDraftService {
             }
             var template = templates.find(connection, version.templateVersionId()).orElseThrow(
                     () -> new SQLException("Frozen body template is unavailable"));
-            return view.withReviewedContent(D01ReviewedContent.from(template, frozen.sections()));
+            return view.withReviewedContent(D01ReviewedContent.from(template, frozen.sections()), frozen.reviewTaskId());
+        });
+    }
+
+    public FormFields formFields(String token, UUID documentId, UUID versionId) {
+        return inTransaction(connection -> {
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.EDIT, null));
+            DocumentVersion version = store.readVersion(connection, documentId, versionId);
+            if (version == null) throw notFound();
+            var template = templates.find(connection, version.templateVersionId()).orElseThrow(() ->
+                    new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable"));
+            return new FormFields(version.templateVersionId(), template.fields().stream()
+                    .map(field -> new FormField(field.key(), field.required()))
+                    .toList());
         });
     }
 

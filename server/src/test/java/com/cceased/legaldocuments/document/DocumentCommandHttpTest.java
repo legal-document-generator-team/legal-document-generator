@@ -130,6 +130,18 @@ class DocumentCommandHttpTest {
                 UUID version = UUID.fromString(created.path("versionId").asString());
                 assertEquals(1, created.path("versionNo").asInt());
                 assertEquals("DRAFT", created.path("status").asString());
+                String versionUrl = base + "/api/v1/documents/" + document + "/versions/" + version;
+                String formUrl = versionUrl + "/form-fields";
+                if (flowEnabled) {
+                    assertError(send(client, formUrl, "GET", null, null), 401, "UNAUTHENTICATED");
+                    assertError(send(client, formUrl.replace(version.toString(), UUID.randomUUID().toString()),
+                            "GET", token, null), 404, "NOT_FOUND");
+                    var form = data(send(client, formUrl, "GET", token, null));
+                    assertEquals(template.toString(), form.path("templateVersionId").asString());
+                    assertEquals(List.of("plaintiff", "defendant", "claims", "facts", "evidence"),
+                            form.path("fields").valueStream().map(field -> field.path("code").asString()).toList());
+                    assertTrue(form.path("fields").get(0).path("required").asBoolean());
+                }
 
                 var saved = send(client, base + "/api/v1/documents/" + document + "/versions/" + version
                         + "/draft", "PATCH", token, patch(0, flowEnabled ? flowElements() : LOAN_FORM));
@@ -143,14 +155,23 @@ class DocumentCommandHttpTest {
 
                 database.grant(document, reviewer, "VIEW");
                 database.grant(document, reviewer, "REVIEW");
-                var submitted = send(client, base + "/api/v1/documents/" + document + "/versions/" + version
-                        + "/review-submissions", "POST", token,
-                        "{\"expectedRevision\":2,\"snapshotId\":\"" + snapshot + "\",\"reviewerId\":\""
-                                + reviewer + "\"}");
+                if (flowEnabled) {
+                    assertError(send(client, formUrl, "GET", database.loginAs("synthetic-reviewer"), null),
+                            403, "ACTION_FORBIDDEN");
+                }
+                String submission = "{\"expectedRevision\":2,\"snapshotId\":\"" + snapshot
+                        + "\",\"reviewerId\":\"" + reviewer + "\"}";
+                var submitted = send(client, versionUrl + "/review-submissions", "POST", token, submission);
                 assertEquals(200, submitted.statusCode());
                 assertEquals("PENDING_REVIEW", data(submitted).path("status").asString());
                 assertEquals(3, data(submitted).path("revision").asLong());
                 UUID task = UUID.fromString(data(submitted).path("reviewTaskId").asString());
+                assertError(send(client, versionUrl + "/review-submissions", "POST", token, submission),
+                        409, "REVISION_CONFLICT");
+                if (flowEnabled) {
+                    var read = data(send(client, versionUrl, "GET", token, null));
+                    assertEquals(task.toString(), read.path("reviewTaskId").asString());
+                }
 
                 var approved = send(client, base + "/api/v1/review-tasks/" + task + "/decisions",
                         "POST", database.loginAs("synthetic-reviewer"),

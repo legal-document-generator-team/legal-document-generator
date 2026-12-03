@@ -60,6 +60,12 @@ final class D01BusinessController {
         return ok(200, drafts.readVersion(bearer(request), documentId, versionId));
     }
 
+    @GetMapping(VERSION + "/form-fields")
+    ResponseEntity<?> formFields(HttpServletRequest request, @PathVariable UUID documentId,
+                                 @PathVariable UUID versionId) {
+        return ok(200, drafts.formFields(bearer(request), documentId, versionId));
+    }
+
     @PatchMapping(VERSION + "/draft")
     ResponseEntity<?> save(HttpServletRequest request, @PathVariable UUID documentId, @PathVariable UUID versionId) {
         String token = bearer(request);

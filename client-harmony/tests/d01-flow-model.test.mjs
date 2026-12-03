@@ -55,7 +55,7 @@ const fakeModule = await loadModule('dev/FakeD01Backend.ets', {
 const { D01FlowModel } = flowModule.module;
 const { FakeD01Backend, FakeSessionContext, FakeToken, FakeTokenStorage } = fakeModule.module;
 
-function createFlow(token, backend) {
+function createFlow(token, backend, manualReview) {
   const storage = new FakeTokenStorage(token);
   const context = new FakeSessionContext(token);
   let counter = 0;
@@ -66,6 +66,7 @@ function createFlow(token, backend) {
     validation: backend,
     confirmation: backend,
     generation: backend,
+    manualReview,
     storage: storage,
     sessionContext: context,
     templateVersionId: 'tpl-d01-v1',
@@ -172,6 +173,60 @@ test('repeating confirmation reuses the snapshot without a second request', asyn
   await flow.model.confirm();
   assert.equal(flow.model.snapshotId, first);
   assert.equal(flow.backend.confirmCalls, 1);
+});
+
+test('manual form keeps saved values, avoids duplicate writes and reads back an uncertain submission', async () => {
+  const token = new FakeToken();
+  const backend = new FakeD01Backend(token);
+  const loadDocument = backend.loadDocument.bind(backend);
+  const saveElements = backend.saveElements.bind(backend);
+  let writes = 0;
+  let submission;
+  backend.loadDocument = async (...args) => {
+    const draft = await loadDocument(...args);
+    if (submission) return { ...draft, templateVersionId: 'tpl-d01-v1', status: 'PENDING_REVIEW',
+      revision: submission.expectedRevision + 1, reviewTaskId: 'review-task-1' };
+    return { ...draft, templateVersionId: 'tpl-d01-v1',
+      elements: [{ code: 'facts', value: '已保存的虚构事实', source: { kind: 'INPUT' } }] };
+  };
+  backend.saveElements = async (...args) => {
+    writes++;
+    if (writes === 1) throw new Error('write failed');
+    return saveElements(...args);
+  };
+  const review = {
+    async readFormFields() {
+      return { templateVersionId: 'tpl-d01-v1',
+        fields: ['party', 'claim', 'facts', 'evidence'].map(code => ({ code, required: true })) };
+    },
+    async submitForReview(doc, version, request) {
+      assert.deepEqual([doc, version], ['doc-d01-1', 'ver-d01-1']);
+      submission = request;
+      throw new Error('acknowledgement lost');
+    }
+  };
+  const flow = createFlow(token, backend, review);
+  await loginAndOpen(flow);
+  await flow.model.openManualForm();
+  assert.equal(flow.model.elements.find(e => e.code === 'facts').value, '已保存的虚构事实');
+  flow.model.setElement('party', '虚构当事人');
+  flow.model.setElement('claim', '虚构诉请');
+  flow.model.setElement('evidence', '虚构证据');
+  await assert.rejects(flow.model.saveElements(), /write failed/);
+  assert.equal(flow.model.elements.find(e => e.code === 'party').value, '虚构当事人');
+  await flow.model.saveElements();
+  await flow.model.validate();
+  assert.equal(writes, 2);
+  await flow.model.confirm();
+  assert.equal(flow.model.canSubmitReview, false);
+  flow.model.selectReviewer('reviewer-1');
+  assert.equal(flow.model.canSubmitReview, true);
+  await assert.rejects(flow.model.submitReview(), /已进入审核流程/);
+  assert.equal(submission.reviewerId, 'reviewer-1');
+  assert.ok(submission.snapshotId.startsWith('snap-d01-'));
+  assert.equal(flow.model.step, 'done');
+  assert.equal(flow.model.reviewTaskId, 'review-task-1');
+  assert.equal(flow.model.canSubmitReview, false);
 });
 
 test('generation succeeds after two status polls', async () => {
