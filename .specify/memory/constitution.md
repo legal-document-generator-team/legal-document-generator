@@ -16,7 +16,7 @@
 
 ## 四、质量与交付证据
 
-沿用功能分支和 PR 流程。按 D-30 由任务负责人核对代码、配置和测试记录。课程要求的非作者人类审查及代码 PR 在非作者自己电脑独立构建另行留证。检查覆盖正常、权限拒绝、失败与恢复路径。记录版本、命令、环境、预期、实际结果及未运行原因，使用真实结果判断 DoD。代码质量、测试与课程留证分别按既有规范执行。[编码规范](../../docs/04-collaboration/coding-standards.md) · [Git 工作流](../../docs/04-collaboration/git-workflow.md) · [评审流程](../../docs/04-collaboration/review-process.md) · [测试计划](../../docs/06-quality/test-plan.md)
+沿用功能分支和 PR 流程。按 D-30、D-31 由任务负责人核对代码、配置和测试记录，可按需请同事复核。适用的课程代码 PR 由非作者评审，并在评审人自己的电脑独立构建和留证。检查覆盖正常、权限拒绝、失败与恢复路径。记录版本、命令、环境、预期、实际结果及未运行原因，使用真实结果判断 DoD。代码质量、测试与课程留证分别按既有规范执行。[编码规范](../../docs/04-collaboration/coding-standards.md) · [Git 工作流](../../docs/04-collaboration/git-workflow.md) · [评审流程](../../docs/04-collaboration/review-process.md) · [测试计划](../../docs/06-quality/test-plan.md)
 
 ## 五、维护与评审
 
