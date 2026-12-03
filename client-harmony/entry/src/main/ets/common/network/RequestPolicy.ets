@@ -17,6 +17,17 @@ export function normalizeSecureOrigin(value: string): string {
   return address.endsWith(':443') ? address.slice(0, -4) : address;
 }
 
+export interface DeploymentTrust {
+  origin: string;
+  caPem: string;
+}
+
+export function deploymentCaForRequest(trust: DeploymentTrust | undefined, url: string): string | undefined {
+  if (trust === undefined) return undefined;
+  const origin = normalizeSecureOrigin(trust.origin);
+  return origin !== '' && url.startsWith(origin + '/') ? trust.caPem : undefined;
+}
+
 export function isApiPath(path: string): boolean {
   if (!(path === '/api/v1' || path.startsWith('/api/v1/')) || /[\x00-\x20\x7f\\#]/.test(path)) {
     return false;

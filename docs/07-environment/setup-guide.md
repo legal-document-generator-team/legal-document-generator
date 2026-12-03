@@ -163,6 +163,14 @@ legal-document-generator/     # 独立克隆目录；不等于当前资料目录
 
 ## 9. 2026-11-29 本机复核与团队入口
 
+### D01 鸿蒙联调包的 HTTPS 信任配置
+
+从部署交接取得候选服务的完整 HTTPS origin（含端口）和公用 PEM，并按交接指纹核验。在专用联调构建副本中，将 `client-harmony/entry/src/main/ets/common/network/D01DeploymentTrust.ets` 的 `D01_DEPLOYMENT_TRUST` 设为 `{ origin: 'https://指定主机:指定端口', caPem: '公用 PEM 全文' }`。保留 PEM 首尾标记和换行。通用构建使用默认的 `undefined`。
+
+匹配该 origin 的请求才加载联调 CA。客户端继续校验服务端证书及主机名或 IP SAN，并拒绝 HTTP 重定向。联调地址和证书覆盖、调试签名材料均留在本机。录入账号通过部署方的受保护渠道领取，在设备登录页输入。
+
+在 DevEco Studio 为现有获准设备选择调试签名，然后在 `client-harmony/` 运行 `hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon`。记录签名 HAP 的 SHA-256 后使用 `hdc install -r <签名 HAP>` 安装。 [候选服务公用 PEM 与指纹交接](https://github.com/legal-document-generator-team/legal-document-generator/issues/43#issuecomment-7350570723)
+
 - 实际项目工作副本位于 `D:\Code_Space\Git_Space\legal-document-generator`，当时 `main` 干净且与远程 `2fe1699` 一致；修复位于独立功能工作树，其他成员无需使用此路径。
 - 本机 JDK 21.0.10、Maven 3.9.9、Node 24.11.0、MySQL 客户端 8.4.13、DevEco Studio / Command Line Tools 和 SDK 已找到。`scripts/check-env.ps1` 检查构建命令，不替代 SDK、数据库、设备和签名验证。
 - 从仓库根执行 `pwsh -NoProfile -File scripts/build.ps1 -Module all`，服务端离线构建与测试通过，鸿蒙 ArkTS 编译及未签名 HAP 构建通过；`-Module server` 或 `harmony` 可单独构建。`scripts/test.ps1` 单独运行测试。鸿蒙 SDK 对 `PATCH` 发出版本兼容警告；API 22～25 的草稿保存不应视为可用。

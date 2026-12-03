@@ -3,7 +3,8 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import type { ApiTransport, TransportRequest, TransportResponse } from './ApiClient';
-import { safeHeaderValue } from './RequestPolicy';
+import { D01_DEPLOYMENT_TRUST } from './D01DeploymentTrust';
+import { deploymentCaForRequest, safeHeaderValue } from './RequestPolicy';
 
 class RejectRedirect implements http.HttpInterceptor {
   interceptorType: http.InterceptorType = http.InterceptorType.REDIRECTION;
@@ -39,9 +40,10 @@ export class HarmonyHttpTransport implements ApiTransport {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (input.token.length > 0) headers['Authorization'] = 'Bearer ' + input.token;
     if (input.idempotencyKey !== undefined) headers['Idempotency-Key'] = input.idempotencyKey;
+    const deploymentCa = deploymentCaForRequest(D01_DEPLOYMENT_TRUST, input.url);
     try {
-      if (input.method === 'PATCH') return await this.sendPatch(input, headers);
-      return await this.sendHttp(input, methodFor(input.method), headers);
+      if (input.method === 'PATCH') return await this.sendPatch(input, headers, deploymentCa);
+      return await this.sendHttp(input, methodFor(input.method), headers, deploymentCa);
     } catch (error) {
       const code = (error as BusinessError).code;
       // Publish stable categories only, without platform exceptions, URLs or credentials.
@@ -53,7 +55,7 @@ export class HarmonyHttpTransport implements ApiTransport {
   }
 
   private async sendHttp(input: TransportRequest, method: http.RequestMethod,
-    headers: Record<string, string>): Promise<TransportResponse> {
+    headers: Record<string, string>, deploymentCa: string | undefined): Promise<TransportResponse> {
     const request = http.createHttp();
     try {
       const interceptors = new http.HttpInterceptorChain();
@@ -68,6 +70,7 @@ export class HarmonyHttpTransport implements ApiTransport {
         readTimeout: 30000,
         expectDataType: input.binary ? http.HttpDataType.ARRAY_BUFFER : http.HttpDataType.STRING
       };
+      if (deploymentCa !== undefined) options.caData = deploymentCa;
       if (input.jsonBody !== undefined) options.extraData = input.jsonBody;
       // Network Kit applies the redirect interceptor to the callback overload.
       const response = await new Promise<http.HttpResponse>((resolve, reject) => {
@@ -88,12 +91,15 @@ export class HarmonyHttpTransport implements ApiTransport {
     }
   }
 
-  private async sendPatch(input: TransportRequest, headers: Record<string, string>): Promise<TransportResponse> {
+  private async sendPatch(input: TransportRequest, headers: Record<string, string>,
+    deploymentCa: string | undefined): Promise<TransportResponse> {
     // Network Kit's PATCH enum needs API 26. RCP supports the same request on the project's API 24 device.
+    const security: rcp.SecurityConfiguration = { remoteValidation: 'system' };
+    if (deploymentCa !== undefined) security.remoteValidation = { content: deploymentCa };
     const session = rcp.createSession({
       requestConfiguration: {
         transfer: { autoRedirect: false, timeout: { connectMs: 10000, transferMs: 30000 } },
-        security: { remoteValidation: 'system' }
+        security: security
       }
     });
     try {
