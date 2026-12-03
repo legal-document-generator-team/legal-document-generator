@@ -22,7 +22,7 @@ public final class TemplateConfigLoader {
             .build();
     private static final Set<String> TEMPLATE_PROPERTIES = Set.of(
             "templateId", "documentType", "versionNo", "source", "applicability", "fields", "sections", "layout");
-    private static final Set<String> LAYOUT_PROPERTIES = Set.of("title", "headings");
+    private static final Set<String> LAYOUT_PROPERTIES = Set.of("title", "headings", "courtForm");
     private static final Set<String> FIELD_PROPERTIES = Set.of("key", "required");
 
     public TemplateConfiguration load(InputStream input) throws IOException {
@@ -80,7 +80,32 @@ public final class TemplateConfigLoader {
         for (var heading : node.get("headings").properties()) {
             headings.put(heading.getKey(), text(heading.getValue()));
         }
-        return new TemplateConfiguration.Layout(text(node.get("title")), headings);
+        return new TemplateConfiguration.Layout(text(node.get("title")), headings, courtForm(node.get("courtForm")));
+    }
+
+    private static TemplateConfiguration.CourtForm courtForm(JsonNode node) {
+        if (node == null) return null;
+        if (!node.isObject() || !node.path("slots").isArray() || !node.path("fields").isArray()) {
+            throw new IllegalArgumentException("Invalid court document template configuration");
+        }
+        rejectUnsupportedProperties(node, Set.of("sha256", "slots", "fields"));
+        List<String> slots = new ArrayList<>();
+        for (JsonNode slot : node.get("slots")) slots.add(text(slot));
+        List<TemplateConfiguration.CourtField> fields = new ArrayList<>();
+        for (JsonNode field : node.get("fields")) {
+            rejectUnsupportedProperties(field, Set.of("path", "label", "type", "required", "options", "when", "equalsValue"));
+            if (!field.path("required").isBoolean() || !field.path("options").isArray()) {
+                throw new IllegalArgumentException("Invalid court document field");
+            }
+            List<String> options = new ArrayList<>();
+            for (JsonNode option : field.get("options")) options.add(text(option));
+            fields.add(new TemplateConfiguration.CourtField(text(field.get("path")), text(field.get("label")),
+                    TemplateConfiguration.CourtFieldType.valueOf(text(field.get("type"))),
+                    field.get("required").booleanValue(), options,
+                    field.path("when").isNull() || !field.has("when") ? null : text(field.get("when")),
+                    field.path("equalsValue").isNull() || !field.has("equalsValue") ? null : text(field.get("equalsValue"))));
+        }
+        return new TemplateConfiguration.CourtForm(text(node.get("sha256")), slots, fields);
     }
 
     private static String text(JsonNode node) {

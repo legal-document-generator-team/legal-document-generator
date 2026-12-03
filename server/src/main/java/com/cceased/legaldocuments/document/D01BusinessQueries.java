@@ -48,15 +48,18 @@ final class D01BusinessQueries {
     }
 
     record TemplateChoice(UUID templateVersionId, String templateId, String documentType, int versionNo,
-                          String applicability) {}
+                          String applicability, boolean courtForm) {}
     record DocumentChoice(UUID documentId, UUID versionId, int versionNo, long revision,
-                          DocumentVersionStatus status) {}
+                          DocumentVersionStatus status, String title, Instant createdAt,
+                          boolean canEdit, boolean canGenerate, boolean canExport, boolean canManageGrants) {}
+    record ManagedDocumentChoice(UUID documentId, String title, Instant createdAt) {}
     record ReviewerChoice(UUID reviewerId, String displayName) {}
     record ReviewTaskChoice(UUID reviewTaskId, UUID documentId, UUID versionId, int versionNo,
-                            long revision, String status) {}
+                            long revision, String status, DocumentVersionStatus versionStatus,
+                            String title, Instant createdAt) {}
     record GrantAuditEvent(UUID eventId, UUID actorId, UUID documentId, UUID accountId, String grantAction,
                            Boolean previousActive, boolean newActive, String result, Instant occurredAt,
-                           String requestId) {}
+                           String requestId, String actorLoginName, String accountLoginName) {}
 
     List<TemplateChoice> templates(String token) {
         return query(connection -> {
@@ -64,7 +67,8 @@ final class D01BusinessQueries {
             UUID versionId = template.selectedVersionId();
             return template.find(connection, versionId)
                     .map(config -> List.of(new TemplateChoice(versionId, config.templateId(),
-                            config.documentType(), config.versionNo(), config.applicability())))
+                            config.documentType(), config.versionNo(), config.applicability(),
+                            config.layout().courtForm() != null)))
                     .orElseGet(List::of);
         });
     }
@@ -73,7 +77,15 @@ final class D01BusinessQueries {
         return query(connection -> {
             UUID actor = sessions.authenticate(connection, token).userId();
             try (var sql = connection.prepareStatement("""
-                    SELECT d.id, v.id, v.version_no, v.revision, v.status
+                    SELECT d.id, v.id, v.version_no, v.revision, v.status, d.title, d.created_at,
+                           EXISTS (SELECT 1 FROM DOCUMENT_GRANT p WHERE p.document_id=d.id
+                                   AND p.user_id=g.user_id AND p.action='EDIT' AND p.active),
+                           EXISTS (SELECT 1 FROM DOCUMENT_GRANT p WHERE p.document_id=d.id
+                                   AND p.user_id=g.user_id AND p.action='GENERATE' AND p.active),
+                           EXISTS (SELECT 1 FROM DOCUMENT_GRANT p WHERE p.document_id=d.id
+                                   AND p.user_id=g.user_id AND p.action='EXPORT' AND p.active),
+                           EXISTS (SELECT 1 FROM DOCUMENT_GRANT p WHERE p.document_id=d.id
+                                   AND p.user_id=g.user_id AND p.action='MANAGE_GRANTS' AND p.active)
                     FROM DOCUMENT d JOIN DOCUMENT_GRANT g ON g.document_id=d.id
                     JOIN DOCUMENT_VERSION v ON v.document_id=d.id
                     JOIN TEMPLATE_VERSION tv ON tv.id=v.template_version_id
@@ -91,10 +103,43 @@ final class D01BusinessQueries {
                     while (rows.next()) {
                         choices.add(new DocumentChoice(UUID.fromString(rows.getString(1)),
                                 UUID.fromString(rows.getString(2)), rows.getInt(3), rows.getLong(4),
-                                DocumentVersionStatus.valueOf(rows.getString(5))));
+                                DocumentVersionStatus.valueOf(rows.getString(5)), rows.getString(6),
+                                rows.getTimestamp(7, utc()).toInstant(), rows.getBoolean(8), rows.getBoolean(9),
+                                rows.getBoolean(10), rows.getBoolean(11)));
                     }
                 }
                 return page("documents", choices, limit, DocumentChoice::documentId);
+            }
+        });
+    }
+
+    Map<String, Object> managedDocuments(String token, String cursor, int limit) {
+        return query(connection -> {
+            var principal = sessions.authenticate(connection, token);
+            try (var sql = connection.prepareStatement("""
+                    SELECT d.id, CASE WHEN gv.user_id IS NOT NULL THEN d.title END, d.created_at
+                    FROM DOCUMENT d JOIN DOCUMENT_GRANT gm ON gm.document_id=d.id
+                    LEFT JOIN DOCUMENT_GRANT gv ON gv.document_id=d.id AND gv.user_id=gm.user_id
+                                              AND gv.action='VIEW' AND gv.active
+                    WHERE gm.user_id=? AND gm.action='MANAGE_GRANTS' AND gm.active AND d.id>?
+                      AND EXISTS (SELECT 1 FROM DOCUMENT_VERSION v JOIN TEMPLATE_VERSION tv ON tv.id=v.template_version_id
+                                  JOIN TEMPLATE t ON t.id=tv.template_id
+                                  WHERE v.document_id=d.id AND t.document_type='D01')
+                    ORDER BY d.id LIMIT ?
+                    """)) {
+                sql.setString(1, principal.userId().toString());
+                sql.setString(2, cursor);
+                sql.setInt(3, limit + 1);
+                List<ManagedDocumentChoice> choices = new ArrayList<>();
+                try (var rows = sql.executeQuery()) {
+                    while (rows.next()) {
+                        choices.add(new ManagedDocumentChoice(UUID.fromString(rows.getString(1)), rows.getString(2),
+                                rows.getTimestamp(3, utc()).toInstant()));
+                    }
+                }
+                var result = page("documents", choices, limit, ManagedDocumentChoice::documentId);
+                result.put("canReadAudit", !grantAuditRole.isBlank() && principal.roles().contains(grantAuditRole));
+                return result;
             }
         });
     }
@@ -132,8 +177,9 @@ final class D01BusinessQueries {
                 return page("tasks", List.<ReviewTaskChoice>of(), limit, ReviewTaskChoice::reviewTaskId);
             }
             try (var sql = connection.prepareStatement("""
-                    SELECT r.id,v.document_id,v.id,v.version_no,v.revision,r.status
+                    SELECT r.id,v.document_id,v.id,v.version_no,v.revision,r.status,v.status,d.title,d.created_at
                     FROM REVIEW_TASK r JOIN DOCUMENT_VERSION v ON v.id=r.version_id
+                    JOIN DOCUMENT d ON d.id=v.document_id
                     JOIN TEMPLATE_VERSION tv ON tv.id=v.template_version_id
                     JOIN TEMPLATE t ON t.id=tv.template_id
                     JOIN DOCUMENT_GRANT gv ON gv.document_id=v.document_id AND gv.user_id=r.reviewer_id
@@ -152,7 +198,9 @@ final class D01BusinessQueries {
                     while (rows.next()) {
                         choices.add(new ReviewTaskChoice(UUID.fromString(rows.getString(1)),
                                 UUID.fromString(rows.getString(2)), UUID.fromString(rows.getString(3)),
-                                rows.getInt(4), rows.getLong(5), rows.getString(6)));
+                                rows.getInt(4), rows.getLong(5), rows.getString(6),
+                                DocumentVersionStatus.valueOf(rows.getString(7)), rows.getString(8),
+                                rows.getTimestamp(9, utc()).toInstant()));
                     }
                 }
                 return page("tasks", choices, limit, ReviewTaskChoice::reviewTaskId);
@@ -167,15 +215,17 @@ final class D01BusinessQueries {
                 requireAllowed(Decision.ACTION_FORBIDDEN);
             }
             requireAllowed(authorization.authorize(connection, token, documentId, Operation.MANAGE_GRANTS, null));
-            var utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+            var utc = utc();
             Timestamp anchor = auditAnchor(connection, documentId, cursor, utc);
             if (anchor != null && ((from != null && anchor.toInstant().isBefore(from))
                     || (to != null && !anchor.toInstant().isBefore(to)))) throw D01Http.invalid();
             List<GrantAuditEvent> events = new ArrayList<>();
             String statement = """
                     SELECT a.id,a.actor_id,a.account_id,a.grant_action,a.previous_active,a.new_active,
-                           a.result,a.occurred_at,a.request_id
+                           a.result,a.occurred_at,a.request_id,actor.login_name,target.login_name
                     FROM AUDIT_EVENT a
+                    LEFT JOIN USER_ACCOUNT actor ON actor.id=a.actor_id
+                    LEFT JOIN USER_ACCOUNT target ON target.id=a.account_id
                     WHERE a.document_id=? AND a.action='DOCUMENT_GRANT_CHANGED'
                       AND EXISTS (SELECT 1 FROM DOCUMENT_VERSION v JOIN TEMPLATE_VERSION tv ON v.template_version_id=tv.id
                                   JOIN TEMPLATE t ON tv.template_id=t.id
@@ -201,7 +251,8 @@ final class D01BusinessQueries {
                         events.add(new GrantAuditEvent(UUID.fromString(rows.getString(1)),
                                 UUID.fromString(rows.getString(2)), documentId, UUID.fromString(rows.getString(3)),
                                 rows.getString(4), rows.getObject(5, Boolean.class), rows.getBoolean(6),
-                                rows.getString(7), rows.getTimestamp(8, utc).toInstant(), rows.getString(9)));
+                                rows.getString(7), rows.getTimestamp(8, utc).toInstant(), rows.getString(9),
+                                rows.getString(10), rows.getString(11)));
                     }
                 }
             }
@@ -221,6 +272,10 @@ final class D01BusinessQueries {
                 return rows.getTimestamp(1, utc);
             }
         }
+    }
+
+    private static Calendar utc() {
+        return Calendar.getInstance(TimeZone.getTimeZone("UTC"));
     }
 
     static void requireAllowed(Decision decision) {

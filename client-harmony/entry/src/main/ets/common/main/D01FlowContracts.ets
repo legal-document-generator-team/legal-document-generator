@@ -20,6 +20,13 @@ export interface DocumentSummary {
   revision: number;
   status: string;
   label: string;
+  title?: string | null;
+  createdAt?: string | null;
+  canEdit?: boolean;
+  canGenerate?: boolean;
+  canExport?: boolean;
+  canManageGrants?: boolean;
+  courtForm?: boolean;
 }
 
 export interface DocumentDetail {
@@ -80,7 +87,7 @@ export interface AuthGateway extends SessionGateway {
 // to the documented API; the fake implementation exists only for page development.
 export interface DocumentGateway {
   listDocuments(): Promise<DocumentSummary[]>;
-  createDocument(templateVersionId: string): Promise<DocumentSummary>;
+  createDocument(templateVersionId: string, title?: string): Promise<DocumentSummary>;
   loadDocument(documentId: string, versionId: string): Promise<DocumentDetail>;
   extractElements(documentId: string, versionId: string, expectedRevision?: number,
     idempotencyKey?: string): Promise<CandidateElement[]>;

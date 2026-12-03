@@ -39,13 +39,14 @@ public final class FailClosedAuthenticationFilter extends OncePerRequestFilter {
                     + "|/api/v1/admin/audit-events|" + DOC_PATH + "/eligible-reviewers|" + VERSION_PATH
                     + "(/form-fields)?");
     private static final Pattern FLOW_WRITE = Pattern.compile("/api/v1/documents|" + VERSION_PATH
-            + "/(validations|confirmations|review-submissions|extraction-tasks|generation-tasks)|" + VERSION_PATH
+            + "/(validations|confirmations|review-submissions|extraction-tasks|generation-tasks|court-form-drafts)|"
+            + VERSION_PATH
             + "/generation-tasks/" + UUID_PATH + "/retries|/api/v1/review-tasks/" + UUID_PATH + "/decisions");
     private static final Pattern LEGACY_WRITE = Pattern.compile("/api/v1/documents|" + VERSION_PATH
             + "/(confirmations|review-submissions)|/api/v1/review-tasks/" + UUID_PATH + "/decisions");
     private static final Pattern FLOW_PATCH = Pattern.compile(VERSION_PATH + "/draft");
     private static final Pattern FLOW_PUT = Pattern.compile("/api/v1/admin/documents/" + UUID_PATH
-            + "/grants/" + UUID_PATH + "/(VIEW|EDIT|GENERATE|REVIEW|EXPORT|MANAGE_GRANTS)");
+            + "/grants/(?:" + UUID_PATH + "|by-login)/(VIEW|EDIT|GENERATE|REVIEW|EXPORT|MANAGE_GRANTS)");
 
     private final ObjectProvider<JdbcSessionService> services;
     private final Environment environment;

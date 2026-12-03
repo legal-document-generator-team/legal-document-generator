@@ -127,8 +127,10 @@ export class ExportDownload {
     try {
       await saver.save(this.filenameValue, this.bytesValue);
       this.stageValue = 'saved';
+      this.errorValue = '';
+      this.bytesValue = null;
     } catch (error) {
-      this.recordFailure(error);
+      this.errorValue = error instanceof Error ? error.message : '保存失败';
     }
   }
 
@@ -139,8 +141,9 @@ export class ExportDownload {
     try {
       await opener.open(this.filenameValue);
       this.stageValue = 'opened';
+      this.errorValue = '';
     } catch (error) {
-      this.recordFailure(error);
+      this.errorValue = error instanceof Error ? error.message : '打开失败';
     }
   }
 

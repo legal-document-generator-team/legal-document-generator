@@ -4,6 +4,7 @@ import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Access;
 import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Grant;
 import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
 import com.cceased.legaldocuments.auth.JdbcSessionService;
+import com.cceased.legaldocuments.document.D01CourtContent;
 import com.cceased.legaldocuments.export.D01ExportVersions.ApprovedContentException;
 import com.cceased.legaldocuments.export.D01ExportVersions.ContentFailure;
 import com.cceased.legaldocuments.export.D01ExportVersions.Target;
@@ -13,9 +14,11 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashSet;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Request-bound D01 source using a fresh account/document transaction for each decision. */
 final class JdbcD01ExportSource implements SpecifiedVersionExport.Source {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final JdbcSessionService.Connections connections;
     private final JdbcDocumentAuthorization authorization;
     private final D01ExportVersions versions;
@@ -84,7 +87,8 @@ final class JdbcD01ExportSource implements SpecifiedVersionExport.Source {
                     .map(key -> new DocxRenderer.Section(key, template.layout().headings().get(key)))
                     .toList(), true);
             return new SpecifiedVersionExport.RenderInput(content.documentId(), content.versionNo(), layout,
-                    new DocxRenderer.VersionContent(content.versionId().toString(), content.sections()));
+                    new DocxRenderer.VersionContent(content.versionId().toString(), content.sections()),
+                    courtForm, structured);
         } catch (SQLException | ApprovedContentException failure) {
             throw new IOException("Could not read approved export content", failure);
         }

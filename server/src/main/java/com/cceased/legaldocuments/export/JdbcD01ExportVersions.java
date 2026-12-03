@@ -132,7 +132,7 @@ public final class JdbcD01ExportVersions implements D01ExportVersions {
                 throw new ApprovedContentException(ContentFailure.VERSION_MISMATCH);
             }
             return new Content(documentId, versionId, version.versionNo(),
-                    version.templateVersionId(), body.sections());
+                    version.templateVersionId(), body.sections(), body.values());
         }
 
         DocumentVersion row = documents.readVersion(connection, documentId, versionId);

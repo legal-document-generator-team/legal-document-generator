@@ -30,7 +30,7 @@ public final class JdbcTemplatePublicationService implements TemplatePublication
      * publication qualification. The evidence lookup must use this transaction and a registration
      * immutable for the candidate UUID, or locked against change until transaction completion.
      * The provider must verify the approver, approval time and immutable configuration and
-     * professional-review references against that trusted registration. The publication store
+     * publication-evidence references against that trusted registration. The publication store
      * must be able to resolve the same registration when it appends audit.
      */
     public interface ApprovalPolicy {
@@ -41,7 +41,15 @@ public final class JdbcTemplatePublicationService implements TemplatePublication
 
     public record ApprovalEvidence(UUID templateVersionId, String documentType, String templateId, int versionNo,
                                    String configurationDigest, String configurationReference, UUID approvedBy,
-                                   Instant approvedAt, String professionalReviewReference) {
+                                   Instant approvedAt, String professionalReviewReference,
+                                   String projectApprovalReference) {
+        public ApprovalEvidence(UUID templateVersionId, String documentType, String templateId, int versionNo,
+                                String configurationDigest, String configurationReference, UUID approvedBy,
+                                Instant approvedAt, String professionalReviewReference) {
+            this(templateVersionId, documentType, templateId, versionNo, configurationDigest, configurationReference,
+                    approvedBy, approvedAt, professionalReviewReference, null);
+        }
+
         public ApprovalEvidence {
             Objects.requireNonNull(templateVersionId);
             TemplatePublications.requireTemplateKey(documentType, templateId);
@@ -49,9 +57,16 @@ public final class JdbcTemplatePublicationService implements TemplatePublication
             Objects.requireNonNull(approvedAt);
             if (versionNo <= 0 || configurationDigest == null || !configurationDigest.matches("[0-9a-f]{64}")
                     || configurationReference == null || configurationReference.isBlank()
-                    || professionalReviewReference == null || professionalReviewReference.isBlank()) {
+                    || (professionalReviewReference == null) == (projectApprovalReference == null)
+                    || (professionalReviewReference != null && professionalReviewReference.isBlank())
+                    || (projectApprovalReference != null && projectApprovalReference.isBlank())) {
                 throw new IllegalArgumentException("Invalid template approval evidence");
             }
+        }
+
+        String auditReference() {
+            return projectApprovalReference == null ? professionalReviewReference
+                    : "PROJECT_APPROVAL:" + projectApprovalReference;
         }
 
         private boolean matches(PublishRequest request) {

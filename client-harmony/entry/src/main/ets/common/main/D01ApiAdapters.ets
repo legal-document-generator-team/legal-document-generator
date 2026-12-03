@@ -1,6 +1,9 @@
 // Adapts the D01 HTTPS API to the main flow model.
 
 import { ApiFailure, DocumentApi } from './DocumentApi';
+import type { DocumentContext } from './DocumentApi';
+import { documentName } from './D01Display';
+import { SessionFailure } from './SessionRestorer';
 import type { DraftGateway, DraftSaveRequest } from './DraftEditSession';
 import type { ValidationGateway } from './DraftValidationGate';
 import type { ConfirmationGateway } from './ConfirmationCoordinator';
@@ -38,7 +41,14 @@ export class D01ApiAuthGateway implements AuthGateway {
   }
 
   async getMe(): Promise<void> {
-    await this.api.getMe();
+    try {
+      await this.api.getMe();
+    } catch (error) {
+      if (error instanceof ApiFailure && error.status === 401) {
+        throw new SessionFailure(401, '登录已失效');
+      }
+      throw new Error('暂时无法验证登录状态');
+    }
   }
 }
 
@@ -126,36 +136,46 @@ export class D01ApiDocumentGateway implements DocumentGateway, ManualReviewGatew
     do {
       const page = await this.api.readDocumentPage(cursor);
       for (const item of page.documents) {
-        documents.push({ documentId: item.documentId, versionId: item.versionId, revision: item.revision,
-          versionNo: item.versionNo, status: item.status, label: 'D01 · ' + item.documentId.slice(0, 8) });
+        documents.push(this.summarize(item));
       }
       const next = page.nextCursor ?? '';
       if (next !== '' && next === cursor) throw new Error('文书分页返回了重复游标');
       cursor = next;
     } while (cursor !== '');
-    return documents;
+    return documents.sort((a: DocumentSummary, b: DocumentSummary) =>
+      (Date.parse(b.createdAt ?? '') || 0) - (Date.parse(a.createdAt ?? '') || 0));
   }
 
-  async createDocument(templateVersionId: string): Promise<DocumentSummary> {
-    const available = (await this.api.listTemplates()).filter((template) => template.documentType === 'D01');
-    const selected = templateVersionId === '' ? available[0] :
-      available.find((template) => template.templateVersionId === templateVersionId);
-    if (selected === undefined) throw new Error('当前账户没有可用的已发布 D01 模板');
-    const created = await this.api.createDocument(selected.templateVersionId);
+  async createDocument(templateVersionId: string, title?: string): Promise<DocumentSummary> {
+    const created = await this.api.createDocument(templateVersionId, title);
+    const summary = this.summarize(created);
+    summary.canEdit = true;
+    summary.canGenerate = true;
+    summary.canExport = true;
+    return summary;
+  }
+
+  private summarize(item: DocumentContext): DocumentSummary {
     return {
-      documentId: created.documentId,
-      versionId: created.versionId,
-      versionNo: created.versionNo,
-      revision: created.revision,
-      status: created.status,
-      label: 'D01 · ' + created.documentId.slice(0, 8)
+      documentId: item.documentId,
+      versionId: item.versionId,
+      versionNo: item.versionNo,
+      revision: item.revision,
+      status: item.status,
+      label: documentName(item.title, item.createdAt),
+      title: item.title,
+      createdAt: item.createdAt,
+      canEdit: item.canEdit,
+      canGenerate: item.canGenerate,
+      canExport: item.canExport,
+      canManageGrants: item.canManageGrants
     };
   }
 
   async loadDocument(documentId: string, versionId: string): Promise<DocumentDetail> {
     const version = await this.api.readVersion(documentId, versionId);
     const elements: CandidateElement[] = [];
-    if (version.status === 'DRAFT' || version.status === 'CONFIRMED') {
+    if (version.courtForm !== true && (version.status === 'DRAFT' || version.status === 'CONFIRMED')) {
       for (const saved of version.elements ?? []) {
         elements.push({ code: saved.code, value: saved.value, source: { kind: saved.sourceKind }, pending: saved.pending });
       }

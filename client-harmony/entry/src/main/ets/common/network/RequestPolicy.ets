@@ -61,7 +61,8 @@ export function safeHeaderValue(headers: Record<string, string | string[] | unde
         return '';
       }
       found = true;
-      const value = headers[key];
+      const header = headers[key];
+      const value = Array.isArray(header) && header.length === 1 ? header[0] : header;
       if (typeof value !== 'string' || value.length > 4096 || /[\x00-\x1f\x7f]/.test(value)) {
         return '';
       }

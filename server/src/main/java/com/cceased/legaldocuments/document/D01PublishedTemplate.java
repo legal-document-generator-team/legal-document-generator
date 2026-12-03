@@ -54,6 +54,9 @@ public final class D01PublishedTemplate implements TemplateBinding {
         TemplateConfiguration configuration = find(connection, versionId).orElseThrow(() ->
                 new DocumentCommandException(DocumentCommandException.Code.TEMPLATE_NOT_APPLICABLE,
                         "Template not applicable"));
+        if (configuration.layout().courtForm() != null) {
+            return D01CourtContent.issues(configuration, content.elements(), true);
+        }
         Map<String, TemplateConfiguration.Field> fields = new HashMap<>();
         for (var field : configuration.fields()) fields.put(field.key(), field);
         Map<String, JsonNode> saved = new HashMap<>();

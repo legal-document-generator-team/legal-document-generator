@@ -202,8 +202,8 @@ export class D01FlowModel {
     const state: SessionState = await this.restorer.restore();
     this.sessionStateValue = state;
     if (state === 'authenticated') {
-      await this.loadDocuments();
       this.stepValue = 'documents';
+      await this.loadDocuments();
       return;
     }
     this.stepValue = 'login';
@@ -214,8 +214,8 @@ export class D01FlowModel {
     await this.deps.storage.write(result.accessToken);
     this.deps.sessionContext.setToken(result.accessToken);
     this.sessionStateValue = 'authenticated';
-    await this.loadDocuments();
     this.stepValue = 'documents';
+    await this.loadDocuments();
   }
 
   async logout(): Promise<void> {
@@ -229,8 +229,17 @@ export class D01FlowModel {
     await this.loadDocuments();
   }
 
-  async createDocument(): Promise<void> {
-    const created: DocumentSummary = await this.deps.documents.createDocument(this.deps.templateVersionId);
+  async clearExpiredSession(): Promise<boolean> {
+    if (this.sessionStateValue !== 'authenticated' || this.deps.sessionContext.getToken() !== '') return false;
+    this.resetFlow();
+    this.sessionStateValue = 'anonymous';
+    this.stepValue = 'login';
+    await this.restorer.onUnauthorized();
+    return true;
+  }
+
+  async createDocument(templateVersionId: string = this.deps.templateVersionId, title?: string): Promise<void> {
+    const created: DocumentSummary = await this.deps.documents.createDocument(templateVersionId, title);
     this.documentsValue = [created, ...this.documentsValue];
     await this.openDocument(created.documentId, created.versionId);
   }
@@ -243,7 +252,9 @@ export class D01FlowModel {
     const detail: DocumentDetail = await this.deps.documents.loadDocument(documentId, versionId);
     const selected: DocumentSummary = {
       documentId: documentId, versionId: versionId, versionNo: detail.versionNo ?? summary.versionNo,
-      revision: detail.revision, status: detail.status ?? summary.status, label: summary.label
+      revision: detail.revision, status: detail.status ?? summary.status, label: summary.label,
+      title: summary.title, createdAt: summary.createdAt, canEdit: summary.canEdit, canGenerate: summary.canGenerate,
+      canExport: summary.canExport, canManageGrants: summary.canManageGrants, courtForm: detail.courtForm
     };
     this.currentValue = selected;
     this.draft = new DraftEditSession(this.deps.draft, documentId, versionId,
@@ -262,10 +273,18 @@ export class D01FlowModel {
     this.selectedReviewerIdValue = '';
     if (selected.status === 'PENDING_REVIEW' || selected.status === 'APPROVED' || selected.status === 'REJECTED') {
       this.stepValue = 'done';
+    } else if (selected.courtForm === true) {
+      this.stepValue = 'draft';
     } else if (selected.status === 'CONFIRMED' && detail.currentSnapshotId !== undefined) {
       this.snapshotIdValue = detail.currentSnapshotId;
       this.stepValue = 'elements';
-      await this.loadReviewers();
+      if (detail.activeGenerationTaskId !== undefined) {
+        this.tracker = this.newGenerationTracker();
+        this.tracker.resume(detail.activeGenerationTaskId);
+        this.stepValue = 'generating';
+      } else if (selected.canGenerate !== false) {
+        await this.loadReviewers();
+      }
     } else {
       this.stepValue = 'draft';
     }
@@ -399,7 +418,7 @@ export class D01FlowModel {
     const result = await this.confirmation.confirm();
     this.draft?.adoptRevision(result.revision);
     this.snapshotIdValue = result.snapshotId;
-    await this.loadReviewers();
+    if (this.currentValue?.canGenerate !== false) await this.loadReviewers();
     this.stepValue = 'elements';
   }
 
@@ -449,9 +468,7 @@ export class D01FlowModel {
       throw new Error('请先确认要素并选择审核人');
     }
     if (this.tracker === null) {
-      this.tracker = new GenerationTaskTracker(this.deps.generation,
-        this.currentValue.documentId, this.currentValue.versionId, this.snapshotIdValue,
-        () => this.snapshotIdValue !== '', this.draft?.revision);
+      this.tracker = this.newGenerationTracker();
     }
     await this.tracker.submit(this.selectedReviewerIdValue, this.deps.idempotencyKey());
     this.stepValue = 'generating';
@@ -465,6 +482,8 @@ export class D01FlowModel {
     if (this.tracker.state === 'succeeded') {
       if (this.currentValue !== null) this.currentValue.status = 'PENDING_REVIEW';
       this.stepValue = 'done';
+    } else if (this.tracker.canRetry() && this.currentValue?.canGenerate !== false && this.reviewersValue.length === 0) {
+      await this.loadReviewers();
     }
   }
 
@@ -472,6 +491,7 @@ export class D01FlowModel {
     if (this.tracker === null) {
       throw new Error('尚未提交生成任务');
     }
+    if (this.selectedReviewerIdValue === '') throw new Error('请先选择审核人');
     await this.tracker.retry(this.selectedReviewerIdValue, this.deps.idempotencyKey());
     this.stepValue = 'generating';
   }
@@ -497,7 +517,7 @@ export class D01FlowModel {
     this.documentsValue = await this.deps.documents.listDocuments();
   }
 
-  private async loadReviewers(): Promise<void> {
+  async loadReviewers(): Promise<void> {
     if (this.currentValue === null) {
       return;
     }
@@ -506,6 +526,13 @@ export class D01FlowModel {
     if (this.deps.manualReview === undefined && this.reviewersValue.length > 0 && this.selectedReviewerIdValue === '') {
       this.selectedReviewerIdValue = this.reviewersValue[0].reviewerId;
     }
+  }
+
+  private newGenerationTracker(): GenerationTaskTracker {
+    const document = this.currentValue;
+    if (document === null) throw new Error('尚未打开文书');
+    return new GenerationTaskTracker(this.deps.generation, document.documentId, document.versionId,
+      this.snapshotIdValue, () => this.snapshotIdValue !== '', this.draft?.revision);
   }
 
   private newValidationGate(documentId: string, versionId: string): DraftValidationGate {

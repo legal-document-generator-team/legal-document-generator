@@ -42,7 +42,11 @@ const documentApi = await load('main/DocumentApi.ets', {
   "'./ElementReviewModel'": `'${element.url}'`
 });
 
+const display = await load('main/D01Display.ets');
+
 const adapters = await load('main/D01ApiAdapters.ets', {
+  "'./D01Display'": `'${display.url}'`,
+  "'./SessionRestorer'": `'${session.url}'`,
   "'./DocumentApi'": `'${documentApi.url}'`,
   "'./DraftEditSession'": `'${draft.url}'`,
   "'./DraftValidationGate'": `'${validation.url}'`,
@@ -107,8 +111,8 @@ test('the document adapter maps a created document to the page summary shape', a
   const created = await docs.createDocument('tpl-d01-v1');
   assert.equal(created.documentId, 'doc-1');
   assert.equal(created.versionId, 'ver-1');
-  assert.match(created.label, /D01/);
-  assert.deepEqual(JSON.parse(requests[1].jsonBody), { templateVersionId: 'tpl-d01-v1' });
+  assert.equal(created.label, '民间借贷纠纷民事起诉状');
+  assert.deepEqual(JSON.parse(requests[0].jsonBody), { templateVersionId: 'tpl-d01-v1' });
 });
 
 test('the draft adapter replaces the element set through PATCH', async () => {
@@ -166,4 +170,35 @@ test('the generation adapter forwards the idempotency key and reads task status'
   assert.equal(requests[0].idempotencyKey, 'idem-1');
   const status = await gen.getTaskStatus('task-1');
   assert.equal(status.status, 'RUNNING');
+});
+
+test('a title travels with the selected template and server metadata supplies the page label', async () => {
+  const { api, requests } = makeApi(async () => jsonResponse({ data: {
+    documentId: 'internal-doc', versionId: 'internal-version', versionNo: 1,
+    revision: 0, status: 'DRAFT', title: '借款材料整理', createdAt: '2026-12-03T02:00:00Z'
+  } }, 201));
+  const docs = new adapters.module.D01ApiDocumentGateway(api, new adapters.module.D01ApiDraftGateway(api));
+  const created = await docs.createDocument('template-1', '借款材料整理');
+  assert.equal(created.label, '借款材料整理');
+  assert.equal(created.canEdit, true);
+  assert.deepEqual(JSON.parse(requests[0].jsonBody), { templateVersionId: 'template-1', title: '借款材料整理' });
+});
+
+test('the managed list passes its cursor and a grant sends the login name only in the protected body', async () => {
+  const { api, requests } = makeApi(async (request) => request.method === 'GET' ?
+    jsonResponse({ data: { documents: [], nextCursor: null, canReadAudit: false } }) :
+    jsonResponse({ data: { active: true, changed: false } }));
+  const page = await api.listManagedDocuments('next');
+  assert.deepEqual(page.documents, []);
+  const document = '10000000-0000-4000-8000-000000000001';
+  assert.equal(await api.setDocumentGrantByLogin(document, '账号甲', 'VIEW', true), false);
+  assert.equal(requests[0].url, 'https://example.test/api/v1/admin/documents?cursor=next');
+  assert.equal(requests[1].url, 'https://example.test/api/v1/admin/documents/' + document + '/grants/by-login/VIEW');
+  assert.deepEqual(JSON.parse(requests[1].jsonBody), { loginName: '账号甲', active: true });
+});
+
+test('the formal session adapter delivers an expired stored session as a typed 401', async () => {
+  const { api } = makeApi(async () => jsonResponse({ error: { code: 'UNAUTHENTICATED' } }, 401));
+  const auth = new adapters.module.D01ApiAuthGateway(api);
+  await assert.rejects(auth.getMe(), (error) => error instanceof session.module.SessionFailure && error.status === 401);
 });

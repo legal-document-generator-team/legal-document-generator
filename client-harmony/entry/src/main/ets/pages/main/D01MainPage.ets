@@ -1,3 +1,5 @@
+import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 import { D01FlowModel } from '../../common/main/D01FlowModel';
 import { D01DocumentGrantPage } from '../admin/D01DocumentGrantPage';
 import type { DocumentSummary, FormField, ReviewerSummary } from '../../common/main/D01FlowContracts';
@@ -5,19 +7,13 @@ import type { ReviewedElement } from '../../common/main/ElementReviewModel';
 import type { ValidationIssue } from '../../common/main/DraftValidationGate';
 import type { SessionContext } from '../../common/main/SessionRestorer';
 import { ApiClient, MemorySession } from '../../common/network/ApiClient';
-import { HarmonyHttpTransport } from '../../common/network/HarmonyHttpTransport';
-import { DocumentApi } from '../../common/main/DocumentApi';
-import type { ReviewTask } from '../../common/main/DocumentApi';
-import { util } from '@kit.ArkTS';
+import { HarmonyHttpTransport, TransportFailure } from '../../common/network/HarmonyHttpTransport';
+import { ApiFailure, DocumentApi } from '../../common/main/DocumentApi';
+import type { PublishedTemplateChoice, ReviewTask } from '../../common/main/DocumentApi';
 import { HarmonyAssetSessionStorage } from '../../common/storage/HarmonyAssetSessionStorage';
 import {
-  D01ApiAuthGateway,
-  D01ApiConfirmationGateway,
-  D01ApiDocumentGateway,
-  D01ApiDraftGateway,
-  D01ApiExportGateway,
-  D01ApiGenerationGateway,
-  D01ApiValidationGateway
+  D01ApiAuthGateway, D01ApiConfirmationGateway, D01ApiDocumentGateway, D01ApiDraftGateway,
+  D01ApiExportGateway, D01ApiGenerationGateway, D01ApiValidationGateway
 } from '../../common/main/D01ApiAdapters';
 import { ExportDownload } from '../../common/main/ExportDownload';
 import { HarmonyFileStore } from '../../common/storage/HarmonyFileStore';
@@ -79,43 +75,40 @@ export struct D01MainPage {
   origin: string = '';
   private activeModel: D01FlowModel | null = null;
   @State private step: string = 'login';
-  @State private sessionState: string = 'unknown';
+  @State private page: string = 'documents';
+  @State private busy: boolean = false;
+  @State private restoring: boolean = false;
+  @State private errorText: string = '';
+  @State private loginName: string = '';
+  @State private password: string = '';
   @State private documents: DocumentSummary[] = [];
-  @State private currentLabel: string = '';
+  @State private current: DocumentSummary | null = null;
+  @State private templates: PublishedTemplateChoice[] = [];
+  @State private canManage: boolean = false;
+  @State private templateIndex: number = 0;
+  @State private title: string = '';
+  @State private documentQuery: string = '';
   @State private draftText: string = '';
   @State private draftState: string = 'saved';
-  @State private draftError: string = '';
   @State private elements: ReviewedElement[] = [];
   @State private formFields: FormField[] = [];
   @State private pendingCodes: string[] = [];
   @State private validationState: string = 'unchecked';
   @State private issues: ValidationIssue[] = [];
-  @State private validationError: string = '';
-  @State private snapshotId: string = '';
+  @State private elementsDirty: boolean = false;
+  @State private elementsSaved: boolean = false;
+  @State private confirmed: boolean = false;
   @State private reviewers: ReviewerSummary[] = [];
   @State private selectedReviewerId: string = '';
   @State private canGenerate: boolean = false;
   @State private canSubmitReview: boolean = false;
   @State private generationState: string = 'idle';
-  @State private failureCode: string = '';
-  @State private statusText: string = '';
-  @State private tone: string = 'normal';
-  @State private errorText: string = '';
-  @State private configError: string = '';
   @State private downloadStage: string = 'idle';
-  @State private downloadFilename: string = '';
-  @State private downloadBytes: number = 0;
-  @State private downloadError: string = '';
-  @State private downloadRequestId: string = '';
-  private api: DocumentApi | null = null;
-  @State private busy: boolean = false;
-  @State private loginName: string = '';
-  @State private loginPassword: string = '';
-  @State private reviewOpen: boolean = false;
-  @State private grantPageOpen: boolean = false;
-  private grantDocumentId: string = '';
-  @State private reviewTasks: ReviewTask[] = [];
-  @State private selectedReview: ReviewTask | null = null;
+  @State private downloadMessage: string = '';
+  @State private tasks: ReviewTask[] = [];
+  @State private taskCursor: string = '';
+  @State private reviewLoaded: boolean = false;
+  @State private selectedTask: ReviewTask | null = null;
   @State private reviewBody: string = '';
   @State private reviewRevision: number = 0;
   @State private reviewOpinion: string = '';
@@ -140,25 +133,38 @@ export struct D01MainPage {
     this.restoreSession();
   }
 
-  private async restoreSession(): Promise<void> {
+  private async restore(): Promise<void> {
+    this.restoring = true;
     await this.perform(async () => {
       await this.requireModel().restore();
     });
   }
 
-  private async perform(action: () => Promise<void>): Promise<void> {
-    if (this.busy) {
-      return;
-    }
+  private flow(): D01FlowModel {
+    if (this.model === null) throw new Error('服务尚未配置');
+    return this.model;
+  }
+
+  private async perform(action: () => Promise<void>, fallback: string, login: boolean = false): Promise<void> {
+    if (this.busy) return;
     this.busy = true;
     this.errorText = '';
     try {
       await action();
     } catch (error) {
-      this.errorText = error instanceof Error ? error.message : '操作失败';
+      if (error instanceof ApiFailure) {
+        this.errorText = login && error.status === 401 ? '登录账号或密码有误，请核对后重试。' :
+          errorLabel(error.status, error.code, fallback);
+      } else if (error instanceof TransportFailure) {
+        this.errorText = error.reason === 'certificate' ? '无法验证服务证书，请联系服务管理员。' :
+          '无法连接服务，请检查网络后重试。';
+      } else {
+        this.errorText = fallback;
+      }
     } finally {
-      this.busy = false;
+      await this.checkSession();
       this.sync();
+      this.busy = false;
     }
   }
 
@@ -200,7 +206,6 @@ export struct D01MainPage {
     if (this.tone === 'warning') {
       return Color.Orange;
     }
-    return Color.Green;
   }
 
   private async doLogin(): Promise<void> {
@@ -217,7 +222,7 @@ export struct D01MainPage {
     });
   }
 
-  private async doRefreshDocuments(): Promise<void> {
+  private async login(): Promise<void> {
     await this.perform(async () => {
       await this.requireModel().refreshDocuments();
     });
@@ -233,7 +238,7 @@ export struct D01MainPage {
     await this.perform(async () => {
       await this.requireModel().openDocument(documentId, versionId);
       this.resetDownload();
-    });
+    }, '暂时无法打开新文书，请刷新列表确认是否已创建。');
   }
 
   private async doSaveDraft(): Promise<void> {
@@ -296,49 +301,55 @@ export struct D01MainPage {
     });
   }
 
-  private async openReviews(): Promise<void> {
-    await this.perform(async () => {
-      const api = this.api;
-      if (api === null) return;
-      this.reviewOpen = true;
-      this.selectedReview = null;
-      this.reviewTasks = [];
-      const tasks: ReviewTask[] = [];
-      let cursor = '';
-      do {
-        const page = await api.listReviewTasks(cursor);
-        for (const task of page.tasks) tasks.push(task);
-        const next = page.nextCursor ?? '';
-        if (next !== '' && next === cursor) throw new Error('审核待办返回了重复游标');
-        cursor = next;
-      } while (cursor !== '');
-      this.reviewTasks = tasks;
-    });
+  private showReviews(): void {
+    this.page = 'reviews';
+    this.tasks = [];
+    this.taskCursor = '';
+    this.reviewLoaded = false;
+    this.selectedTask = null;
+    this.reviewResult = '';
+    this.perform(async () => { await this.loadReviewPage(''); }, '待办读取失败，请刷新后重试。');
   }
 
-  private async openReview(task: ReviewTask): Promise<void> {
-    await this.perform(async () => {
+  private openReview(task: ReviewTask): void {
+    this.perform(async () => {
       const api = this.api;
       if (api === null) return;
       const version = await api.readVersion(task.documentId, task.versionId);
       if (version.status !== 'PENDING_REVIEW' || version.body === null || version.body.trim() === '') {
-        throw new Error('待审正文不可用，请刷新待办');
+        this.errorText = '这份文书已处理或暂时无法读取，请刷新待办。';
+        return;
       }
       this.reviewBody = version.body;
       this.reviewRevision = version.revision;
       this.reviewOpinion = '';
-      this.selectedReview = task;
-    });
+      this.selectedTask = task;
+      this.reviewResult = '';
+    }, '暂时无法打开待审正文，请刷新待办。');
   }
 
-  private async decideReview(decision: string): Promise<void> {
-    let recorded = false;
-    await this.perform(async () => {
-      const api = this.api;
-      const task = this.selectedReview;
-      if (api === null || task === null) return;
-      await api.decideReview(task.reviewTaskId, this.reviewRevision, decision, this.reviewOpinion.trim());
-      this.selectedReview = null;
+  private decideReview(decision: string): void {
+    const task = this.selectedTask;
+    const api = this.api;
+    if (task === null || api === null) return;
+    const opinion = this.reviewOpinion.trim();
+    if (decision === 'REJECTED' && opinion === '') return;
+    this.perform(async () => {
+      try {
+        await api.decideReview(task.reviewTaskId, this.reviewRevision, decision, opinion);
+      } catch (error) {
+        if (error instanceof ApiFailure && (error.status === 403 || error.status === 404 || error.status === 409)) {
+          this.selectedTask = null;
+          this.reviewBody = '';
+          this.tasks = [];
+          this.taskCursor = '';
+          this.reviewLoaded = false;
+        }
+        if (error instanceof Error) throw error;
+        throw new Error('审核提交失败');
+      }
+      this.reviewResult = decision === 'APPROVED' ? '已通过审核。' : '已退回修改。';
+      this.selectedTask = null;
       this.reviewBody = '';
       this.reviewOpinion = '';
       recorded = true;
@@ -399,11 +410,28 @@ export struct D01MainPage {
   }
 
   private resetDownload(): void {
+    this.download = null;
+    this.fileStore = null;
     this.downloadStage = 'idle';
-    this.downloadError = '';
-    this.downloadFilename = '';
-    this.downloadBytes = 0;
-    this.downloadRequestId = '';
+    this.downloadMessage = '';
+  }
+
+  private startDownload(): void {
+    const current = this.current;
+    const api = this.api;
+    if (current === null || api === null || !current.canExport || current.status !== 'APPROVED') return;
+    this.perform(async () => {
+      const download = new ExportDownload(new D01ApiExportGateway(api), current.documentId, current.versionId);
+      this.download = download;
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      this.fileStore = new HarmonyFileStore(context, D01_NAME + '-' + versionLabel(current.versionNo) + '.docx');
+      this.downloadStage = 'downloading';
+      this.downloadMessage = '正在下载文书…';
+      await download.download();
+      this.downloadStage = download.stage;
+      this.downloadMessage = download.stage === 'downloaded' ? '下载完成，请选择保存位置。' :
+        '下载失败，请确认审核和授权状态后重试。';
+    }, '下载失败，请稍后重试。');
   }
 
   private doBack(): void {
@@ -412,34 +440,27 @@ export struct D01MainPage {
     this.sync();
   }
 
-  private openDocumentGrants(documentId: string = ''): void {
-    this.grantDocumentId = documentId;
-    this.grantPageOpen = true;
+  private openDownload(): void {
+    const download = this.download;
+    const store = this.fileStore;
+    if (download === null || store === null) return;
+    this.perform(async () => {
+      await download.open(store);
+      this.downloadStage = download.stage;
+      this.downloadMessage = download.stage === 'opened' ? '已交给文档应用打开。' :
+        '文件已保存，暂时无法打开。请确认设备有可用的文档应用。';
+    }, '文件已保存，打开失败。');
   }
 
-  build() {
-    Column() {
-      if (this.configError !== '') {
-        this.configErrorView()
-      } else if (this.sessionState !== 'authenticated') {
-        this.loginView()
-      } else if (this.grantPageOpen) {
-        D01DocumentGrantPage({
-          api: this.api, initialDocumentId: this.grantDocumentId,
-          onClose: () => { this.grantPageOpen = false; }
-        })
-      } else if (this.reviewOpen) {
-        this.reviewerView()
-      } else if (this.step === 'documents') {
-        this.documentsView()
-      } else {
-        this.documentView()
+  @Builder
+  header(title: string, back: boolean) {
+    Row({ space: 12 }) {
+      Text(title).fontSize(26).fontWeight(FontWeight.Bold).fontColor(INK).layoutWeight(1)
+      if (back) {
+        Button('返回', { type: ButtonType.Normal }).fontColor(GREEN).backgroundColor(Color.Transparent)
+          .height(44).enabled(!this.busy).onClick(() => { this.goBack(); })
       }
-    }
-    .width('100%')
-    .height('100%')
-    .padding(16)
-    .backgroundColor('#F4F5F7')
+    }.width('100%')
   }
 
   @Builder
@@ -455,8 +476,6 @@ export struct D01MainPage {
         .fontSize(12)
         .fontColor(Color.Gray)
     }
-    .width('100%')
-    .padding({ top: 48 })
   }
 
   @Builder
@@ -502,124 +521,71 @@ export struct D01MainPage {
   }
 
   @Builder
-  documentsView() {
-    Column({ space: 12 }) {
+  documentsPage() {
+    Column({ space: 16 }) {
       Row({ space: 8 }) {
-        Text('我的文书')
-          .fontSize(20)
-          .fontWeight(FontWeight.Bold)
-          .layoutWeight(1)
-        Button('刷新').enabled(!this.busy).onClick(() => {
-          this.doRefreshDocuments();
-        })
-        Button('退出').enabled(!this.busy).onClick(() => {
-          this.doLogout();
-        })
+        Text('我的文书').fontSize(32).fontWeight(FontWeight.Bold).fontColor(INK).layoutWeight(1)
+        Button('退出登录', { type: ButtonType.Normal }).fontColor(GREEN).backgroundColor(Color.Transparent)
+          .height(44).enabled(!this.busy).onClick(() => { this.logout(); })
+      }.width('100%')
+      if (this.templates.length > 0) {
+        Button('新建文书').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+          .onClick(() => { this.page = 'new'; this.templateIndex = 0; this.errorText = ''; })
       }
-      .width('100%')
-
-      if (this.api !== null) {
-        Row({ space: 8 }) {
-          Button('审核待办').layoutWeight(1).backgroundColor('#226254').enabled(!this.busy)
-            .onClick(() => { this.openReviews(); })
-          Button('文书授权').layoutWeight(1).enabled(!this.busy)
-            .onClick(() => { this.openDocumentGrants(); })
+      Row({ space: 10 }) {
+        Button('审核待办', { type: ButtonType.Normal }).height(46).layoutWeight(1)
+          .fontColor(GREEN).backgroundColor('#E4EBE4').enabled(!this.busy)
+          .onClick(() => { this.showReviews(); })
+        if (this.canManage) {
+          Button('文书授权', { type: ButtonType.Normal }).height(46).layoutWeight(1)
+            .fontColor(GREEN).backgroundColor('#E4EBE4').enabled(!this.busy)
+            .onClick(() => { this.page = 'grants'; })
         }
-        .width('100%')
+      }.width('100%')
+      Row({ space: 10 }) {
+        TextInput({ placeholder: '查找文书名称或状态', text: this.documentQuery })
+          .height(46).layoutWeight(1).onChange((value: string) => { this.documentQuery = value; })
+        Button('刷新', { type: ButtonType.Normal }).height(44).fontColor(GREEN).backgroundColor(Color.Transparent)
+          .enabled(!this.busy).onClick(() => { this.refreshWorkspace(); })
+      }.width('100%')
+      this.feedback()
+      if (this.busy) {
+        Text('正在加载文书…').fontSize(14).fontColor(MUTED)
+      } else if (this.documents.length === 0 && this.errorText === '') {
+        Text(this.templates.length > 0 ? '暂无文书。点击「新建文书」开始填写。' : '暂无可查看的文书。')
+          .fontSize(15).fontColor(MUTED).padding(16)
+      } else if (this.shownDocuments().length === 0 && this.errorText === '') {
+        Text('没有找到符合条件的文书。').fontSize(15).fontColor(MUTED).padding(16)
       }
-
-      Button('新建 D01 文书')
-        .width('100%')
-        .enabled(!this.busy)
-        .onClick(() => {
-          this.doCreateDocument();
-        })
-
-      if (this.errorText !== '') {
-        Text(this.errorText).fontSize(13).fontColor(Color.Red)
-      }
-
-      List({ space: 8 }) {
-        ForEach(this.documents, (document: DocumentSummary) => {
-          ListItem() {
-            Column({ space: 4 }) {
-              Text(document.label)
-                .fontSize(16)
-                .fontWeight(FontWeight.Medium)
-              Text('版本 ' + document.versionNo.toString() + ' · ' + document.status)
-                .fontSize(12)
-                .fontColor(Color.Gray)
-            }
-            .alignItems(HorizontalAlign.Start)
-            .padding(12)
-            .width('100%')
-            .backgroundColor(Color.White)
-            .borderRadius(8)
-          }
-          .onClick(() => {
-            this.doOpenDocument(document.documentId, document.versionId);
-          })
-        }, (document: DocumentSummary) => document.documentId)
-      }
-      .width('100%')
-      .layoutWeight(1)
-    }
-    .width('100%')
-    .height('100%')
+      ForEach(this.shownDocuments(), (doc: DocumentSummary) => {
+        Button({ type: ButtonType.Normal }) {
+          Row({ space: 10 }) {
+            Column({ space: 6 }) {
+              Text(doc.label).fontSize(17).fontWeight(FontWeight.Medium).fontColor(INK)
+              Text(versionLabel(doc.versionNo) + (!doc.title || displayTime(doc.createdAt) === '' ? '' :
+                ' · ' + displayTime(doc.createdAt))).fontSize(13).fontColor(MUTED)
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+            Text(documentState(doc.status)).fontSize(13).fontColor(GREEN)
+          }.padding(15).width('100%')
+        }.width('100%').constraintSize({ minHeight: 62 }).borderRadius(12).backgroundColor(Color.White)
+          .enabled(!this.busy).onClick(() => { this.openDocument(doc); })
+      }, (doc: DocumentSummary): string => doc.documentId)
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
-  reviewerView() {
-    Column({ space: 12 }) {
-      Row({ space: 8 }) {
-        Text(this.selectedReview === null ? '我的审核待办' : '核对待审正文')
-          .fontSize(20).fontWeight(FontWeight.Bold).layoutWeight(1)
-        Button('返回').enabled(!this.busy).onClick(() => {
-          if (this.selectedReview !== null) {
-            this.selectedReview = null;
-            this.reviewBody = '';
-            this.reviewOpinion = '';
-          } else {
-            this.closeReviews();
-          }
-        })
-        Button('刷新').enabled(!this.busy).onClick(() => { this.openReviews(); })
-      }
-      .width('100%')
-      if (this.errorText !== '') {
-        Text(this.errorText).fontSize(13).fontColor(Color.Red)
-      }
-      if (this.selectedReview === null) {
-        if (this.reviewTasks.length === 0 && !this.busy) {
-          Text('暂无分配给你的待审文书').fontColor('#365653').fontSize(14)
-        }
-        List({ space: 8 }) {
-          ForEach(this.reviewTasks, (task: ReviewTask) => {
-            ListItem() {
-              Button('D01 · ' + task.documentId.slice(0, 8) + ' · 版本 ' + task.versionNo.toString())
-                .width('100%').backgroundColor('#226254').enabled(!this.busy)
-                .onClick(() => { this.openReview(task); })
-            }
-          }, (task: ReviewTask) => task.reviewTaskId)
-        }
-        .width('100%').layoutWeight(1)
-      } else {
-        Scroll() {
-          Text(this.reviewBody).width('100%').fontSize(15).lineHeight(24).padding(16).backgroundColor(Color.White)
-        }
-        .width('100%').layoutWeight(1)
-        TextArea({ placeholder: '审核意见（退回时必填）', text: this.reviewOpinion })
-          .height(80).onChange((value: string) => { this.reviewOpinion = value; })
-        Row({ space: 12 }) {
-          Button('通过此版本').backgroundColor('#226254').enabled(!this.busy)
-            .onClick(() => { this.decideReview('APPROVED'); })
-          Button('退回修改').enabled(!this.busy && this.reviewOpinion.trim() !== '')
-            .onClick(() => { this.decideReview('REJECTED'); })
-        }
-        .width('100%')
-      }
-    }
-    .width('100%').height('100%')
+  newPage() {
+    this.header('新建文书', true)
+    Text('文书类型').fontSize(15).fontColor(INK)
+    Select(this.templates.map((_template: PublishedTemplateChoice): SelectOption => ({ value: D01_NAME })))
+      .selected(this.templateIndex).value(D01_NAME).width('100%')
+      .onSelect((index: number) => { this.templateIndex = index; })
+    Text('文书名称（选填）').fontSize(15).fontColor(INK)
+    TextInput({ placeholder: '例如：借款材料整理', text: this.title }).height(50)
+      .onChange((value: string) => { this.title = value; this.errorText = ''; })
+    this.feedback()
+    Button('创建并填写').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+      .onClick(() => { this.createDocument(); })
   }
 
   @Builder
@@ -646,34 +612,36 @@ export struct D01MainPage {
             if (current !== null) this.openDocumentGrants(current.documentId);
           })
       }
-
-      if (this.errorText !== '') {
-        Text(this.errorText).fontSize(13).fontColor(Color.Red)
+      ForEach(this.tasks, (task: ReviewTask) => {
+        Button({ type: ButtonType.Normal }) {
+          Column({ space: 6 }) {
+            Text(documentName(task.title, task.createdAt)).fontSize(17).fontColor(INK)
+            Text(versionLabel(task.versionNo) + ' · ' + documentState(task.versionStatus ?? 'PENDING_REVIEW') +
+              (!task.title || displayTime(task.createdAt) === '' ? '' : ' · ' + displayTime(task.createdAt)))
+              .fontSize(13).fontColor(MUTED)
+          }.width('100%').alignItems(HorizontalAlign.Start).padding(14)
+        }.width('100%').constraintSize({ minHeight: 62 }).borderRadius(12).backgroundColor(Color.White)
+          .enabled(!this.busy).onClick(() => { this.openReview(task); })
+      }, (task: ReviewTask): string => task.reviewTaskId)
+      if (this.taskCursor !== '') {
+        Button('加载更多待办').enabled(!this.busy)
+          .onClick(() => { this.perform(async () => { await this.loadReviewPage(this.taskCursor); }, '待办读取失败，请重试。'); })
       }
-
-      Scroll() {
-        Column({ space: 10 }) {
-          if (this.step === 'draft') {
-            this.draftView()
-          }
-          if (this.step === 'elements') {
-            this.elementsView()
-          }
-          if (this.step === 'generating') {
-            this.generatingView()
-          }
-          if (this.step === 'done') {
-            this.doneView()
-          }
-        }
-        .width('100%')
-        .padding({ bottom: 32 })
-      }
-      .width('100%')
-      .layoutWeight(1)
+    } else {
+      Text(documentName(this.selectedTask.title, this.selectedTask.createdAt)).fontSize(21).fontColor(INK)
+      Text(versionLabel(this.selectedTask.versionNo)).fontSize(14).fontColor(MUTED)
+      Text(this.reviewBody).fontSize(16).lineHeight(25).width('100%').padding(16)
+        .backgroundColor(Color.White).borderRadius(12)
+      Text('审核意见（退回时必填）').fontSize(15).fontColor(INK)
+      TextArea({ placeholder: '请填写审核意见', text: this.reviewOpinion }).height(96)
+        .enabled(!this.busy).onChange((value: string) => { this.reviewOpinion = value; })
+      Row({ space: 12 }) {
+        Button('通过').height(48).layoutWeight(1).backgroundColor(GREEN).enabled(!this.busy)
+          .onClick(() => { this.decideReview('APPROVED'); })
+        Button('退回修改').height(48).layoutWeight(1).backgroundColor('#E4EBE4').fontColor(GREEN)
+          .enabled(!this.busy && this.reviewOpinion.trim() !== '').onClick(() => { this.decideReview('REJECTED'); })
+      }.width('100%')
     }
-    .width('100%')
-    .height('100%')
   }
 
   @Builder
@@ -703,7 +671,11 @@ export struct D01MainPage {
         .width('100%')
         .enabled(!this.busy && this.requireModel().canExtract)
         .onClick(() => {
-          this.doExtract();
+          this.perform(async () => {
+            await this.flow().extract();
+            this.elementsDirty = false;
+            this.elementsSaved = false;
+          }, '暂时无法提取信息，请稍后重试。');
         })
       Button('手工录入要素')
         .width('100%')
@@ -713,18 +685,25 @@ export struct D01MainPage {
         .fontSize(12)
         .fontColor(Color.Gray)
     }
-    .width('100%')
+    if (this.elements.length > 0) {
+      Button('查看已保存的信息', { type: ButtonType.Normal })
+        .height(44).backgroundColor('#E4EBE4').fontColor(GREEN).enabled(!this.busy && this.draftState === 'saved')
+        .onClick(() => { this.flow().resumeElementReview(); this.sync(); })
+    }
   }
 
   @Builder
-  elementsView() {
-    Column({ space: 10 }) {
-      Text('候选要素核对').fontSize(15).fontWeight(FontWeight.Medium)
-      if (this.pendingCodes.length > 0) {
-        Text('待补充：' + this.pendingCodes.join('、'))
-          .fontSize(12)
-          .fontColor(Color.Orange)
+  elementsPage() {
+    Text(this.confirmed ? '选择审核人并生成' : '核对信息').fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
+    if (this.confirmed) {
+      if (this.current?.canGenerate) {
+        this.reviewerPicker()
+        Button('生成并送审').height(48).width('100%').backgroundColor(GREEN)
+          .enabled(!this.busy && this.selectedReviewer !== '')
+          .onClick(() => { this.perform(async () => { await this.flow().generate(); }, '暂时无法发起生成，请稍后重试。'); })
       }
+    } else {
+      Text('请逐项核对，补充缺失的信息。').fontSize(15).fontColor(MUTED)
       ForEach(this.elements, (element: ReviewedElement) => {
         Column({ space: 4 }) {
           Row({ space: 8 }) {
@@ -783,7 +762,11 @@ export struct D01MainPage {
           .width('100%')
           .enabled(!this.busy && this.requireModel().canConfirm)
           .onClick(() => {
-            this.doConfirm();
+            this.perform(async () => {
+              await this.flow().saveElements();
+              this.elementsDirty = false;
+              this.elementsSaved = true;
+            }, '暂时无法保存核对信息，输入已保留。');
           })
       } else {
         Text('已确认快照：' + this.snapshotId)
@@ -808,7 +791,12 @@ export struct D01MainPage {
           .width('100%')
           .enabled(!this.busy && this.canGenerate)
           .onClick(() => {
-            this.doGenerate();
+            this.perform(async () => {
+              const model = this.flow();
+              await model.validate();
+              this.elementsDirty = false;
+              await model.confirm();
+            }, '请核对下方提示，或稍后重试。');
           })
         Button('提交人工审核')
           .width('100%')
@@ -822,7 +810,6 @@ export struct D01MainPage {
           .fontColor(Color.Gray)
       }
     }
-    .width('100%')
   }
 
   @Builder
@@ -847,7 +834,6 @@ export struct D01MainPage {
       }
       .width('100%')
     }
-    .width('100%')
   }
 
   @Builder
@@ -872,21 +858,67 @@ export struct D01MainPage {
       if (this.downloadError !== '') {
         Text(this.downloadError).fontSize(12).fontColor(Color.Red)
       }
-      if (this.downloadFilename !== '') {
-        Text('文件：' + this.downloadFilename + '（' + this.downloadBytes.toString()
-          + ' 字节，阶段：' + this.downloadStage + '）')
-          .fontSize(12)
-          .fontColor(Color.Gray)
+      if (this.downloadStage === 'downloaded') {
+        Button('保存文件').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+          .onClick(() => { this.saveDownload(); })
       }
-      if (this.downloadRequestId !== '') {
-        Text('下载请求 ' + this.downloadRequestId).fontSize(12).fontColor(Color.Gray)
+      if (this.downloadStage === 'saved') {
+        Button('打开文件').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+          .onClick(() => { this.openDownload(); })
       }
-      Button('返回文书列表')
-        .width('100%')
-        .onClick(() => {
-          this.doBack();
-        })
+      if (this.downloadMessage !== '') Text(this.downloadMessage).fontSize(15).fontColor(MUTED)
     }
-    .width('100%')
+  }
+
+  @Builder
+  documentPage() {
+    this.header(this.current?.label ?? '文书详情', true)
+    if (this.current !== null) {
+      Text(versionLabel(this.current.versionNo) + ' · ' + documentState(this.current.status))
+        .fontSize(14).fontColor(MUTED)
+    }
+    this.feedback()
+    if (this.busy) Text('正在处理…').fontSize(14).fontColor(MUTED)
+    if (this.current !== null && this.current.courtForm === true &&
+      (this.current.status === 'DRAFT' || this.current.status === 'CONFIRMED')) {
+      D01CourtFormEditor({ api: this.api, documentId: this.current.documentId, versionId: this.current.versionId,
+        submitted: () => { this.refreshCurrent(); } })
+    } else if (this.step === 'draft') {
+      this.draftPage()
+    } else if (this.step === 'elements') {
+      this.elementsPage()
+    } else if (this.step === 'generating') {
+      this.progressPage()
+    } else {
+      this.resultPage()
+    }
+  }
+
+  build() {
+    Column() {
+      if (this.sessionState === 'authenticated' && this.page === 'grants') {
+        D01DocumentGrantPage({ api: this.api, onClose: () => { this.goBack(); },
+          onUnauthorized: () => { this.perform(async () => {}, '请重新登录。'); },
+          onBusyChange: (busy: boolean) => { this.grantBusy = busy; } })
+      } else {
+        Scroll() {
+          Column({ space: 16 }) {
+            if (this.sessionState !== 'authenticated') {
+              this.loginPage()
+            } else if (this.page === 'new') {
+              this.newPage()
+            } else if (this.page === 'reviews') {
+              this.reviewsPage()
+            } else if (this.step === 'documents') {
+              this.documentsPage()
+            } else {
+              this.documentPage()
+            }
+          }.width('100%').constraintSize({ maxWidth: 760 }).alignItems(
+            this.sessionState === 'authenticated' ? HorizontalAlign.Start : HorizontalAlign.Center)
+            .padding({ left: 20, right: 20, top: 22, bottom: 28 })
+        }.align(Alignment.Top).width('100%').height('100%')
+      }
+    }.width('100%').height('100%').backgroundColor(PAPER)
   }
 }

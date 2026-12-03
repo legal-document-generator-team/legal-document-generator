@@ -57,8 +57,13 @@ public final class SyntheticDatabase implements AutoCloseable {
                 getClass().getResourceAsStream("/auth-schema.sql"), StandardCharsets.UTF_8)) {
             RunScript.execute(keepAlive, input);
         }
+        execute("ALTER TABLE DOCUMENT ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL");
         for (String ddl : BUSINESS_SCHEMA) {
             execute(ddl);
+        }
+        try (var migration = new InputStreamReader(
+                getClass().getResourceAsStream("/db/migration/V7__d01_title_and_court_draft_source.sql"), StandardCharsets.UTF_8)) {
+            RunScript.execute(keepAlive, migration);
         }
         user = newUser("synthetic-user");
         assignRole(user, INPUT_ROLE);
@@ -135,7 +140,7 @@ public final class SyntheticDatabase implements AutoCloseable {
 
     public UUID newDocument() throws SQLException {
         UUID documentId = UUID.randomUUID();
-        try (PreparedStatement statement = keepAlive.prepareStatement("INSERT INTO DOCUMENT VALUES (?,?)")) {
+        try (PreparedStatement statement = keepAlive.prepareStatement("INSERT INTO DOCUMENT(id,created_by) VALUES (?,?)")) {
             statement.setString(1, documentId.toString());
             statement.setString(2, user.toString());
             statement.executeUpdate();
@@ -336,7 +341,9 @@ public final class SyntheticDatabase implements AutoCloseable {
                     + "manual_body CLOB,"
                     + "current_snapshot_id VARCHAR(36),"
                     + "active_generation_task_id VARCHAR(36),"
-                    + "CONSTRAINT uq_document_version_no UNIQUE(document_id, version_no))",
+                    + "CONSTRAINT uq_document_version_no UNIQUE(document_id, version_no),"
+                    + "CONSTRAINT uq_document_version_owner UNIQUE(document_id, id),"
+                    + "CONSTRAINT uq_document_version_template UNIQUE(id, template_version_id))",
             "CREATE TABLE CONFIRMED_SNAPSHOT ("
                     + "id VARCHAR(36) PRIMARY KEY,"
                     + "version_id VARCHAR(36) NOT NULL REFERENCES DOCUMENT_VERSION(id),"

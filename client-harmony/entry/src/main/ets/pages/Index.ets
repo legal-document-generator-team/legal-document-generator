@@ -13,8 +13,10 @@
  * limitations under the License.
  */
 
+import { common } from '@kit.AbilityKit';
+import { preferences } from '@kit.ArkData';
 import { D01MainPage } from './main/D01MainPage';
-import { isSecureOrigin } from '../common/network/RequestPolicy';
+import { normalizeSecureOrigin } from '../common/network/RequestPolicy';
 
 @Entry
 @Component
@@ -22,6 +24,13 @@ struct Index {
   @State private serverAddress: string = '';
   @State private origin: string = '';
   @State private connectionError: string = '';
+  @State private initializing: boolean = true;
+  @State private saving: boolean = false;
+  private backHandler: (() => boolean) | null = null;
+
+  aboutToAppear(): void {
+    this.loadSettings();
+  }
 
   onBackPress(): boolean {
     if (this.origin === '') return false;
@@ -53,12 +62,6 @@ struct Index {
           this.origin = value;
         })
       }
-      .alignItems(HorizontalAlign.Start)
-      .justifyContent(FlexAlign.Center)
-      .padding(24)
-      .width('100%')
-      .height('100%')
-      .backgroundColor('#F4F5F7')
-    }
+    }.width('100%').height('100%').backgroundColor('#F5F4EF')
   }
 }
