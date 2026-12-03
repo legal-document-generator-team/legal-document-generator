@@ -3,26 +3,6 @@
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
 
-## 2026-12-03 D01 真机问题修复与 DeepSeek 接续
-
-MatePad Pro（HarmonyOS API 24）已在原文书 v1 上完成保存、确认、送审、审核和 WPS 打开。第一次在默认候选里选中吕后，提交按钮仍禁用。旧服务导出的设备文件缺冻结正文的 6 处栏目间空行。已保留原文书、审核任务及设备文件。 [真机回执](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7370814340)
-
-本轮 Maven 离线 clean verify 296 项通过，含真实 HTTPS 路由、冻结正文回放及模型请求结构回归。客户端签名包沿用仅限联调端点的证书信任配置。
-
-- SPEC-07 / AC07：鸿蒙送审与生成按钮的可用状态随审核人选择刷新。Node 客户端 159 项回归通过，签名 HAP 已构建并保留，SHA-256 为 `11da8d38b770d2d08dfae1049a5897cbc1a40affe54a038b9f565c115c58787f`。本轮按用户选择暂留签名包，设备待下一轮安装。
-- SPEC-09 / AC09：D01 的指定版导出在标题后及各栏目之间保留审核正文的空行。原缺陷在本机 HTTPS 测试重现，新增断言覆盖 v1 与 v2 的段落顺序。生成送审测试比对冻结正文与导出段落的完整换行。部署后对原通过版重新下载比对。
-- SPEC-03、05、06 / AC03、05、06：隔离 profile 改用 DeepSeek 官方 Chat Completions 的 `deepseek-flash`，请求 JSON 对象，保留字段、原文来源及持久调用额度校验。模型默认关闭。马用受保护配置设置 `LEGAL_D01_DEEPSEEK_API_KEY`，核实总额 ¥1、最多 4 次（含重试），回填启用及新建后的默认候选。真实模型、第二份 DOCX 及同版专业核验仍待留证。 [PR #55](https://github.com/legal-document-generator-team/legal-document-generator/pull/55) · [部署与额度交接](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7370761793)
-
-## 2026-12-03 D01 人工送审和 Gemini 交付接续
-
-任务分支已接入按绑定模板读取编辑字段、鸿蒙手工录入、确认和指定审核人，并使用版本回读定位结果不明的送审任务。正式客户端移除了本地演示入口。Gemini 官方兼容接口沿用隔离服务的模型任务、结构校验和持久额度，首轮免费验收默认最多预留 4 次。关联 T07-D01、T09.1-D01、T10、T12-D01、T15-D01 和 T30-D01，覆盖 SPEC/AC01–09 的适用步骤。
-
-本机 Maven 离线 `clean verify` 通过 294 项，Node 客户端回归通过 159 项。服务端本地包对应 `49323fb434a8843ef9d749d7f7e81de9e5278208`，JAR SHA-256 `eabe4fc31f9229cb615de84be43b8c7ccb7f3d5020aed3efa32fd15dcb98c814`。
-
-客户端 `c0999d167da01cce1c51a50d43edebd2593d4b2f` 的调试签名 HAP 已覆盖安装至 MatePad Pro（HarmonyOS API 24），SHA-256 `b0e64dccdf41ae6fe0a830b091200ea2b56e09e2a6b5a35b02241fcebe6c2543`。已恢复录入会话并重新打开原草稿，保存的事实描述及「手工录入要素」入口均在真机可见。真实模型调用、正式模板同版专业核验和正式发布仍分别留证。
-
-真实环境待接续同一文书 `472487d5-19ba-4a06-94e9-311e330f54ff`、版本 `e2fe9dad-feea-4412-a26e-ff7e7b2902e8`、模板 `b7933d26-7354-4f83-bd18-3a5f28e124e6`。根据部署方最新回执，隔离环境服务端为 `99e057f3f81db491ebd15562de0eb51f44f647a9`，回读修订 1、状态 `DRAFT`（`1f89e6a1…`）。新字段接口从现有部署返回 401（`0e51d3d9…`），同一会话正常读回草稿。管理员查本件审核人返回 404（`7139bd76…`），录入者查合格审核人为 200（`309cba3f…`），结果缺吕。待马部署新服务并补齐本件管理授权。模型验收在轮换密钥通过受保护渠道注入部署端后另建虚构文书。两份 DOCX 的设备内保存、打开、摘要和逐栏比对均待真实验收。 [原授权回执](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7369285292) · [部署回执](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7368978411)
-
 ## 2026-12-03 MatePad API 24 建稿和保存回执
 
 北京时间 13:46–13:48，吕使用受保护渠道领取的录入测试账号，在 MatePad Pro（HarmonyOS API 24）连接 PR #51 的隔离 HTTPS 服务。部署源提交为 `6bf5e29f96c4c3da5f844dcae4dc01ffa31d7bc2`，环境为 V6 隔离 MySQL。已核对交接 PEM 指纹及 HTTPS 校验。覆盖 T08、T09.1-D01、T10、T12-D01，关联 SPEC/AC01、02、03、08。 [部署回执](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7368770198)
