@@ -182,7 +182,9 @@ export class D01ApiDocumentGateway implements DocumentGateway, ManualReviewGatew
     }
     const detail: DocumentDetail = { factText: version.factText ?? '', elements: elements, revision: version.revision, status: version.status,
       versionNo: version.versionNo,
-      currentSnapshotId: version.currentSnapshotId ?? undefined };
+      currentSnapshotId: version.currentSnapshotId ?? undefined,
+      activeGenerationTaskId: version.activeGenerationTaskId ?? undefined,
+      courtForm: version.courtForm };
     if (version.templateVersionId) detail.templateVersionId = version.templateVersionId;
     if (version.reviewTaskId) detail.reviewTaskId = version.reviewTaskId;
     return detail;

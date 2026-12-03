@@ -1,5 +1,5 @@
 import { util } from '@kit.ArkTS';
-import { DocumentApi } from '../../common/main/DocumentApi';
+import { ApiFailure, DocumentApi } from '../../common/main/DocumentApi';
 import type { CourtField, CourtInput, ReviewerChoice } from '../../common/main/DocumentApi';
 import { appliesToCourtField, courtFieldPath, encodeCourtFields } from '../../common/main/CourtFormDraft';
 
@@ -34,7 +34,10 @@ export struct D01CourtFormEditor {
   api: DocumentApi | null = null;
   documentId: string = '';
   versionId: string = '';
+  canEdit: boolean = false;
+  canGenerate: boolean = false;
   submitted: () => void = () => {};
+  onUnauthorized: () => void = () => {};
 
   @State private fields: CourtField[] = [];
   @State private inputs: CourtInput[] = [];
@@ -65,6 +68,7 @@ export struct D01CourtFormEditor {
     try {
       await action();
     } catch (error) {
+      if (error instanceof ApiFailure && error.status === 401) this.onUnauthorized();
       this.message = error instanceof Error ? error.message : '当前操作失败';
     } finally {
       this.busy = false;
@@ -75,6 +79,11 @@ export struct D01CourtFormEditor {
     await this.act(async () => {
       if (this.api === null) return;
       const version = await this.api.readVersion(this.documentId, this.versionId);
+      if (version.status !== 'DRAFT' && version.status !== 'CONFIRMED') {
+        this.submitted();
+        return;
+      }
+      this.generationTask = version.activeGenerationTaskId ?? '';
       const form = await this.api.courtFormFields(this.documentId, this.versionId);
       this.fields = form.fields;
       this.inputs = form.inputs;
@@ -85,7 +94,11 @@ export struct D01CourtFormEditor {
       }
       this.dirty = false;
       this.ready = this.fields.length > 0;
-      if (this.snapshot !== '') await this.loadReviewers();
+      if (this.generationTask !== '') {
+        await this.readGenerationStatus();
+      } else if (this.snapshot !== '' && this.canGenerate) {
+        await this.loadReviewers();
+      }
     });
   }
 
@@ -227,7 +240,7 @@ export struct D01CourtFormEditor {
         this.snapshot = confirmed.snapshotId;
         this.revision = confirmed.revision ?? this.revision;
       }
-      await this.loadReviewers();
+      if (this.canGenerate) await this.loadReviewers();
       this.message = '表单已确认';
     });
   }
@@ -236,7 +249,9 @@ export struct D01CourtFormEditor {
     await this.act(async () => {
       if (this.api === null) return;
       if (!generate) {
-        await this.api.submitCourtReview(this.documentId, this.versionId, this.revision, this.snapshot, this.reviewer);
+        await this.api.submitForReview(this.documentId, this.versionId, {
+          expectedRevision: this.revision, snapshotId: this.snapshot, reviewerId: this.reviewer
+        });
         this.submitted();
         return;
       }
@@ -247,16 +262,22 @@ export struct D01CourtFormEditor {
         }, this.generationKey);
         this.generationTask = created.taskId;
       }
-      const task = await this.api.getTaskStatus(this.generationTask);
-      this.generationStatus = task.status;
-      if (task.status === 'SUCCEEDED') {
-        this.submitted();
-      } else if (task.status === 'FAILED' || task.status === 'TIMED_OUT') {
-        this.message = task.failureCode ?? '生成未完成，可以改为人工送审';
-        this.generationTask = '';
-        this.generationKey = '';
-      }
+      await this.readGenerationStatus();
     });
+  }
+
+  private async readGenerationStatus(): Promise<void> {
+    if (this.api === null || this.generationTask === '') return;
+    const task = await this.api.getTaskStatus(this.generationTask);
+    this.generationStatus = task.status;
+    if (task.status === 'SUCCEEDED') {
+      this.submitted();
+    } else if (task.status === 'FAILED' || task.status === 'TIMED_OUT') {
+      this.message = task.failureCode ?? '生成未完成，可以改为人工送审';
+      this.generationTask = '';
+      this.generationKey = '';
+      if (this.canGenerate && this.snapshot !== '') await this.loadReviewers();
+    }
   }
 
   @Builder
@@ -336,7 +357,7 @@ export struct D01CourtFormEditor {
     .alignItems(HorizontalAlign.Start)
     .padding(12)
     .width('100%')
-    .enabled(this.generationTask === '')
+    .enabled(this.canEdit && this.generationTask === '')
   }
 
   build() {
@@ -355,12 +376,17 @@ export struct D01CourtFormEditor {
           this.read('parties.agentPresence') === '有'), (group: CourtGroup) => {
           this.groupPanel(group)
         }, (group: CourtGroup) => group.path)
-        Row({ space: 8 }) {
-          Button('保存草稿').enabled(!this.busy && this.generationTask === '').onClick(() => { this.save(false); })
-          Button('校验并确认').enabled(!this.busy && this.generationTask === '').onClick(() => { this.save(true); })
+        if (this.canEdit) {
+          Row({ space: 8 }) {
+            Button('保存草稿').enabled(!this.busy && this.generationTask === '').onClick(() => { this.save(false); })
+            Button('校验并确认').enabled(!this.busy && this.generationTask === '').onClick(() => { this.save(true); })
+          }
         }
         if (this.problems.length > 0) Text('请核对 ' + this.problems.join('、')).fontColor(Color.Red)
-        if (this.snapshot !== '' && !this.dirty) {
+        if (this.generationTask !== '') {
+          Button('刷新生成状态').enabled(!this.busy)
+            .onClick(() => { this.act(async () => { await this.readGenerationStatus(); }); })
+        } else if (this.canGenerate && this.snapshot !== '' && !this.dirty) {
           Text('选择审核人').fontWeight(FontWeight.Medium)
           ForEach(this.reviewers, (item: ReviewerChoice) => {
             Row({ space: 6 }) {
@@ -371,13 +397,15 @@ export struct D01CourtFormEditor {
             }
           }, (item: ReviewerChoice) => item.reviewerId)
           Row({ space: 6 }) {
-            Button('人工送审').enabled(!this.busy && this.reviewer !== '' && this.generationTask === '')
-              .onClick(() => { this.submit(false); })
-            Button(this.generationTask === '' ? '生成并送审' : '刷新生成状态')
+            if (this.canEdit) {
+              Button('人工送审').enabled(!this.busy && this.reviewer !== '')
+                .onClick(() => { this.submit(false); })
+            }
+            Button('生成并送审')
               .enabled(!this.busy && this.reviewer !== '').onClick(() => { this.submit(true); })
           }
-          if (this.generationStatus !== '') Text(this.generationStatus).fontSize(13)
         }
+        if (this.generationStatus !== '') Text(this.generationStatus).fontSize(13)
       }
       if (this.message !== '') Text(this.message).fontSize(13)
     }

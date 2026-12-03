@@ -11,16 +11,21 @@ export function isSecureOrigin(origin: string): boolean {
   return true;
 }
 
+export function normalizeSecureOrigin(value: string): string {
+  const address = value.trim().replace(/\/$/, '').toLowerCase();
+  if (!isSecureOrigin(address)) return '';
+  return address.endsWith(':443') ? address.slice(0, -4) : address;
+}
+
 export interface DeploymentTrust {
   origin: string;
   caPem: string;
 }
 
 export function deploymentCaForRequest(trust: DeploymentTrust | undefined, url: string): string | undefined {
-  if (trust === undefined || !isSecureOrigin(trust.origin) || !url.startsWith(trust.origin + '/')) {
-    return undefined;
-  }
-  return trust.caPem;
+  if (trust === undefined) return undefined;
+  const origin = normalizeSecureOrigin(trust.origin);
+  return origin !== '' && url.startsWith(origin + '/') ? trust.caPem : undefined;
 }
 
 export function isApiPath(path: string): boolean {

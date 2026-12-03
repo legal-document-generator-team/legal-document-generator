@@ -38,6 +38,8 @@ export interface DocumentDetail {
   currentSnapshotId?: string;
   templateVersionId?: string;
   reviewTaskId?: string;
+  activeGenerationTaskId?: string;
+  courtForm?: boolean;
 }
 
 export interface ReviewerSummary {

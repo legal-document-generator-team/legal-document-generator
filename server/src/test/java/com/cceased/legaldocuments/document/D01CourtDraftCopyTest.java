@@ -58,6 +58,10 @@ class D01CourtDraftCopyTest {
                             () -> drafts.copyToCourtDraft(token, doc, v2, court, "copy-v1")).code());
             assertEquals(1, drafts.courtDraftSource(token, created.documentId(), created.versionId()).versionNo());
             assertTrue(drafts.courtDraftSource(token, created.documentId(), created.versionId()).body().contains("前一版"));
+            UUID later = legacyVersion(db, court, created.documentId(), created.versionId(), 2,
+                    DocumentVersionStatus.DRAFT);
+            assertEquals(DocumentCommandException.Code.NOT_FOUND, assertThrows(DocumentCommandException.class,
+                    () -> drafts.courtDraftSource(token, created.documentId(), later)).code());
             var opened = drafts.readVersion(token, created.documentId(), created.versionId());
             assertTrue(opened.courtForm());
             assertEquals(court, opened.templateVersionId());
