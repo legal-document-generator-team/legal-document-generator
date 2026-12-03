@@ -35,8 +35,13 @@ public class D01FlowConfiguration {
     @Bean
     JdbcDraftService d01Drafts(JdbcSessionService.Connections connections, JdbcSessionService sessions,
                                 JdbcDocumentAuthorization.RoleMapping roles, D01PublishedTemplate template,
-                                JdbcReviewBodyStore reviewBodies) {
-        return new JdbcDraftService(connections, sessions, roles, template, Clock.systemUTC(), reviewBodies);
+                                JdbcReviewBodyStore reviewBodies, Environment environment) {
+        String creator = environment.getProperty("legal.d01.default-review-input-id", "");
+        String reviewer = environment.getProperty("legal.d01.default-reviewer-id", "");
+        JdbcDraftService.DefaultReviewer defaultReviewer = creator.isBlank() && reviewer.isBlank()
+                ? null : new JdbcDraftService.DefaultReviewer(UUID.fromString(creator), UUID.fromString(reviewer));
+        return new JdbcDraftService(connections, sessions, roles, template, Clock.systemUTC(), reviewBodies,
+                defaultReviewer);
     }
 
     @Bean

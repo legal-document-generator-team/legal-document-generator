@@ -67,6 +67,12 @@ public final class ReviewerEligibility {
         lockUserRoles(connection, reviewerId);
     }
 
+    /** Checks the configured recipient before creating a document. The caller locks the accounts first. */
+    public boolean enabledReviewerForInitialGrant(Connection connection, UUID reviewerId) throws SQLException {
+        return Boolean.TRUE.equals(enabled(connection, reviewerId, true))
+                && roles(connection, reviewerId, true).stream().anyMatch(roles.reviewerCodes()::contains);
+    }
+
     private boolean evaluate(Connection connection, UUID documentId, UUID reviewerId, boolean lock)
             throws SQLException {
         if (documentId == null || reviewerId == null) {
@@ -99,7 +105,8 @@ public final class ReviewerEligibility {
         }
         Set<String> codes = new HashSet<>();
         try (PreparedStatement statement = connection.prepareStatement(
-                "SELECT r.code FROM USER_ROLE ur JOIN ROLE r ON r.id=ur.role_id WHERE ur.user_id=?")) {
+                "SELECT r.code FROM USER_ROLE ur JOIN ROLE r ON r.id=ur.role_id WHERE ur.user_id=?"
+                        + (lock ? " FOR UPDATE" : ""))) {
             statement.setString(1, userId.toString());
             try (ResultSet result = statement.executeQuery()) {
                 while (result.next()) {

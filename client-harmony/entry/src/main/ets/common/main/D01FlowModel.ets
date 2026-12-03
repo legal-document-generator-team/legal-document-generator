@@ -523,8 +523,8 @@ export class D01FlowModel {
     }
     this.reviewersValue = await this.deps.documents.listReviewers(
       this.currentValue.documentId, this.currentValue.versionId);
-    if (this.deps.manualReview === undefined && this.reviewersValue.length > 0 && this.selectedReviewerIdValue === '') {
-      this.selectedReviewerIdValue = this.reviewersValue[0].reviewerId;
+    if (!this.reviewersValue.some((reviewer: ReviewerSummary) => reviewer.reviewerId === this.selectedReviewerIdValue)) {
+      this.selectedReviewerIdValue = '';
     }
   }
 

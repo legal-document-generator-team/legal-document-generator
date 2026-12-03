@@ -35,6 +35,23 @@ class D01ModelClientTest {
     }
 
     @Test
+    void courtRequestSendsOnlyTheNarrativeInDeepSeekJsonMode() {
+        var json = JsonMapper.builder().build();
+        var client = D01ModelClient.configured(environment("https://api.deepseek.com/chat/completions",
+                "LEGAL_D01_DEEPSEEK_API_KEY"));
+        var keys = List.of("otherMatters");
+        var note = "  Synthetic note.\n";
+        var request = json.readTree(client.requestPayload(false, keys, note, true));
+        var messages = request.path("messages");
+        var supplied = json.readTree(messages.path(1).path("content").asString());
+        assertTrue(messages.path(0).path("content").asString().contains("Copy the supplied text exactly"));
+        assertEquals(keys, supplied.path("keys").valueStream().map(field -> field.asString()).toList());
+        assertEquals(note, supplied.path("input").asString());
+        assertEquals("json_object", request.path("response_format").path("type").asString());
+        assertEquals("disabled", request.path("thinking").path("type").asString());
+    }
+
+    @Test
     void deepSeekCannotReuseTheGenericProviderCredential() {
         var environment = environment("https://api.deepseek.com/chat/completions", "LEGAL_D01_MODEL_API_KEY");
         assertThrows(IllegalStateException.class, () -> D01ModelClient.configured(environment));

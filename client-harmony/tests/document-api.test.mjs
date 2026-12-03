@@ -75,6 +75,27 @@ test('bound form reads and manual review submissions use their exact version rou
   await assert.rejects(stale.api.submitForReview('d1', 'v1', expected), { code: 'INVALID_RESPONSE' });
 });
 
+test('court copy, source and structured saves stay bound to the requested versions', async () => {
+  const { api, requests } = makeApi(async (request) => {
+    if (request.url.endsWith('/court-form-source')) return jsonResponse({ error: { code: 'NOT_FOUND' } }, 404);
+    if (request.url.endsWith('/court-form-fields')) return jsonResponse({ data: { fields: [], inputs: [] } });
+    if (request.method === 'PATCH') return jsonResponse({ data: { versionId: 'new-v1', revision: 2, status: 'DRAFT' } });
+    return jsonResponse({ data: { documentId: 'new-d1', versionId: 'new-v1' } }, 201);
+  });
+  const copied = await api.copyToCourtDraft('old-d1', 'old-v1', 'court-template', 'copy-key-01');
+  assert.equal(copied.versionId, 'new-v1');
+  assert.equal(requests[0].url, 'https://example.test/api/v1/documents/old-d1/versions/old-v1/court-form-drafts');
+  assert.equal(requests[0].idempotencyKey, 'copy-key-01');
+  assert.deepEqual(JSON.parse(requests[0].jsonBody), { templateVersionId: 'court-template' });
+  assert.equal(await api.courtFormSource('new-d1', 'new-v1'), null);
+  assert.deepEqual(await api.courtFormFields('new-d1', 'new-v1'), { fields: [], inputs: [] });
+  assert.equal(requests[1].url, 'https://example.test/api/v1/documents/new-d1/versions/new-v1/court-form-source');
+  assert.equal(requests[2].url, 'https://example.test/api/v1/documents/new-d1/versions/new-v1/court-form-fields');
+  const elements = '[{"code":"claims","value":{"amount":9007199254740993.17},"source":{"kind":"MANUAL"}}]';
+  assert.equal((await api.saveCourtFields('new-d1', 'new-v1', 1, elements)).revision, 2);
+  assert.equal(requests[3].jsonBody, '{"expectedRevision":1,"elements":' + elements + '}');
+});
+
 test('login stores the returned token in the memory session', async () => {
   const { api, session, requests } = makeApi(async () => jsonResponse({
     requestId: 'r1', data: { accessToken: 'opaque-token', tokenType: 'Bearer', expiresAt: null }

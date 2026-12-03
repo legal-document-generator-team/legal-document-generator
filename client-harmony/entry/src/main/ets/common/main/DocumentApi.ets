@@ -98,6 +98,33 @@ export interface VersionDetail extends DocumentContext {
   currentSnapshotId: string | null;
   templateVersionId?: string;
   reviewTaskId?: string | null;
+  activeGenerationTaskId?: string | null;
+  courtForm?: boolean;
+}
+
+export interface CourtField {
+  path: string;
+  label: string;
+  type: string;
+  required: boolean;
+  options: string[];
+  when?: string | null;
+  equalsValue?: string | null;
+}
+
+export interface CourtInput {
+  path: string;
+  value: string;
+}
+
+export interface CourtFields {
+  fields: CourtField[];
+  inputs: CourtInput[];
+}
+
+export interface CourtSource {
+  versionNo: number;
+  body: string;
 }
 
 export interface ReviewTask extends DocumentMetadata {
@@ -398,6 +425,33 @@ export class DocumentApi {
       throw new ApiFailure(response.status, 'INVALID_RESPONSE', '送审结果与当前文书版本不符');
     }
     return result;
+  }
+
+  async copyToCourtDraft(documentId: string, versionId: string, templateVersionId: string,
+    key: string): Promise<DocumentContext> {
+    const request: CreateDocumentBody = { templateVersionId: templateVersionId };
+    const response = await this.client.request({ method: 'POST',
+      path: versionPath(documentId, versionId) + '/court-form-drafts',
+      jsonBody: JSON.stringify(request), idempotencyKey: key });
+    return payload<DocumentContext>(response);
+  }
+
+  async courtFormFields(documentId: string, versionId: string): Promise<CourtFields> {
+    return payload<CourtFields>(await this.client.request({ method: 'GET',
+      path: versionPath(documentId, versionId) + '/court-form-fields' }));
+  }
+
+  async courtFormSource(documentId: string, versionId: string): Promise<CourtSource | null> {
+    const response = await this.client.request({ method: 'GET',
+      path: versionPath(documentId, versionId) + '/court-form-source' });
+    return response.status === 404 ? null : payload<CourtSource>(response);
+  }
+
+  async saveCourtFields(documentId: string, versionId: string, revision: number,
+    elementsJson: string): Promise<DraftSaveResult> {
+    return payload<DraftSaveResult>(await this.client.request({ method: 'PATCH',
+      path: versionPath(documentId, versionId) + '/draft',
+      jsonBody: '{"expectedRevision":' + revision.toString() + ',"elements":' + elementsJson + '}' }));
   }
 
   async readDocumentPage(cursor: string): Promise<DocumentPage> {
