@@ -57,6 +57,11 @@ public final class SyntheticDatabase implements AutoCloseable {
                 getClass().getResourceAsStream("/auth-schema.sql"), StandardCharsets.UTF_8)) {
             RunScript.execute(keepAlive, input);
         }
+        execute("ALTER TABLE DOCUMENT ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL");
+        try (var migration = new InputStreamReader(
+                getClass().getResourceAsStream("/db/migration/V7__document_title.sql"), StandardCharsets.UTF_8)) {
+            RunScript.execute(keepAlive, migration);
+        }
         for (String ddl : BUSINESS_SCHEMA) {
             execute(ddl);
         }
@@ -135,7 +140,7 @@ public final class SyntheticDatabase implements AutoCloseable {
 
     public UUID newDocument() throws SQLException {
         UUID documentId = UUID.randomUUID();
-        try (PreparedStatement statement = keepAlive.prepareStatement("INSERT INTO DOCUMENT VALUES (?,?)")) {
+        try (PreparedStatement statement = keepAlive.prepareStatement("INSERT INTO DOCUMENT(id,created_by) VALUES (?,?)")) {
             statement.setString(1, documentId.toString());
             statement.setString(2, user.toString());
             statement.executeUpdate();

@@ -3,6 +3,8 @@ package com.cceased.legaldocuments.document;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -54,7 +56,7 @@ public final class JdbcDraftService {
     }
 
     public record CreatedDocument(UUID documentId, UUID versionId, int versionNo,
-                                  DocumentVersionStatus status, long revision) {
+                                  DocumentVersionStatus status, long revision, String title, Instant createdAt) {
         @Override
         public String toString() {
             return "CreatedDocument[documentId=" + documentId + ", versionId=" + versionId
@@ -81,6 +83,11 @@ public final class JdbcDraftService {
 
     /** D-22: DOCUMENT, the first DRAFT version and the creator's four grants commit together. */
     public CreatedDocument createDocument(String token, UUID templateVersionId) {
+        return createDocument(token, templateVersionId, null);
+    }
+
+    public CreatedDocument createDocument(String token, UUID templateVersionId, String requestedTitle) {
+        String title = normalizeTitle(requestedTitle);
         if (templateVersionId == null) {
             throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
         }
@@ -94,11 +101,22 @@ public final class JdbcDraftService {
             }
             UUID documentId = UUID.randomUUID();
             UUID versionId = UUID.randomUUID();
-            store.insertDocument(connection, documentId, creator.userId());
+            Instant createdAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+            store.insertDocument(connection, documentId, creator.userId(), title, createdAt);
             store.insertFirstVersion(connection, versionId, documentId, templateVersionId);
             authorization.insertInitialCreatorGrants(connection, token, documentId);
-            return new CreatedDocument(documentId, versionId, 1, DocumentVersionStatus.DRAFT, 0L);
+            return new CreatedDocument(documentId, versionId, 1, DocumentVersionStatus.DRAFT, 0L, title, createdAt);
         });
+    }
+
+    private static String normalizeTitle(String input) {
+        if (input == null) return null;
+        String title = input.strip();
+        if (title.isEmpty()) return null;
+        if (title.codePointCount(0, title.length()) > 80 || title.codePoints().anyMatch(Character::isISOControl)) {
+            throw D01Http.invalid();
+        }
+        return title;
     }
 
     /** Applies a parsed PATCH. Omitted fields stay unchanged; elements replace the whole set. */

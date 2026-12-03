@@ -49,6 +49,14 @@ D01 每次登录建立独立会话，鸿蒙端用平台安全存储保存令牌�
 
 `PATCH` 中省略的字段保持不变；`elements` 出现时替换该版本的整个要素集合，显式 `null` 仅在字段允许清空时有效。服务端不因一次部分更新清除其他内容。保存冲突时客户端保留本地编辑，不自动覆盖服务端内容。D01 随编辑触发自动保存，同一版本串行发送保存请求并使用当前 `expectedRevision`。仅本次成功提交的内容可标为已保存，保存期间的新编辑仍待保存。断网、超时或 `409 REVISION_CONFLICT` 时在当前进程按账号和版本保留输入，先获权读回最新服务器内容和修订号，必要时由用户合并后再提交。确认和生成等待所需内容保存成功。其他类型的触发方式按 Q-12 跟踪。
 
+#### D01 鸿蒙工作台显示数据
+
+- 正式 D01 流的 `POST /documents` 可选接收 `title`。标题去除首尾空白，空字符串或 JSON `null` 存为 `NULL`，最多 80 个 Unicode 字符。允许重名，拒绝控制字符。标题仅供应用内识别。创建结果、`GET /documents` 及 `GET /review-tasks` 增加 `title` 和 UTC `createdAt`。查询待办同时增加 `versionStatus`，原 `status` 继续表示审核任务状态。缺少标题时按文书类型和创建时间展示。
+- `GET /documents` 的 `canEdit`、`canGenerate`、`canExport` 和 `canManageGrants` 按当前文书授权提供，用于展示操作。提交时各业务接口仍独立判权。指定版本读取附带可空 `activeGenerationTaskId`，便于返回文书时继续查询当前任务。
+- `GET /admin/documents` 按既有 `limit`、`cursor` 返回当前持有 `MANAGE_GRANTS` 的 D01 文书。每项仅含 `documentId`、`title`、`createdAt`，只有同时持有 `VIEW` 才返回标题。响应还包含 `nextCursor` 和当前账号是否具备审计角色的 `canReadAudit`。
+- `PUT /admin/documents/{documentId}/grants/by-login/{action}` 接收精确的 `loginName` 和布尔值 `active`，返回实际确认的 `active` 与是否发生变化的 `changed`。账号名称只放在请求正文。服务端先判定文书管理权，精确匹配后以现有顺序锁定双方账号并复查，向已停用账号授予时返回通用 404，已停用账号仍可被撤权。已有授权状态的重复提交不产生新审计。原 UUID 路径继续供旧客户端使用。
+- 已授权的文书授权审计响应增加 `actorLoginName` 和 `accountLoginName`，沿用独立审计角色及同文书 `MANAGE_GRANTS` 的交集。相关 T09、T11-D01、T13 与 SPEC-01/02/05/07/09/10、AC01/02/05/07/09/10。
+
 ### 3.2 提取、确认与模型任务
 
 | 方法与路径 | 请求 / 主要响应 | 权限与规则 | 追踪 |

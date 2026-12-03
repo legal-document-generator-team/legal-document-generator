@@ -55,7 +55,7 @@ public record DocumentVersion(
     /** Public read view for GET /documents/{documentId}/versions/{versionId}. */
     public record View(UUID documentId, UUID versionId, int versionNo, long revision,
                        DocumentVersionStatus status, UUID templateVersionId,
-                       UUID parentVersionId, UUID currentSnapshotId,
+                       UUID parentVersionId, UUID currentSnapshotId, UUID activeGenerationTaskId,
                        String factText, ArrayNode elements, String body) {
         public View {
             elements = elements == null ? null : elements.deepCopy();
@@ -76,12 +76,12 @@ public record DocumentVersion(
         static View of(DocumentVersion version) {
             return new View(version.documentId(), version.versionId(), version.versionNo(), version.revision(),
                     version.status(), version.templateVersionId(), version.parentVersionId(),
-                    version.currentSnapshotId(), version.factText(), version.elements(), version.manualBody());
+                    version.currentSnapshotId(), version.activeGenerationTaskId(), version.factText(), version.elements(), version.manualBody());
         }
 
         View withReviewedContent(D01ReviewedContent reviewed) {
             return new View(documentId, versionId, versionNo, revision, status, templateVersionId,
-                    parentVersionId, currentSnapshotId, factText, reviewed.elements(), reviewed.body());
+                    parentVersionId, currentSnapshotId, activeGenerationTaskId, factText, reviewed.elements(), reviewed.body());
         }
     }
 

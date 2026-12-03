@@ -25,12 +25,14 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 ## D01 业务接线
 
-- 确认隔离 MySQL 已依序应用 V5、V6 并通过 Flyway 校验，再复用原有数据库 TLS、应用 HTTPS 和角色配置。启用 `legal.auth.enabled=true` 后，额外配置 `legal.d01.flow.enabled=true` 和 `legal.d01.template-version-id`。后者为已专业核验并完成可信登记、正式发布的确切 UUID。普通新建仅接收该发布版本。
+- 确认隔离 MySQL 已依序应用 V5、V6、V7 并通过 Flyway 校验，再复用原有数据库 TLS、应用 HTTPS 和角色配置。启用 `legal.auth.enabled=true` 后，额外配置 `legal.d01.flow.enabled=true` 和 `legal.d01.template-version-id`。后者为已专业核验并完成可信登记、正式发布的确切 UUID。普通新建仅接收该发布版本。
 - 账号须分别具备已配置的录入角色和审核角色。经现有授权流程取得指定文书管理权的人员通过既有授权 API 为审核人设置该文书的 `VIEW` 与 `REVIEW` 权。创建人继续使用 D-22 的四项初始权。
 - 模型默认关闭。吕确认调用批准、配额和停止条件后，由获准部署配置 `legal.d01.model.enabled=true`。同一属性前缀下设置 `endpoint`（完整 HTTPS Chat Completions 地址）、`id`、`deployment-id`、`max-calls`、`max-input-characters`、`max-output-tokens` 和 `timeout-seconds`。通过既有秘密注入机制提供 `LEGAL_D01_MODEL_API_KEY`。调用开始前按部署 ID 持久预留一次额度，超时和不明结果保留预留记录。部署 ID 由所批准的额度窗口决定。
 - 鸿蒙首页连接项目 HTTPS，确保当前运行环境支持传输层的 PATCH 实现，并具备系统保存及 DOCX 打开应用。待办通过后，回到该版本刷新状态并下载。 [当前落地与验收状态](../docs/06-quality/t07-d01-integration-report.md#2026-12-02-d01-滚动进度与普通表单)
 
-### 马到徐的迁移与 HTTPS 配置
+#鸿蒙包可在发行时为 `default_service_origin` 字符串资源配置项目 HTTPS 地址。保留空值时，首次从登录页的「服务设置」录入部署地址。设备须信任服务端证书。旧版未绑定地址的会话更新后重新登录。授权管理员使用对方实际登录使用的账号名称。部署及联调仍使用虚构或脱敏数据。
+
+## 马到徐的迁移与 HTTPS 配置
 
 部署前由获准的迁移账号在目标隔离库核对 Flyway 历史，按现有历史依序应用 [V5 任务迁移](src/main/resources/db/migration/V5__d01_model_tasks.sql) 和 [V6 审核正文迁移](src/main/resources/db/migration/V6__review_body.sql)，完成后运行 Flyway 校验。先检查 `DOCUMENT_VERSION.active_generation_task_id` 无悬空记录。旧的正文冻结实验分支也曾使用 V5，两个迁移文件有相同编号。部署包使用此处链接的 V5 和 V6，已执行脚本保持原样。迁移账号与应用的 DML 账号分别配置。 [迁移入口](src/main/resources/db/migration/README.md)
 

@@ -6,7 +6,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Calendar;
 import java.util.Optional;
+import java.util.TimeZone;
 import java.util.UUID;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -33,14 +35,16 @@ import tools.jackson.databind.node.ArrayNode;
 public final class JdbcDocumentStore {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-    public UUID insertDocument(Connection connection, UUID documentId, UUID createdBy) throws SQLException {
+    public void insertDocument(Connection connection, UUID documentId, UUID createdBy, String title,
+                               Instant createdAt) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO DOCUMENT (id,created_by) VALUES (?,?)")) {
+                "INSERT INTO DOCUMENT (id,created_by,title,created_at) VALUES (?,?,?,?)")) {
             statement.setString(1, documentId.toString());
             statement.setString(2, createdBy.toString());
+            statement.setString(3, title);
+            statement.setTimestamp(4, Timestamp.from(createdAt), Calendar.getInstance(TimeZone.getTimeZone("UTC")));
             statement.executeUpdate();
         }
-        return documentId;
     }
 
     public void insertFirstVersion(Connection connection, UUID versionId, UUID documentId,
