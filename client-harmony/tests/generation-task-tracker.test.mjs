@@ -119,3 +119,14 @@ test('a succeeded task cannot be submitted again', async () => {
   await assert.rejects(tracker.submit('reviewer-1', 'idem-2'), /already succeeded/);
   assert.equal(gateway.calls.length, 1);
 });
+
+test('reopening an active generation polls the existing task without submitting a new one', async () => {
+  const gateway = makeGateway();
+  gateway.statuses.set('existing-task', { status: 'RUNNING' });
+  const tracker = makeTracker(gateway);
+  tracker.resume('existing-task');
+  await tracker.refresh();
+  assert.equal(tracker.state, 'running');
+  assert.equal(tracker.taskId, 'existing-task');
+  assert.equal(gateway.calls.length, 0);
+});

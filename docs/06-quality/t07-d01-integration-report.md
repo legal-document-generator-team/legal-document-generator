@@ -3,6 +3,19 @@
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
 
+## 2026-12-03 鸿蒙正式中文工作台
+
+以 `e3eb7d9` 为基线重构鸿蒙正式入口。登录后从「我的文书」「审核待办」和「文书授权」进入相应流程。文书按名称与创建时间识别，授权使用对方的实际登录账号。发布包仅含正式页面。关联 T07-D01、T09、T10、T11-D01、T13 及 SPEC-01/02/03/04/05/06/07/09/10。 [接口与元数据范围](../03-architecture/api-contract.md#d01-鸿蒙工作台显示数据)
+
+| 验证 | 结果 |
+|---|---|
+| `mvn -o -B -ntp -f server/pom.xml clean test` | 295 项通过。涵盖本机 HTTPS、标题及旧数据、管理分页、账号精确查找、审计、撤权、审核通过及退回。V7 脚本在内存 H2 夹具验证旧文书保留。 |
+| `node --disable-warning=ExperimentalWarning --test 'client-harmony/tests/*.test.mjs'` | 163 项通过。涵盖中文状态、会话与 HTTPS 地址绑定、审核人选择、任务进度恢复、导出后分步保存和打开。 |
+| `pwsh -NoProfile -File scripts/build.ps1 -Module harmony` | ArkTS 编译和 HAP 打包通过。工程未配置签名，生成未签名 HAP。草稿 PATCH 使用 Remote Communication Kit 并校验证书。 |
+| 鸿蒙真机、V7 MySQL 迁移、真实模型 | 待验。已安装 DevEco 工具的 `hdc list targets` 无设备，V7 未应用到现有独立库，本轮模型验证采用虚构样本与离线测试。 |
+
+后续在 V7 获准的隔离数据库环境应用迁移并校验，更新 HTTPS 服务后安装签名 HAP。使用虚构录入、审核和管理账号完成登录、新建、保存、提取、生成、审核通过与退回、下载并打开，以及按账号授予和撤销。分别登记设备、签名、MySQL 和真实模型证据。
+
 ## 2026-12-03 D01 真机回执与主线集成
 
 吕于 00:44–01:15（北京时间）在 MatePad Pro（HarmonyOS API 24）复测。调试签名包基于客户端 `118d557` 加本机 TLS 修复，连接服务端 `40fdb06` 和 V6 隔离库。真机安装、HTTPS 登录、文书列表、授权页当前账号读取及既有管理授权的幂等确认均通过。临时管理账号没有录入角色，模板列表为空。真机新建和保存需使用录入账号复验。此回执对应 T08 / T10 / T11-D01，覆盖 SPEC-01 / AC01 与 SPEC-10 / AC10 的适用步骤。 [吕的真机回执](https://github.com/legal-document-generator-team/legal-document-generator/issues/43#issuecomment-7353312729)

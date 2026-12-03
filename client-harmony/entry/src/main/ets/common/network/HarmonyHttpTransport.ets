@@ -1,7 +1,8 @@
 import { http } from '@kit.NetworkKit';
-import { deviceInfo } from '@kit.BasicServicesKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
-import { ApiMethod, ApiTransport, TransportRequest, TransportResponse } from './ApiClient';
+import { rcp } from '@kit.RemoteCommunicationKit';
+import type { ApiTransport, TransportRequest, TransportResponse } from './ApiClient';
 import { safeHeaderValue } from './RequestPolicy';
 
 class RejectRedirect implements http.HttpInterceptor {
@@ -12,52 +13,52 @@ class RejectRedirect implements http.HttpInterceptor {
   }
 }
 
-interface Headers {
-  'Content-Type': string;
-  Authorization?: string;
-  'Idempotency-Key'?: string;
-}
-
-function methodFor(method: ApiMethod): http.RequestMethod {
+function methodFor(method: 'GET' | 'POST' | 'PUT' | 'DELETE'): http.RequestMethod {
   switch (method) {
     case 'GET': return http.RequestMethod.GET;
     case 'POST': return http.RequestMethod.POST;
     case 'PUT': return http.RequestMethod.PUT;
     case 'DELETE': return http.RequestMethod.DELETE;
-    case 'PATCH':
-      // The installed SDK marks PATCH as introduced in 26.0.0. Fail closed on
-      // older devices instead of assuming an API 22 device supports it.
-      if (typeof deviceInfo.apiAvailable !== 'function' || !deviceInfo.apiAvailable('26.0.0')) {
-        throw new Error('PATCH requires a compatible HarmonyOS API; draft saving is unavailable');
-      }
-      return http.RequestMethod.PATCH;
   }
 }
 
-// This implementation requires API support for the redirect interceptor and PATCH.
-// Compilation is not evidence of behaviour on a particular device / OS version.
+export class TransportFailure extends Error {
+  readonly reason: string;
+
+  constructor(reason: string) {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
 export class HarmonyHttpTransport implements ApiTransport {
   async send(input: TransportRequest): Promise<TransportResponse> {
     if (input.method === 'GET' && input.jsonBody !== undefined) {
-      throw new Error('GET requests cannot contain a body');
+      throw new TransportFailure('invalid_request');
     }
-    const method = methodFor(input.method);
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (input.token.length > 0) headers['Authorization'] = 'Bearer ' + input.token;
+    if (input.idempotencyKey !== undefined) headers['Idempotency-Key'] = input.idempotencyKey;
+    try {
+      if (input.method === 'PATCH') return await this.sendPatch(input, headers);
+      return await this.sendHttp(input, methodFor(input.method), headers);
+    } catch (error) {
+      const code = (error as BusinessError).code;
+      // Publish stable categories only, without platform exceptions, URLs or credentials.
+      if (code === 2300060 || code === 2300077 || code === 1007900060 || code === 1007900077) {
+        throw new TransportFailure('certificate');
+      }
+      throw new TransportFailure('network');
+    }
+  }
+
+  private async sendHttp(input: TransportRequest, method: http.RequestMethod,
+    headers: Record<string, string>): Promise<TransportResponse> {
     const request = http.createHttp();
     try {
       const interceptors = new http.HttpInterceptorChain();
       if (!interceptors.addChain([new RejectRedirect()]) || !interceptors.apply(request)) {
-        throw new Error('Cannot configure redirect policy');
-      }
-      let headers: Headers;
-      if (input.token.length > 0 && input.idempotencyKey !== undefined) {
-        headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + input.token,
-          'Idempotency-Key': input.idempotencyKey };
-      } else if (input.token.length > 0) {
-        headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + input.token };
-      } else if (input.idempotencyKey !== undefined) {
-        headers = { 'Content-Type': 'application/json', 'Idempotency-Key': input.idempotencyKey };
-      } else {
-        headers = { 'Content-Type': 'application/json' };
+        throw new Error('无法设置重定向策略');
       }
       const options: http.HttpRequestOptions = {
         method: method,
@@ -67,49 +68,57 @@ export class HarmonyHttpTransport implements ApiTransport {
         readTimeout: 30000,
         expectDataType: input.binary ? http.HttpDataType.ARRAY_BUFFER : http.HttpDataType.STRING
       };
-      if (input.jsonBody !== undefined) {
-        if (input.method === 'PATCH') {
-          // PATCH is available only after methodFor's API 26.0.0 guard.
-          options.body = input.jsonBody;
-        } else {
-          options.extraData = input.jsonBody;
-        }
+      if (input.jsonBody !== undefined) options.extraData = input.jsonBody;
+      // Network Kit applies the redirect interceptor to the callback overload.
+      const response = await new Promise<http.HttpResponse>((resolve, reject) => {
+        request.request(input.url, options, (error: BusinessError, value: http.HttpResponse) => {
+          if (error) reject(error);
+          else resolve(value);
+        });
+      });
+      if (response.responseCode === 204) return { status: 204 };
+      if (typeof response.result !== 'string' && !(response.result instanceof ArrayBuffer)) {
+        throw new Error('无法读取响应');
       }
-      const response = await request.request(input.url, options);
-      if (response.responseCode === 204) {
-        return { status: 204 };
-      }
-      if (typeof response.result === 'string' || response.result instanceof ArrayBuffer) {
-        let responseHeaders: Record<string, string>;
-        if (typeof response.header === 'string') {
-          responseHeaders = JSON.parse(response.header) as Record<string, string>;
-        } else {
-          responseHeaders = response.header as Record<string, string>;
-        }
-        const lengthHeader = safeHeaderValue(responseHeaders, 'content-length');
-        const parsedLength: number = lengthHeader === '' ? 0 : Number(lengthHeader);
-        const contentType: string = safeHeaderValue(responseHeaders, 'content-type');
-        // A binary request can still receive a JSON error body; decode it so the
-        // caller can map the documented error envelope instead of treating it as a file.
-        let body: string | ArrayBuffer = response.result;
-        if (input.binary && contentType.toLowerCase().startsWith('application/json') && body instanceof ArrayBuffer) {
-          body = util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(body));
-        }
-        return {
-          status: response.responseCode,
-          body: body,
-          contentType: contentType,
-          contentDisposition: safeHeaderValue(responseHeaders, 'content-disposition'),
-          contentLength: Number.isFinite(parsedLength) && parsedLength >= 0 ? parsedLength : 0,
-          requestId: safeHeaderValue(responseHeaders, 'x-request-id')
-        };
-      }
-      throw new Error('Unexpected response type');
-    } catch (_) {
-      // Do not surface URLs, tokens, document content or platform exception details.
-      throw new Error('Network request failed');
+      const responseHeaders = typeof response.header === 'string' ?
+        JSON.parse(response.header) as Record<string, string> : response.header as Record<string, string>;
+      return this.responseFor(response.responseCode, responseHeaders, response.result, input.binary);
     } finally {
       request.destroy();
     }
+  }
+
+  private async sendPatch(input: TransportRequest, headers: Record<string, string>): Promise<TransportResponse> {
+    // Network Kit's PATCH enum needs API 26. RCP supports the same request on the project's API 24 device.
+    const session = rcp.createSession({
+      requestConfiguration: {
+        transfer: { autoRedirect: false, timeout: { connectMs: 10000, transferMs: 30000 } },
+        security: { remoteValidation: 'system' }
+      }
+    });
+    try {
+      const response = await session.fetch(new rcp.Request(input.url, 'PATCH', headers, input.jsonBody));
+      if (response.statusCode === 204) return { status: 204 };
+      return this.responseFor(response.statusCode, response.headers, response.body, input.binary);
+    } finally {
+      session.close();
+    }
+  }
+
+  private responseFor(status: number, headers: Record<string, string | string[] | undefined>,
+    body: string | ArrayBuffer | undefined, binary: boolean): TransportResponse {
+    const contentType = safeHeaderValue(headers, 'content-type');
+    const parsedLength = Number(safeHeaderValue(headers, 'content-length'));
+    if (body instanceof ArrayBuffer && (!binary || contentType.toLowerCase().startsWith('application/json'))) {
+      body = util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(body));
+    }
+    return {
+      status: status,
+      body: body,
+      contentType: contentType,
+      contentDisposition: safeHeaderValue(headers, 'content-disposition'),
+      contentLength: Number.isFinite(parsedLength) && parsedLength >= 0 ? parsedLength : 0,
+      requestId: safeHeaderValue(headers, 'x-request-id')
+    };
   }
 }

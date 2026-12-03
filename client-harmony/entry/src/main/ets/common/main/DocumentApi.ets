@@ -11,10 +11,19 @@ import type { GenerationSubmitRequest, GenerationSubmitResult, GenerationTaskSta
 import type { CandidateElement, ReviewedElement } from './ElementReviewModel';
 import type { ExportResponse } from './ExportDownload';
 
-export type DocumentGrantAction = 'VIEW' | 'REVIEW' | 'MANAGE_GRANTS';
+export type DocumentGrantAction = 'VIEW' | 'EDIT' | 'GENERATE' | 'REVIEW' | 'EXPORT' | 'MANAGE_GRANTS';
 
 interface AccountIdentity {
   userId: string;
+}
+
+interface LoginGrantChange {
+  loginName: string;
+  active: boolean;
+}
+
+interface LoginGrantResult extends DocumentGrantState {
+  changed: boolean;
 }
 
 interface DocumentGrantState {
@@ -32,6 +41,8 @@ export interface GrantAuditEvent {
   result: string;
   occurredAt: string;
   requestId: string | null;
+  actorLoginName?: string | null;
+  accountLoginName?: string | null;
 }
 
 export interface GrantAuditPage {
@@ -47,12 +58,27 @@ export interface LoginResult {
   accessToken: string;
 }
 
-export interface DocumentContext {
+export interface DocumentMetadata {
   documentId: string;
+  title?: string | null;
+  createdAt?: string | null;
+}
+
+export interface ManagedDocumentPage {
+  documents: DocumentMetadata[];
+  nextCursor: string | null;
+  canReadAudit: boolean;
+}
+
+export interface DocumentContext extends DocumentMetadata {
   versionId: string;
   versionNo: number;
   revision: number;
   status: string;
+  canEdit?: boolean;
+  canGenerate?: boolean;
+  canExport?: boolean;
+  canManageGrants?: boolean;
 }
 
 export interface PublishedTemplateChoice {
@@ -68,11 +94,12 @@ export interface VersionDetail extends DocumentContext {
   elements: ReviewedElement[] | null;
   body: string | null;
   currentSnapshotId: string | null;
+  activeGenerationTaskId?: string | null;
 }
 
-export interface ReviewTask {
+export interface ReviewTask extends DocumentMetadata {
   reviewTaskId: string;
-  documentId: string;
+  versionStatus?: string;
   versionId: string;
   versionNo: number;
   revision: number;
@@ -142,6 +169,7 @@ interface LoginBody {
 
 interface CreateDocumentBody {
   templateVersionId: string;
+  title?: string;
 }
 
 interface RevisionBody {
@@ -324,8 +352,9 @@ export class DocumentApi {
     }
   }
 
-  async createDocument(templateVersionId: string): Promise<DocumentContext> {
+  async createDocument(templateVersionId: string, title?: string): Promise<DocumentContext> {
     const payload: CreateDocumentBody = { templateVersionId: templateVersionId };
+    if (title !== undefined && title.trim() !== '') payload.title = title;
     const response: TransportResponse = await this.client.request({
       method: 'POST',
       path: '/api/v1/documents',
@@ -556,6 +585,25 @@ export class DocumentApi {
     if (payload<DocumentGrantState>(response)?.active !== active) {
       throw new ApiFailure(response.status, 'INVALID_RESPONSE', '服务端未确认所请求的授权状态');
     }
+  }
+
+  async listManagedDocuments(cursor: string = ''): Promise<ManagedDocumentPage> {
+    const response = await this.client.request({ method: 'GET',
+      path: '/api/v1/admin/documents' + pageQuery(cursor) });
+    return payload<ManagedDocumentPage>(response);
+  }
+
+  async setDocumentGrantByLogin(documentId: string, loginName: string, action: DocumentGrantAction,
+    active: boolean): Promise<boolean> {
+    const change: LoginGrantChange = { loginName: loginName, active: active };
+    const response = await this.client.request({ method: 'PUT',
+      path: '/api/v1/admin/documents/' + encodeURIComponent(documentId) + '/grants/by-login/' + action,
+      jsonBody: JSON.stringify(change) });
+    const result = payload<LoginGrantResult>(response);
+    if (result?.active !== active || typeof result?.changed !== 'boolean') {
+      throw new ApiFailure(response.status, 'INVALID_RESPONSE', '未收到有效的授权结果');
+    }
+    return result.changed;
   }
 
   async listGrantAudit(documentId: string, cursor: string = ''): Promise<GrantAuditPage> {

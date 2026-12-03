@@ -58,6 +58,11 @@ export class GenerationTaskTracker {
     return this.failureCodeValue;
   }
 
+  resume(taskId: string): void {
+    this.taskIdValue = taskId;
+    this.stateValue = 'queued';
+  }
+
   canRetry(): boolean {
     return this.stateValue === 'failed' || this.stateValue === 'timed_out';
   }

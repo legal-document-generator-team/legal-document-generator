@@ -134,9 +134,12 @@ test('a save failure is recorded and the file cannot be opened', async () => {
   const download = new ExportDownload(gateway, 'doc-1', 'ver-1');
   await download.download();
   await download.save({ async save() { throw new Error('没有写入权限'); } });
-  assert.equal(download.stage, 'failed');
+  assert.equal(download.stage, 'downloaded');
   assert.match(download.error, /写入权限/);
   await assert.rejects(download.open({ async open() {} }), /尚未保存/);
+  await download.save({ async save() {} });
+  assert.equal(download.stage, 'saved');
+  assert.equal(download.error, '');
 });
 
 test('an open failure is recorded without claiming the file was opened', async () => {
@@ -146,8 +149,11 @@ test('an open failure is recorded without claiming the file was opened', async (
   await download.save({ async save() {} });
   assert.equal(download.stage, 'saved');
   await download.open({ async open() { throw new Error('没有可用的文档应用'); } });
-  assert.equal(download.stage, 'failed');
+  assert.equal(download.stage, 'saved');
   assert.match(download.error, /文档应用/);
+  await download.open({ async open() {} });
+  assert.equal(download.stage, 'opened');
+  assert.equal(download.error, '');
 });
 
 test('saving or opening out of order is refused', async () => {
