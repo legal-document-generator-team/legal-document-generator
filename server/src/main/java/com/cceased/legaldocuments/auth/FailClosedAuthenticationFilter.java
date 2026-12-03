@@ -37,7 +37,7 @@ public final class FailClosedAuthenticationFilter extends OncePerRequestFilter {
     private static final Pattern FLOW_READ = Pattern.compile(
             "/api/v1/(templates|documents|review-tasks)|/api/v1/ai-tasks/" + UUID_PATH
                     + "|/api/v1/admin/(audit-events|documents)|" + DOC_PATH + "/eligible-reviewers|" + VERSION_PATH
-                    + "(/court-form-source|/court-form-fields)?");
+                    + "(/form-fields|/court-form-source|/court-form-fields)?");
     private static final Pattern FLOW_WRITE = Pattern.compile("/api/v1/documents|" + VERSION_PATH
             + "/(validations|confirmations|review-submissions|extraction-tasks|generation-tasks|court-form-drafts)|"
             + VERSION_PATH

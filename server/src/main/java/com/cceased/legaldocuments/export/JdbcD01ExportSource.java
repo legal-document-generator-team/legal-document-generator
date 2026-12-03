@@ -85,7 +85,7 @@ final class JdbcD01ExportSource implements SpecifiedVersionExport.Source {
             }
             var layout = new DocxRenderer.Layout(template.layout().title(), template.sections().stream()
                     .map(key -> new DocxRenderer.Section(key, template.layout().headings().get(key)))
-                    .toList());
+                    .toList(), true);
             var courtForm = template.layout().courtForm();
             var structured = courtForm == null ? null : JSON.valueToTree(content.structured());
             if (courtForm != null && !D01CourtContent.matchesFrozen(template, structured)) {

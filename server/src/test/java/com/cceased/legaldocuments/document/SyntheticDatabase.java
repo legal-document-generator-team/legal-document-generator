@@ -71,7 +71,12 @@ public final class SyntheticDatabase implements AutoCloseable {
     }
 
     public JdbcDraftService draftService() {
-        return new JdbcDraftService(this::open, sessions, roles, new ControlledTemplateBinding(this), clock);
+        return draftService(null);
+    }
+
+    JdbcDraftService draftService(JdbcDraftService.DefaultReviewer defaultReviewer) {
+        return new JdbcDraftService(this::open, sessions, roles, new ControlledTemplateBinding(this), clock,
+                null, defaultReviewer);
     }
 
     public com.cceased.legaldocuments.review.JdbcReviewService reviewService(ReviewAudit audit) {

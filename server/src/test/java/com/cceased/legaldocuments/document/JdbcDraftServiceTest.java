@@ -30,6 +30,38 @@ class JdbcDraftServiceTest {
     }
 
     @Test
+    void configuredCreatorGetsBothReviewerGrantsAndAuditForTheNewDocumentOnly() throws Exception {
+        try (var db = new SyntheticDatabase()) {
+            UUID template = UUID.randomUUID();
+            db.publishedTemplates.add(template);
+            db.createPublicationSchema();
+            UUID reviewer = db.newUser("synthetic-default-reviewer");
+            db.assignRole(reviewer, SyntheticDatabase.REVIEWER_ROLE);
+            UUID other = db.newUser("synthetic-other-creator");
+            db.assignRole(other, SyntheticDatabase.INPUT_ROLE);
+            var service = db.draftService(new JdbcDraftService.DefaultReviewer(db.user, reviewer));
+            var configured = service.createDocument(db.login(), template);
+            var unconfigured = service.createDocument(db.loginAs("synthetic-other-creator"), template);
+
+            assertEquals(Set.of("VIEW", "REVIEW"), actions(db, configured.documentId(), reviewer));
+            assertEquals(Set.of(), actions(db, unconfigured.documentId(), reviewer));
+            try (var connection = db.open(); var statement = connection.prepareStatement("""
+                    SELECT COUNT(*) FROM AUDIT_EVENT
+                    WHERE document_id=? AND actor_id=? AND account_id=? AND action='DOCUMENT_GRANT_CHANGED'
+                          AND previous_active IS NULL AND new_active
+                    """)) {
+                statement.setString(1, configured.documentId().toString());
+                statement.setString(2, db.user.toString());
+                statement.setString(3, reviewer.toString());
+                try (var rows = statement.executeQuery()) {
+                    assertTrue(rows.next());
+                    assertEquals(2, rows.getInt(1));
+                }
+            }
+        }
+    }
+
+    @Test
     void creationRequiresAPublishedTemplateAndAnInputRole() throws Exception {
         try (var db = new SyntheticDatabase()) {
             var service = db.draftService();
@@ -388,10 +420,15 @@ class JdbcDraftServiceTest {
     }
 
     private static Set<String> actions(SyntheticDatabase db, UUID documentId) throws SQLException {
+        return actions(db, documentId, null);
+    }
+
+    private static Set<String> actions(SyntheticDatabase db, UUID documentId, UUID userId) throws SQLException {
         Set<String> actions = new HashSet<>();
-        try (Connection connection = db.open(); PreparedStatement statement = connection.prepareStatement(
-                "SELECT action FROM DOCUMENT_GRANT WHERE document_id=?")) {
+        String query = "SELECT action FROM DOCUMENT_GRANT WHERE document_id=?" + (userId == null ? "" : " AND user_id=?");
+        try (Connection connection = db.open(); PreparedStatement statement = connection.prepareStatement(query)) {
             statement.setString(1, documentId.toString());
+            if (userId != null) statement.setString(2, userId.toString());
             try (var result = statement.executeQuery()) {
                 while (result.next()) {
                     actions.add(result.getString(1));

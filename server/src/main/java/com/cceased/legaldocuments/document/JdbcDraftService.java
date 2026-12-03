@@ -14,13 +14,16 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import com.cceased.legaldocuments.administration.JdbcGrantAdministration;
 import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Decision;
 import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Operation;
+import com.cceased.legaldocuments.auth.JdbcAccountLocks;
 import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
 import com.cceased.legaldocuments.auth.JdbcSessionService;
 import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
 import com.cceased.legaldocuments.review.JdbcReviewStore;
 import com.cceased.legaldocuments.review.ReviewDecisionValue;
+import com.cceased.legaldocuments.review.ReviewerEligibility;
 import com.cceased.legaldocuments.template.TemplateConfiguration.CourtField;
 
 import static com.cceased.legaldocuments.document.DocumentCommandException.Code;
@@ -46,6 +49,14 @@ public final class JdbcDraftService {
     private final JdbcReviewBodyStore reviewBodies;
     private final DraftPatchMerger merger = new DraftPatchMerger();
     private final Clock clock;
+    private final DefaultReviewer defaultReviewer;
+    private final ReviewerEligibility reviewerEligibility;
+
+    record DefaultReviewer(UUID creator, UUID reviewer) {
+        DefaultReviewer {
+            if (creator.equals(reviewer)) throw new IllegalArgumentException("Default reviewer must be distinct");
+        }
+    }
 
     public JdbcDraftService(JdbcSessionService.Connections connections, JdbcSessionService sessions,
                             JdbcDocumentAuthorization.RoleMapping roles,
@@ -56,12 +67,20 @@ public final class JdbcDraftService {
     JdbcDraftService(JdbcSessionService.Connections connections, JdbcSessionService sessions,
                      JdbcDocumentAuthorization.RoleMapping roles, TemplateBinding templates, Clock clock,
                      JdbcReviewBodyStore reviewBodies) {
+        this(connections, sessions, roles, templates, clock, reviewBodies, null);
+    }
+
+    JdbcDraftService(JdbcSessionService.Connections connections, JdbcSessionService sessions,
+                     JdbcDocumentAuthorization.RoleMapping roles, TemplateBinding templates, Clock clock,
+                     JdbcReviewBodyStore reviewBodies, DefaultReviewer defaultReviewer) {
         this.connections = Objects.requireNonNull(connections, "connections");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.authorization = new JdbcDocumentAuthorization(sessions, Objects.requireNonNull(roles, "roles"));
         this.templates = Objects.requireNonNull(templates, "templates");
         this.reviewBodies = reviewBodies;
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.defaultReviewer = defaultReviewer;
+        this.reviewerEligibility = new ReviewerEligibility(roles);
     }
 
     public record CreatedDocument(UUID documentId, UUID versionId, int versionNo,
@@ -101,6 +120,9 @@ public final class JdbcDraftService {
             throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
         }
         return inTransaction(connection -> {
+            if (defaultReviewer != null) {
+                JdbcAccountLocks.lockConfiguredPair(connection, token, defaultReviewer.creator(), defaultReviewer.reviewer());
+            }
             JdbcSessionService.Principal creator = sessions.authenticate(connection, token);
             if (!authorization.mayCreate(connection, token)) {
                 throw new DocumentCommandException(Code.ACTION_FORBIDDEN, "Action forbidden");
@@ -108,7 +130,14 @@ public final class JdbcDraftService {
             if (!templates.isPublishedAndApplicable(connection, templateVersionId)) {
                 throw new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable");
             }
-            return insertDraft(connection, token, creator.userId(), templateVersionId, title);
+            boolean grantDefaultReview = defaultReviewer != null && defaultReviewer.creator().equals(creator.userId())
+                    && reviewerEligibility.enabledReviewerForInitialGrant(connection, defaultReviewer.reviewer());
+            CreatedDocument draft = insertDraft(connection, token, creator.userId(), templateVersionId, title);
+            if (grantDefaultReview) {
+                JdbcGrantAdministration.insertInitialReviewGrants(connection, creator.userId(), draft.documentId(),
+                        defaultReviewer.reviewer(), draft.createdAt());
+            }
+            return draft;
         });
     }
 
@@ -301,6 +330,23 @@ public final class JdbcDraftService {
         });
     }
 
+    public record FormField(String code, boolean required) {}
+
+    public record FormFields(UUID templateVersionId, List<FormField> fields) {}
+
+    public FormFields formFields(String token, UUID documentId, UUID versionId) {
+        return inTransaction(connection -> {
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.EDIT, null));
+            var version = store.readVersion(connection, documentId, versionId);
+            if (version == null) throw notFound();
+            var template = templates.find(connection, version.templateVersionId()).orElseThrow(() ->
+                    new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable"));
+            return new FormFields(version.templateVersionId(), template.fields().stream()
+                    .map(field -> new FormField(field.key(), field.required()))
+                    .toList());
+        });
+    }
+
     public record CourtFields(List<CourtField> fields, List<D01CourtContent.Input> inputs) {}
 
     public CourtFields courtFormFields(String token, UUID documentId, UUID versionId) {
@@ -336,7 +382,7 @@ public final class JdbcDraftService {
             }
             var template = configuration.orElseThrow(
                     () -> new SQLException("Frozen body template is unavailable"));
-            return view.withReviewedContent(D01ReviewedContent.fromValues(template, frozen.values()));
+            return view.withReviewedContent(D01ReviewedContent.fromValues(template, frozen.values()), frozen.reviewTaskId());
         });
     }
 
