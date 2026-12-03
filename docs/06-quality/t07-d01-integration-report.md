@@ -3,6 +3,28 @@
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
 
+## 2026-12-04 D01 中文工作台与法院版组合验收
+
+验收代码固定为 `c89a26748422b3c7f82a1f49b8e54054e2d4a9ab`。主线基线为 `e3eb7d9ea5d9fdf5fa737ba1250ec66fa8073be4`。两个草稿各含两个独立提交，PR #56 的头为 `9031cb910700d3f92a1301d7f3591e000e73d929`，PR #57 的头为 `832ea8005c86e6c6352d51fac9c0a34522f27daa`。两边共享 13 个修改文件，7 个文件需要解决冲突。验收分支保留两边提交，以中文工作台进入法院版表单和旧案复制。传输层沿用 PR #54 的联调 CA 机制，普通共享构建继续使用系统证书。已保留原 UUID 授权路径、旧模板绑定和同版导出读取，新增展示字段允许缺省。 [PR #56](https://github.com/legal-document-generator-team/legal-document-generator/pull/56) · [PR #57](https://github.com/legal-document-generator-team/legal-document-generator/pull/57) · [接口契约](../03-architecture/api-contract.md)
+
+| 检查 | 状态和证据 |
+| --- | --- |
+| 本机服务端，SPEC / AC01、02、07、08、09、10 | **通过。** 使用受控法院版资源和虚构数据运行 `mvn -o -B -ntp -f server/pom.xml clean verify`，300 项通过，0 失败、错误、跳过。服务端 JAR SHA-256 `54a129fee13967c447696e9e2ec7d7e8647ddb9eae31b118303c106d85208755`。本机 HTTPS 覆盖标题、按账号授权、审核和导出。H2 执行组合 V7，并核对旧记录、来源关联、同键并发重试、原文查看权限及撤权。 |
+| 鸿蒙逻辑与构建，SPEC / AC01、02、07、09、10 | **通过。** `node --disable-warning=ExperimentalWarning --test 'client-harmony/tests/*.test.mjs'` 165 项通过。配套脚本单元检查 24 项通过。 `pwsh -NoProfile -File scripts/build.ps1 -Module harmony` 退出码 0，构建于上述固定提交，HAP 为未签名调试包。SHA-256 `937152f985471dfcd85b152795ef03c9d02822f2f2335c3606b565b1eb99ea87`。 |
+| 桌面 WPS，SPEC / AC09 | **通过。** WPS 12.1.0.29690 打开普通 HTTPS 下载件和组合服务端渲染的多人长文本件。两件均为 A4、6 个表格，各 6 页和 8 页。逐页复核填写说明、勾选框、跨页表格和最终页落款，未发现截断或重叠。普通件 SHA-256 `c0b2d8b70eb93ef155f78ce5053223a3ff773693821ebd16c9a73aa0f7ca036c`，长件 SHA-256 `85d85d127fe1dc75aa0b8253a081b4f83d8af17bccf1969b96fb9bea8aa90263`。原件、派生资源、样例和渲染图留在本机受控路径。 |
+| 隔离 MySQL 8.4.13，SPEC / AC02、07、08、09、10 | **待验证。** 已取得本轮隔离迁移授权。Mmz 持有原专库，已有 V6 成功回执。当前主机无该实例监听和迁移凭据，尚缺本轮 V6 备份与空库恢复奏效证明，以及实例持有人执行回执。此前临时 MySQL 启动曾被自动审批以策略限制拒绝，本轮走已有 Mmz 环境。 [迁移授权和预检交接](https://github.com/legal-document-generator-team/legal-document-generator/issues/43#issuecomment-7384145209) |
+| 测试 HTTPS 与 MatePad 签名安装 | **待验证。** 已接入 MatePad Pro PCE-W30、HarmonyOS API 24，设备上有旧调试包。本机以已核对公用 PEM 访问旧 8445，TLS 校验成功，未登录请求返回 401。最新已查回执的 8445 运行另一验收分支。马提供组合候选运行提交及 HTTPS origin、证书和账号交接，陶／吕核实获准的 DevEco 签名配置并签名安装。 [最新已查部署](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7371455664) |
+| MatePad 接续场景，SPEC / AC01、02、07、08、09、10 | **待验证。** 陶／吕使用虚构录入、审核、管理和接收角色。依次验证中文登录及服务设置、列表和待办、旧文档类型与创建时间、按登录账号授权及接收人可见范围、已通过冻结正文的旧案复制、原文回读、字段补齐、重新送审、审核、同版下载和 WPS 打开。王收集去敏请求 ID、版本、Word 摘要和真机截图。 |
+| 真实模型，SPEC / AC03、05、06 | **待验证。** 已有 DeepSeek `deepseek-flash` 虚构数据验收授权，最多 4 次含重试、总额不超过 ¥1。已有口径为输入最多 8,000 字符、输出最多 4,096 tokens。马与陈需确认轮换凭据受控注入、可用余额及组合版本上的接线，再由吕用独立测试稿执行。本轮实际发出 0 次。 [模型批准与接线状态](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7370761793) |
+| 正式启用条件 | **待验证。** 马与吕确认新增工作台、按账号授权和法院版复制的接口评审结论。陶与吕提供本版来源、使用／改编／分发许可依据和范围，吕落实有资质的核验人，以候选 UUID、配置摘要和资源摘要绑定署名意见。马在收到同版批准后完成可信登记，由吕和有发布权限的人确认发布及部署切换。两个源 PR 查询时仍为草稿且无已提交人工评审。 |
+
+### V7 在 Mmz 执行的顺序与回执
+
+1. TLS 身份校验后核对实例、目标 `legal_infra_verify_20261201`、V1–V6 及校验和，确认目标尚无 V7 记录、标题列或草稿来源表。两份草稿的 V7 均由 [组合 V7](../../server/src/main/resources/db/migration/V7__d01_title_and_court_draft_source.sql)取代。V1–V6 Git 原字节相同，V7 Git 与成品 JAR 原字节一致。V7 SHA-256 `666da422be44cdcec91ecb69867abe76af65b518f965b3ada37313a5a1c7b067`，Flyway 预计算校验和 `685115091`。
+2. 马与实例持有人协调隔离业务停写，用现有获准身份取得含表、数据、触发器和 Flyway 历史的 V6 备份。回执记录备份摘要、安全存放引用和恢复负责人。恢复到唯一指定空演练库后核对结构及关键表计数，确认 DDL 身份具备针对验收库的 `ALTER`、`CREATE`、`REFERENCES` 及 Flyway 历史读写权限，备份身份能读触发器。通过受控渠道配置连接与凭据。
+3. 先演练库、再目标库，从固定提交运行 `mvn -o -B -ntp -Pdatabase-migration -f server/pom.xml '-Dflyway.target=7' flyway:migrate`，逐库执行 `flyway:info flyway:validate`。V7 两个 DDL 分别隐式提交。若遇已有不同 V7、失败记录或部分结构保留，停止候选启动，请环境负责人按备份处理后重新校验。 [MySQL 8.4 DDL 说明](https://dev.mysql.com/doc/refman/8.4/en/atomic-ddl.html)
+4. 用虚构样例核对迁移前后的旧文书及权限、冻结正文和新建中文标题，回读来源表四个外键和键约束。验证同账号同键重试返回同一草稿，换源或模板冲突，撤销来源查看权后新草稿仍归其自身管理且原文不可查。测试服务使用获准隔离模板和测试账号。现行验收部署如需切换，由环境负责人确认窗口及回退方式。 [此前 V6 迁移和恢复回执](https://github.com/legal-document-generator-team/legal-document-generator/issues/43#issuecomment-7349747940)
+
 ## 2026-12-03 鸿蒙正式中文工作台
 
 以 `e3eb7d9` 为基线重构鸿蒙正式入口。登录后从「我的文书」「审核待办」和「文书授权」进入相应流程。文书按名称与创建时间识别，授权使用对方的实际登录账号。发布包仅含正式页面。关联 T07-D01、T09、T10、T11-D01、T13 及 SPEC-01/02/03/04/05/06/07/09/10。 [接口与元数据范围](../03-architecture/api-contract.md#d01-鸿蒙工作台显示数据)
