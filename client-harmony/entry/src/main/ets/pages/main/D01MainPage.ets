@@ -94,6 +94,8 @@ export struct D01MainPage {
   @State private snapshotId: string = '';
   @State private reviewers: ReviewerSummary[] = [];
   @State private selectedReviewerId: string = '';
+  @State private canGenerate: boolean = false;
+  @State private canSubmitReview: boolean = false;
   @State private generationState: string = 'idle';
   @State private failureCode: string = '';
   @State private statusText: string = '';
@@ -183,6 +185,8 @@ export struct D01MainPage {
     this.needsReviewReadback = model.needsReviewReadback;
     this.reviewers = model.reviewers;
     this.selectedReviewerId = model.selectedReviewerId;
+    this.canGenerate = model.canGenerate;
+    this.canSubmitReview = model.canSubmitReview;
     this.generationState = model.generationState;
     this.failureCode = model.generationFailureCode;
     this.statusText = view.statusText;
@@ -802,13 +806,13 @@ export struct D01MainPage {
         }, (reviewer: ReviewerSummary) => reviewer.reviewerId)
         Button('提交生成任务')
           .width('100%')
-          .enabled(!this.busy && this.requireModel().canGenerate)
+          .enabled(!this.busy && this.canGenerate)
           .onClick(() => {
             this.doGenerate();
           })
         Button('提交人工审核')
           .width('100%')
-          .enabled(!this.busy && this.requireModel().canSubmitReview)
+          .enabled(!this.busy && this.canSubmitReview)
           .onClick(() => { this.doSubmitReview(); })
         if (this.needsReviewReadback) {
           Button('刷新文书状态').onClick(() => { this.refreshCurrent(); })
