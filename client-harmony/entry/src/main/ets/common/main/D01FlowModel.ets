@@ -231,7 +231,7 @@ export class D01FlowModel {
       documentId: documentId, versionId: versionId, versionNo: detail.versionNo ?? summary.versionNo,
       revision: detail.revision, status: detail.status ?? summary.status, label: summary.label,
       title: summary.title, createdAt: summary.createdAt, canEdit: summary.canEdit, canGenerate: summary.canGenerate,
-      canExport: summary.canExport, canManageGrants: summary.canManageGrants
+      canExport: summary.canExport, canManageGrants: summary.canManageGrants, courtForm: detail.courtForm
     };
     this.currentValue = selected;
     this.draft = new DraftEditSession(this.deps.draft, documentId, versionId,
@@ -245,6 +245,8 @@ export class D01FlowModel {
     this.selectedReviewerIdValue = '';
     if (selected.status === 'PENDING_REVIEW' || selected.status === 'APPROVED' || selected.status === 'REJECTED') {
       this.stepValue = 'done';
+    } else if (selected.courtForm === true) {
+      this.stepValue = 'draft';
     } else if (selected.status === 'CONFIRMED' && detail.currentSnapshotId !== undefined) {
       this.snapshotIdValue = detail.currentSnapshotId;
       this.stepValue = 'elements';

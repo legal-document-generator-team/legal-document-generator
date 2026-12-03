@@ -26,6 +26,7 @@ export interface DocumentSummary {
   canGenerate?: boolean;
   canExport?: boolean;
   canManageGrants?: boolean;
+  courtForm?: boolean;
 }
 
 export interface DocumentDetail {
@@ -36,6 +37,7 @@ export interface DocumentDetail {
   versionNo?: number;
   currentSnapshotId?: string;
   activeGenerationTaskId?: string;
+  courtForm?: boolean;
 }
 
 export interface ReviewerSummary {

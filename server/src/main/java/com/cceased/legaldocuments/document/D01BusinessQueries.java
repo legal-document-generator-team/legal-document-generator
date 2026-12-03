@@ -48,7 +48,7 @@ final class D01BusinessQueries {
     }
 
     record TemplateChoice(UUID templateVersionId, String templateId, String documentType, int versionNo,
-                          String applicability) {}
+                          String applicability, boolean courtForm) {}
     record DocumentChoice(UUID documentId, UUID versionId, int versionNo, long revision,
                           DocumentVersionStatus status, String title, Instant createdAt,
                           boolean canEdit, boolean canGenerate, boolean canExport, boolean canManageGrants) {}
@@ -67,7 +67,8 @@ final class D01BusinessQueries {
             UUID versionId = template.selectedVersionId();
             return template.find(connection, versionId)
                     .map(config -> List.of(new TemplateChoice(versionId, config.templateId(),
-                            config.documentType(), config.versionNo(), config.applicability())))
+                            config.documentType(), config.versionNo(), config.applicability(),
+                            config.layout().courtForm() != null)))
                     .orElseGet(List::of);
         });
     }

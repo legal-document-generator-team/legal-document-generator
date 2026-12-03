@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.UUID;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Builds the six-section review body from the confirmed client elements. The production
@@ -14,4 +15,9 @@ import tools.jackson.databind.node.ArrayNode;
 public interface ReviewBodyMapper {
     Map<String, String> map(Connection connection, UUID templateVersionId, ArrayNode elements)
             throws SQLException;
+
+    default Map<String, JsonNode> structured(Connection connection, UUID templateVersionId, ArrayNode elements)
+            throws SQLException {
+        return Map.of();
+    }
 }

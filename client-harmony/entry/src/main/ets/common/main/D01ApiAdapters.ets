@@ -171,13 +171,13 @@ export class D01ApiDocumentGateway implements DocumentGateway {
   async loadDocument(documentId: string, versionId: string): Promise<DocumentDetail> {
     const version = await this.api.readVersion(documentId, versionId);
     const elements: CandidateElement[] = [];
-    if (version.status === 'DRAFT' || version.status === 'CONFIRMED') {
+    if (version.courtForm !== true && (version.status === 'DRAFT' || version.status === 'CONFIRMED')) {
       for (const saved of version.elements ?? []) {
         elements.push({ code: saved.code, value: saved.value, source: { kind: saved.sourceKind } });
       }
     }
     return { factText: version.factText ?? '', elements: elements, revision: version.revision, status: version.status,
-      versionNo: version.versionNo,
+      versionNo: version.versionNo, courtForm: version.courtForm,
       currentSnapshotId: version.currentSnapshotId ?? undefined,
       activeGenerationTaskId: version.activeGenerationTaskId ?? undefined };
   }

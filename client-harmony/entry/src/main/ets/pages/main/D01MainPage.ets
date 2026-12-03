@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { D01FlowModel } from '../../common/main/D01FlowModel';
+import { D01CourtFormEditor } from './D01CourtFormEditor';
 import type { DocumentSummary, ReviewerSummary } from '../../common/main/D01FlowContracts';
 import type { ReviewedElement } from '../../common/main/ElementReviewModel';
 import type { ValidationIssue } from '../../common/main/DraftValidationGate';
@@ -95,6 +96,7 @@ export struct D01MainPage {
   @State private reviewRevision: number = 0;
   @State private reviewOpinion: string = '';
   @State private reviewResult: string = '';
+  private courtCopyKeys: Map<string, string> = new Map<string, string>();
 
   aboutToAppear(): void {
     this.registerBack((): boolean => this.goBack());
@@ -227,6 +229,7 @@ export struct D01MainPage {
     this.canManage = false;
     this.documentQuery = '';
     this.title = '';
+    this.courtCopyKeys.clear();
     this.password = '';
     this.tasks = [];
     this.reviewLoaded = false;
@@ -273,6 +276,36 @@ export struct D01MainPage {
       this.elementsDirty = false;
       this.elementsSaved = false;
     }, '文书打开失败，请刷新列表后重试。');
+  }
+
+  private copyCourtDraft(): void {
+    const api = this.api;
+    const source = this.current;
+    const template = this.templates.find((item: PublishedTemplateChoice): boolean => item.courtForm === true);
+    if (api === null || source === null || template === undefined) return;
+    this.perform(async () => {
+      const fingerprint = source.versionId + ':' + template.templateVersionId;
+      let key = this.courtCopyKeys.get(fingerprint);
+      if (key === undefined) {
+        key = util.generateRandomUUID(true);
+        this.courtCopyKeys.set(fingerprint, key);
+      }
+      const created = await api.copyToCourtDraft(source.documentId, source.versionId, template.templateVersionId, key);
+      await this.flow().refreshDocuments();
+      await this.flow().openDocument(created.documentId, created.versionId);
+      this.resetDownload();
+      this.courtCopyKeys.delete(fingerprint);
+    }, '暂时无法复制为法院版草稿，请核对旧版审核结果后重试。');
+  }
+
+  private refreshCurrent(): void {
+    this.perform(async () => {
+      const current = this.flow().currentDocument;
+      if (current !== null) {
+        await this.flow().refreshDocuments();
+        await this.flow().openDocument(current.documentId, current.versionId);
+      }
+    }, '暂时无法刷新审核结果。');
   }
 
   private goBack(): boolean {
@@ -726,15 +759,13 @@ export struct D01MainPage {
     Text(documentState(this.current?.status ?? '')).fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
     if (this.current?.status === 'PENDING_REVIEW') {
       Text('文书已交给指定审核人。').fontSize(15).fontColor(MUTED)
-      Button('刷新审核结果').height(46).enabled(!this.busy).backgroundColor(GREEN).onClick(() => {
-        this.perform(async () => {
-          const current = this.flow().currentDocument;
-          if (current !== null) {
-            await this.flow().refreshDocuments();
-            await this.flow().openDocument(current.documentId, current.versionId);
-          }
-        }, '暂时无法刷新审核结果。');
-      })
+      Button('刷新审核结果').height(46).enabled(!this.busy).backgroundColor(GREEN)
+        .onClick(() => { this.refreshCurrent(); })
+    }
+    if (this.current?.status === 'APPROVED' && this.current?.courtForm !== true &&
+      this.templates.some((item: PublishedTemplateChoice): boolean => item.courtForm === true)) {
+      Button('复制为法院版草稿').height(48).width('100%').enabled(!this.busy)
+        .onClick(() => { this.copyCourtDraft(); })
     }
     if (this.current?.status === 'APPROVED' && this.current?.canExport) {
       if (this.downloadStage === 'idle' || this.downloadStage === 'failed') {
@@ -762,7 +793,11 @@ export struct D01MainPage {
     }
     this.feedback()
     if (this.busy) Text('正在处理…').fontSize(14).fontColor(MUTED)
-    if (this.step === 'draft') {
+    if (this.current !== null && this.current.courtForm === true &&
+      (this.current.status === 'DRAFT' || this.current.status === 'CONFIRMED')) {
+      D01CourtFormEditor({ api: this.api, documentId: this.current.documentId, versionId: this.current.versionId,
+        submitted: () => { this.refreshCurrent(); } })
+    } else if (this.step === 'draft') {
       this.draftPage()
     } else if (this.step === 'elements') {
       this.elementsPage()

@@ -12,6 +12,7 @@ import java.util.TimeZone;
 import java.util.UUID;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.node.ArrayNode;
 
 /**
@@ -33,7 +34,8 @@ import tools.jackson.databind.node.ArrayNode;
  * Text columns may be TEXT/LONGTEXT in MySQL; the code treats them as opaque strings.
  */
 public final class JdbcDocumentStore {
-    private static final JsonMapper MAPPER = JsonMapper.builder().build();
+    private static final JsonMapper MAPPER = JsonMapper.builder()
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
     public void insertDocument(Connection connection, UUID documentId, UUID createdBy, String title,
                                Instant createdAt) throws SQLException {
