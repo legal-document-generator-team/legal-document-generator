@@ -52,7 +52,7 @@ export function shouldClearSession(status: number, usedToken: string, currentTok
   return status === 401 && usedToken.length > 0 && usedToken === currentToken;
 }
 
-export function safeHeaderValue(headers: Record<string, string>, name: string): string {
+export function safeHeaderValue(headers: Record<string, string | string[] | undefined>, name: string): string {
   let found = false;
   let result = '';
   for (const key of Object.keys(headers)) {
