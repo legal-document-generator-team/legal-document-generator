@@ -2,6 +2,8 @@ package com.cceased.legaldocuments.template;
 
 import com.cceased.legaldocuments.template.TemplatePublicationStore.PublicationConflictException;
 import com.cceased.legaldocuments.template.TemplatePublications.Publication;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -14,6 +16,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -89,6 +93,55 @@ class JdbcTemplatePublicationStoreTest {
                 assertEquals("SUCCESS", row.getString("result"));
                 assertEquals(NOW, row.getTimestamp("occurred_at", utc()).toInstant());
                 assertEquals(64, row.getString("configuration_digest").length());
+            }
+        }
+    }
+
+    @Test
+    void recordsProjectApprovalSeparatelyAndRejectsMissingOrAmbiguousEvidence(@TempDir Path directory)
+            throws Exception {
+        UUID version = UUID.randomUUID();
+        Publication candidate = publication(version, 2);
+        var mapper = JsonMapper.builder().build();
+        var registry = mapper.createObjectNode()
+                .put("templateVersionId", version.toString())
+                .put("publisherAccountId", actor.toString())
+                .put("approvedBy", UUID.randomUUID().toString())
+                .put("approvedAt", NOW.toString())
+                .put("configurationDigest",
+                        JdbcTemplatePublicationService.configurationDigest(candidate.configuration()))
+                .put("configurationReference", "synthetic-config-v2");
+        registry.set("configuration", mapper.valueToTree(candidate.configuration()));
+        Path file = directory.resolve("registry.json");
+        Files.write(file, mapper.writeValueAsBytes(registry));
+        assertThrows(IllegalStateException.class, () -> D01PublicationRegistration.load(file, version));
+
+        registry.put("professionalReviewReference", "synthetic-professional-review");
+        Files.write(file, mapper.writeValueAsBytes(registry));
+        var reviewed = D01PublicationRegistration.load(file, version);
+        assertEquals("synthetic-professional-review", reviewed.findApproval(null, version)
+                .orElseThrow().auditReference());
+
+        registry.put("projectApprovalReference", "synthetic-project-decision");
+        Files.write(file, mapper.writeValueAsBytes(registry));
+        assertThrows(IllegalStateException.class, () -> D01PublicationRegistration.load(file, version));
+
+        registry.remove("professionalReviewReference");
+        Files.write(file, mapper.writeValueAsBytes(registry));
+        var registration = D01PublicationRegistration.load(file, version);
+        assertThrows(IllegalStateException.class, () -> D01PublicationRegistration.load(file, UUID.randomUUID()));
+        try (Connection connection = open()) {
+            connection.setAutoCommit(false);
+            var registeredStore = new JdbcTemplatePublicationStore(registration);
+            var wrongPublisher = new Publication(version, candidate.configuration(), UUID.randomUUID(), NOW);
+            assertThrows(SQLException.class, () -> registeredStore.append(connection, wrongPublisher, UUID.randomUUID()));
+            registeredStore.append(connection, candidate, UUID.randomUUID());
+            connection.commit();
+            try (var statement = connection.createStatement();
+                 var row = statement.executeQuery("SELECT evidence_reference FROM AUDIT_EVENT")) {
+                assertTrue(row.next());
+                assertEquals("PROJECT_APPROVAL:synthetic-project-decision", row.getString(1));
+                assertFalse(row.next());
             }
         }
     }
