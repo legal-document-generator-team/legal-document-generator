@@ -306,14 +306,14 @@ class D01ExportHttpTest {
         assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
         assertEquals(response.body().length, response.headers().firstValueAsLong("Content-Length").orElseThrow());
         List<String> expected = number == 1
-                ? List.of("虚构样本｜民事起诉状 v1", "民事起诉状", "D01 共用样例 v1",
-                        "当事人信息", "原告样本甲；被告样本乙", "诉讼请求", "样例金额 100 元",
-                        "事实与理由", "样例事项 A", "证据", "虚构凭据 A",
-                        "具状人及日期", "虚构签署甲｜2026-12-01")
-                : List.of("虚构样本｜民事起诉状 v2 <修订>", "民事起诉状", "D01 共用样例 v2",
-                        "当事人信息", "原告样本甲；被告样本乙", "诉讼请求", "样例金额 200 元",
-                        "事实与理由（修订）", "样例事项 B & <仅 v2>", "证据", "",
-                        "具状人及日期", "虚构签署乙｜2026-12-02");
+                ? List.of("虚构样本｜民事起诉状 v1", "", "民事起诉状", "D01 共用样例 v1",
+                        "", "当事人信息", "原告样本甲；被告样本乙", "", "诉讼请求", "样例金额 100 元",
+                        "", "事实与理由", "样例事项 A", "", "证据", "虚构凭据 A",
+                        "", "具状人及日期", "虚构签署甲｜2026-12-01")
+                : List.of("虚构样本｜民事起诉状 v2 <修订>", "", "民事起诉状", "D01 共用样例 v2",
+                        "", "当事人信息", "原告样本甲；被告样本乙", "", "诉讼请求", "样例金额 200 元",
+                        "", "事实与理由（修订）", "样例事项 B & <仅 v2>", "", "证据", "",
+                        "", "具状人及日期", "虚构签署乙｜2026-12-02");
         assertEquals(expected, documentParagraphs(response.body()));
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(response.body()));
         var event = assertObservedWrite(fixture, response);

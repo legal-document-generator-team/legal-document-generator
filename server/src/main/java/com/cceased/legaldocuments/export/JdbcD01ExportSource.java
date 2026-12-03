@@ -82,7 +82,7 @@ final class JdbcD01ExportSource implements SpecifiedVersionExport.Source {
             }
             var layout = new DocxRenderer.Layout(template.layout().title(), template.sections().stream()
                     .map(key -> new DocxRenderer.Section(key, template.layout().headings().get(key)))
-                    .toList());
+                    .toList(), true);
             return new SpecifiedVersionExport.RenderInput(content.documentId(), content.versionNo(), layout,
                     new DocxRenderer.VersionContent(content.versionId().toString(), content.sections()));
         } catch (SQLException | ApprovedContentException failure) {

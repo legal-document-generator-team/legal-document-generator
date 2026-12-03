@@ -67,14 +67,10 @@ class D01GenerationHandoffTest {
             pending.elements().forEach(row -> reviewed.put(row.path("section").stringValue(),
                     row.path("value").stringValue()));
             assertEquals(fixture.config.sections(), List.copyOf(reviewed.keySet()));
-            var docxParagraphs = new ArrayList<String>();
-            docxParagraphs.add(fixture.config.layout().title());
             var reviewText = new StringBuilder(fixture.config.layout().title());
             reviewed.forEach((section, text) -> {
                 assertEquals(fixture.output.path(section).stringValue(), text);
                 String heading = fixture.config.layout().headings().get(section);
-                docxParagraphs.add(heading);
-                docxParagraphs.add(text);
                 reviewText.append("\n\n").append(heading).append('\n').append(text);
             });
             assertEquals(reviewText.toString(), pending.body());
@@ -91,10 +87,10 @@ class D01GenerationHandoffTest {
                 assertEquals(reviewed, approved.sections());
                 var layout = new DocxRenderer.Layout(fixture.config.layout().title(), fixture.config.sections()
                         .stream().map(key -> new DocxRenderer.Section(key, fixture.config.layout().headings().get(key)))
-                        .toList());
+                        .toList(), true);
                 byte[] docx = new DocxRenderer().render(layout,
                         new DocxRenderer.VersionContent(fixture.created.versionId().toString(), approved.sections()));
-                assertEquals(docxParagraphs, paragraphs(docx));
+                assertEquals(pending.body(), String.join("\n", paragraphs(docx)));
                 var input = new JdbcDocumentStore().readCurrentSnapshot(connection, fixture.created.documentId(),
                         fixture.created.versionId());
                 assertEquals(fixture.before.elements(), input.elements());
