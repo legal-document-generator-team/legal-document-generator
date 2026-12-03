@@ -60,6 +60,9 @@ public final class JdbcReviewBodyStore {
     public void insert(Connection connection, UUID id, UUID documentId, UUID versionId,
                        UUID reviewTaskId, UUID templateVersionId, long sourceRevision,
                        Map<String, String> sections, Instant createdAt) throws SQLException {
+        if (connection.getAutoCommit()) {
+            throw new SQLException("Review body insert requires an active transaction");
+        }
         String json = serialize(sections);
         try (PreparedStatement statement = connection.prepareStatement(
                 "INSERT INTO REVIEW_BODY (" + COLUMNS + ") VALUES (?,?,?,?,?,?,?,?,?)")) {
@@ -72,7 +75,9 @@ public final class JdbcReviewBodyStore {
             statement.setString(7, json);
             statement.setString(8, digest(json));
             statement.setTimestamp(9, Timestamp.from(createdAt));
-            statement.executeUpdate();
+            if (statement.executeUpdate() != 1) {
+                throw new SQLException("Unexpected review body insert count");
+            }
         }
     }
 
@@ -100,6 +105,11 @@ public final class JdbcReviewBodyStore {
             if (!result.next()) {
                 return Optional.empty();
             }
+            String json = result.getString(7);
+            String storedDigest = result.getString(8);
+            if (!digest(json).equals(storedDigest)) {
+                throw new SQLException("Review body digest does not match its content");
+            }
             FrozenReviewBody body = new FrozenReviewBody(
                     UUID.fromString(result.getString(1)),
                     UUID.fromString(result.getString(2)),
@@ -107,8 +117,8 @@ public final class JdbcReviewBodyStore {
                     UUID.fromString(result.getString(4)),
                     UUID.fromString(result.getString(5)),
                     result.getLong(6),
-                    parse(result.getString(7)),
-                    result.getString(8),
+                    parse(json),
+                    storedDigest,
                     result.getTimestamp(9).toInstant());
             if (result.next()) {
                 throw new SQLException("Duplicate review body");

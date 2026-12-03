@@ -84,6 +84,46 @@ test('a failed login surfaces the API error code without storing a token', async
   assert.equal(session.getToken('https://example.test'), '');
 });
 
+test('the current account UUID comes from the authenticated identity response', async () => {
+  const accountId = '902c4076-1edb-438a-af9e-237c9b82d0e6';
+  const { api, requests } = makeApi(async () => jsonResponse({ data: { userId: accountId, roles: [] } }));
+  assert.equal(await api.currentAccountId(), accountId);
+  assert.equal(requests[0].method, 'GET');
+  assert.equal(requests[0].url, 'https://example.test/api/v1/me');
+  assert.equal(requests[0].token, 'token-1');
+
+  const malformed = makeApi(async () => jsonResponse({ data: { userId: 'unknown' } }));
+  await assert.rejects(malformed.api.currentAccountId(), { code: 'INVALID_RESPONSE' });
+});
+
+test('grant and revoke write the requested state for the exact document and account', async () => {
+  const doc = 'c4cef122-e13a-4785-ae7e-bb6fed103042';
+  const user = '902c4076-1edb-438a-af9e-237c9b82d0e6';
+  const { api, requests } = makeApi(async (request) => jsonResponse({ data: JSON.parse(request.jsonBody) }));
+  await api.setDocumentGrant(doc, user, 'MANAGE_GRANTS', true);
+  await api.setDocumentGrant(doc, user, 'MANAGE_GRANTS', false);
+  assert.deepEqual(requests.map((request) => request.method), ['PUT', 'PUT']);
+  assert.ok(requests.every((request) =>
+    request.url === 'https://example.test/api/v1/admin/documents/' + doc + '/grants/' + user + '/MANAGE_GRANTS' &&
+      request.token === 'token-1'));
+  assert.deepEqual(requests.map((request) => JSON.parse(request.jsonBody)), [{ active: true }, { active: false }]);
+
+  await assert.rejects(api.setDocumentGrant('../other', user, 'MANAGE_GRANTS', true), /UUID/);
+  await assert.rejects(api.setDocumentGrant(doc, user + '\n', 'MANAGE_GRANTS', true), /UUID/);
+  assert.equal(requests.length, 2);
+});
+
+test('a grant denied by the service is sent once and a mismatched success is rejected', async () => {
+  const doc = 'c4cef122-e13a-4785-ae7e-bb6fed103042';
+  const user = '902c4076-1edb-438a-af9e-237c9b82d0e6';
+  const denied = makeApi(async () => jsonResponse({ error: { code: 'FORBIDDEN', message: 'denied' } }, 403));
+  await assert.rejects(denied.api.setDocumentGrant(doc, user, 'REVIEW', true), { status: 403, code: 'FORBIDDEN' });
+  assert.equal(denied.requests.length, 1);
+
+  const mismatch = makeApi(async () => jsonResponse({ data: { active: false } }));
+  await assert.rejects(mismatch.api.setDocumentGrant(doc, user, 'VIEW', true), { code: 'INVALID_RESPONSE' });
+});
+
 test('creating a document returns the new version context', async () => {
   const { api } = makeApi(async () => jsonResponse({
     requestId: 'r2',
@@ -163,6 +203,17 @@ test('task status is read back from the ai-tasks endpoint', async () => {
   const status = await api.getTaskStatus('task-1');
   assert.equal(status.status, 'FAILED');
   assert.equal(status.failureCode, 'MODEL_ERROR');
+});
+
+test('generation validation 422 is mapped to a terminal failed task', async () => {
+  const { api } = makeApi(async () => jsonResponse({
+    requestId: 'r8-invalid',
+    error: { code: 'RESULT_VALIDATION_FAILED', message: 'Generated content does not satisfy the bound template' }
+  }, 422));
+
+  assert.deepEqual(await api.getTaskStatus('task-1'), {
+    status: 'FAILED', failureCode: 'RESULT_VALIDATION_FAILED'
+  });
 });
 
 test('a 401 during a business call is surfaced as an API failure', async () => {

@@ -1,4 +1,5 @@
 import { D01FlowModel } from '../../common/main/D01FlowModel';
+import { D01DocumentGrantPage } from '../admin/D01DocumentGrantPage';
 import type { DocumentSummary, ReviewerSummary } from '../../common/main/D01FlowContracts';
 import type { ReviewedElement } from '../../common/main/ElementReviewModel';
 import type { ValidationIssue } from '../../common/main/DraftValidationGate';
@@ -6,6 +7,8 @@ import type { SessionContext } from '../../common/main/SessionRestorer';
 import { ApiClient, MemorySession } from '../../common/network/ApiClient';
 import { HarmonyHttpTransport } from '../../common/network/HarmonyHttpTransport';
 import { DocumentApi } from '../../common/main/DocumentApi';
+import type { ReviewTask } from '../../common/main/DocumentApi';
+import { util } from '@kit.ArkTS';
 import { HarmonyAssetSessionStorage } from '../../common/storage/HarmonyAssetSessionStorage';
 import {
   D01ApiAuthGateway,
@@ -86,11 +89,7 @@ function createLiveFlow(origin: string): LiveWiring {
   const api = new DocumentApi(client, session, origin);
   const drafts = new D01ApiDraftGateway(api);
   const documents = new D01ApiDocumentGateway(api, drafts);
-  let counter: number = 0;
-  const nextKey: () => string = (): string => {
-    counter = counter + 1;
-    return 'd01-' + Date.now().toString() + '-' + counter.toString();
-  };
+  const nextKey: () => string = (): string => util.generateRandomUUID(true);
   const model = new D01FlowModel({
     auth: new D01ApiAuthGateway(api),
     documents: documents,
@@ -100,7 +99,7 @@ function createLiveFlow(origin: string): LiveWiring {
     generation: new D01ApiGenerationGateway(api),
     storage: new HarmonyAssetSessionStorage(),
     sessionContext: new ApiSessionContext(session, origin),
-    templateVersionId: 'tpl-d01-v1',
+    templateVersionId: '',
     idempotencyKey: nextKey
   });
   return { model: model, api: api };
@@ -136,10 +135,20 @@ export struct D01MainPage {
   @State private downloadFilename: string = '';
   @State private downloadBytes: number = 0;
   @State private downloadError: string = '';
+  @State private downloadRequestId: string = '';
   private api: DocumentApi | null = null;
   @State private busy: boolean = false;
   @State private loginName: string = '';
   @State private loginPassword: string = '';
+  @State private reviewOpen: boolean = false;
+  @State private grantPageOpen: boolean = false;
+  private grantDocumentId: string = '';
+  @State private reviewTasks: ReviewTask[] = [];
+  @State private selectedReview: ReviewTask | null = null;
+  @State private reviewBody: string = '';
+  @State private reviewRevision: number = 0;
+  @State private reviewOpinion: string = '';
+  @State private documentStatus: string = '';
 
   aboutToAppear(): void {
     if (this.mode === 'production') {
@@ -185,6 +194,7 @@ export struct D01MainPage {
     this.sessionState = this.model.sessionState;
     this.documents = this.model.documents;
     this.currentLabel = this.model.currentDocument === null ? '' : this.model.currentDocument.label;
+    this.documentStatus = this.model.currentDocument === null ? '' : this.model.currentDocument.status;
     this.draftText = this.model.draftText;
     this.draftState = this.model.draftState;
     this.draftError = this.model.draftError;
@@ -221,6 +231,8 @@ export struct D01MainPage {
   private async doLogout(): Promise<void> {
     await this.perform(async () => {
       await this.model.logout();
+      this.grantPageOpen = false;
+      this.closeReviews();
     });
   }
 
@@ -239,6 +251,7 @@ export struct D01MainPage {
   private async doOpenDocument(documentId: string, versionId: string): Promise<void> {
     await this.perform(async () => {
       await this.model.openDocument(documentId, versionId);
+      this.resetDownload();
     });
   }
 
@@ -290,6 +303,71 @@ export struct D01MainPage {
     });
   }
 
+  private async openReviews(): Promise<void> {
+    await this.perform(async () => {
+      const api = this.api;
+      if (api === null) return;
+      this.reviewOpen = true;
+      this.selectedReview = null;
+      this.reviewTasks = [];
+      const tasks: ReviewTask[] = [];
+      let cursor = '';
+      do {
+        const page = await api.listReviewTasks(cursor);
+        for (const task of page.tasks) tasks.push(task);
+        const next = page.nextCursor ?? '';
+        if (next !== '' && next === cursor) throw new Error('审核待办返回了重复游标');
+        cursor = next;
+      } while (cursor !== '');
+      this.reviewTasks = tasks;
+    });
+  }
+
+  private async openReview(task: ReviewTask): Promise<void> {
+    await this.perform(async () => {
+      const api = this.api;
+      if (api === null) return;
+      const version = await api.readVersion(task.documentId, task.versionId);
+      if (version.status !== 'PENDING_REVIEW' || version.body === null || version.body.trim() === '') {
+        throw new Error('待审正文不可用，请刷新待办');
+      }
+      this.reviewBody = version.body;
+      this.reviewRevision = version.revision;
+      this.reviewOpinion = '';
+      this.selectedReview = task;
+    });
+  }
+
+  private async decideReview(decision: string): Promise<void> {
+    let recorded = false;
+    await this.perform(async () => {
+      const api = this.api;
+      const task = this.selectedReview;
+      if (api === null || task === null) return;
+      await api.decideReview(task.reviewTaskId, this.reviewRevision, decision, this.reviewOpinion.trim());
+      this.selectedReview = null;
+      this.reviewBody = '';
+      this.reviewOpinion = '';
+      recorded = true;
+    });
+    if (recorded) await this.openReviews();
+  }
+
+  private closeReviews(): void {
+    this.reviewOpen = false;
+    this.reviewTasks = [];
+    this.selectedReview = null;
+    this.reviewBody = '';
+    this.reviewOpinion = '';
+  }
+
+  private async refreshCurrent(): Promise<void> {
+    await this.perform(async () => {
+      const current = this.model.currentDocument;
+      if (current !== null) await this.model.openDocument(current.documentId, current.versionId);
+    });
+  }
+
   private async doDownload(): Promise<void> {
     if (this.api === null) {
       this.downloadError = '当前为演示模式，不提供真实下载';
@@ -300,10 +378,8 @@ export struct D01MainPage {
       this.downloadError = '尚未打开文书';
       return;
     }
+    this.resetDownload();
     this.downloadStage = 'downloading';
-    this.downloadError = '';
-    this.downloadFilename = '';
-    this.downloadBytes = 0;
     try {
       const context = getContext(this) as common.UIAbilityContext;
       const store: HarmonyFileStore = new HarmonyFileStore(context);
@@ -319,6 +395,7 @@ export struct D01MainPage {
       this.downloadStage = download.stage;
       this.downloadFilename = download.filename;
       this.downloadBytes = download.byteLength;
+      this.downloadRequestId = download.requestId;
       if (download.stage === 'failed') {
         this.downloadError = download.error;
       }
@@ -328,9 +405,23 @@ export struct D01MainPage {
     }
   }
 
+  private resetDownload(): void {
+    this.downloadStage = 'idle';
+    this.downloadError = '';
+    this.downloadFilename = '';
+    this.downloadBytes = 0;
+    this.downloadRequestId = '';
+  }
+
   private doBack(): void {
+    this.resetDownload();
     this.model.backToDocuments();
     this.sync();
+  }
+
+  private openDocumentGrants(documentId: string = ''): void {
+    this.grantDocumentId = documentId;
+    this.grantPageOpen = true;
   }
 
   build() {
@@ -339,6 +430,13 @@ export struct D01MainPage {
         this.configErrorView()
       } else if (this.sessionState !== 'authenticated') {
         this.loginView()
+      } else if (this.grantPageOpen) {
+        D01DocumentGrantPage({
+          api: this.api, initialDocumentId: this.grantDocumentId,
+          onClose: () => { this.grantPageOpen = false; }
+        })
+      } else if (this.reviewOpen) {
+        this.reviewerView()
       } else if (this.step === 'documents') {
         this.documentsView()
       } else {
@@ -429,6 +527,16 @@ export struct D01MainPage {
       }
       .width('100%')
 
+      if (this.api !== null) {
+        Row({ space: 8 }) {
+          Button('审核待办').layoutWeight(1).backgroundColor('#226254').enabled(!this.busy)
+            .onClick(() => { this.openReviews(); })
+          Button('文书授权').layoutWeight(1).enabled(!this.busy)
+            .onClick(() => { this.openDocumentGrants(); })
+        }
+        .width('100%')
+      }
+
       Button('新建 D01 文书')
         .width('100%')
         .enabled(!this.busy)
@@ -470,6 +578,60 @@ export struct D01MainPage {
   }
 
   @Builder
+  reviewerView() {
+    Column({ space: 12 }) {
+      Row({ space: 8 }) {
+        Text(this.selectedReview === null ? '我的审核待办' : '核对待审正文')
+          .fontSize(20).fontWeight(FontWeight.Bold).layoutWeight(1)
+        Button('返回').enabled(!this.busy).onClick(() => {
+          if (this.selectedReview !== null) {
+            this.selectedReview = null;
+            this.reviewBody = '';
+            this.reviewOpinion = '';
+          } else {
+            this.closeReviews();
+          }
+        })
+        Button('刷新').enabled(!this.busy).onClick(() => { this.openReviews(); })
+      }
+      .width('100%')
+      if (this.errorText !== '') {
+        Text(this.errorText).fontSize(13).fontColor(Color.Red)
+      }
+      if (this.selectedReview === null) {
+        if (this.reviewTasks.length === 0 && !this.busy) {
+          Text('暂无分配给你的待审文书').fontColor('#365653').fontSize(14)
+        }
+        List({ space: 8 }) {
+          ForEach(this.reviewTasks, (task: ReviewTask) => {
+            ListItem() {
+              Button('D01 · ' + task.documentId.slice(0, 8) + ' · 版本 ' + task.versionNo.toString())
+                .width('100%').backgroundColor('#226254').enabled(!this.busy)
+                .onClick(() => { this.openReview(task); })
+            }
+          }, (task: ReviewTask) => task.reviewTaskId)
+        }
+        .width('100%').layoutWeight(1)
+      } else {
+        Scroll() {
+          Text(this.reviewBody).width('100%').fontSize(15).lineHeight(24).padding(16).backgroundColor(Color.White)
+        }
+        .width('100%').layoutWeight(1)
+        TextArea({ placeholder: '审核意见（退回时必填）', text: this.reviewOpinion })
+          .height(80).onChange((value: string) => { this.reviewOpinion = value; })
+        Row({ space: 12 }) {
+          Button('通过此版本').backgroundColor('#226254').enabled(!this.busy)
+            .onClick(() => { this.decideReview('APPROVED'); })
+          Button('退回修改').enabled(!this.busy && this.reviewOpinion.trim() !== '')
+            .onClick(() => { this.decideReview('REJECTED'); })
+        }
+        .width('100%')
+      }
+    }
+    .width('100%').height('100%')
+  }
+
+  @Builder
   documentView() {
     Column({ space: 10 }) {
       Row({ space: 8 }) {
@@ -484,6 +646,15 @@ export struct D01MainPage {
       .width('100%')
 
       Text(this.statusText).fontSize(13).fontColor(this.toneColor())
+
+      if (this.api !== null) {
+        Button('授权此文书', { type: ButtonType.Normal })
+          .enabled(!this.busy)
+          .onClick(() => {
+            const current = this.model.currentDocument;
+            if (current !== null) this.openDocumentGrants(current.documentId);
+          })
+      }
 
       if (this.errorText !== '') {
         Text(this.errorText).fontSize(13).fontColor(Color.Red)
@@ -680,17 +851,16 @@ export struct D01MainPage {
   @Builder
   doneView() {
     Column({ space: 10 }) {
-      Text('生成完成，等待审核')
+      Text(this.documentStatus === 'APPROVED' ? '此版本已通过审核' :
+        (this.documentStatus === 'REJECTED' ? '此版本已退回' : '等待审核'))
         .fontSize(18)
         .fontWeight(FontWeight.Bold)
-      Text(this.mode === 'demo'
-        ? '当前为本地模拟流程，不提供真实下载；真实环境需服务端审核通过后导出。'
-        : '审核通过后可导出指定版本 DOCX；下载、保存与打开三个阶段分别记录。')
-        .fontSize(13)
-        .fontColor(Color.Gray)
+      if (this.api !== null && this.documentStatus === 'PENDING_REVIEW') {
+        Button('刷新审核状态').onClick(() => { this.refreshCurrent(); })
+      }
       Button('下载 DOCX')
         .width('100%')
-        .enabled(this.api !== null && this.downloadStage !== 'downloading')
+        .enabled(this.api !== null && this.documentStatus === 'APPROVED' && this.downloadStage !== 'downloading')
         .onClick(() => {
           this.doDownload();
         })
@@ -702,6 +872,9 @@ export struct D01MainPage {
           + ' 字节，阶段：' + this.downloadStage + '）')
           .fontSize(12)
           .fontColor(Color.Gray)
+      }
+      if (this.downloadRequestId !== '') {
+        Text('下载请求 ' + this.downloadRequestId).fontSize(12).fontColor(Color.Gray)
       }
       Button('返回文书列表')
         .width('100%')

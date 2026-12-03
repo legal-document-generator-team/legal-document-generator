@@ -30,6 +30,8 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -51,7 +53,8 @@ class DocumentCommandHttpTest {
 
     @EnableAutoConfiguration
     @Import({FailClosedAuthenticationFilter.class, DocumentCommandController.class,
-            DocumentApiConfiguration.class, D01ExportConfiguration.class, D01ExportController.class})
+            DocumentApiConfiguration.class, D01ExportConfiguration.class, D01ExportController.class,
+            D01FlowConfiguration.class, D01BusinessController.class, D01BusinessQueries.class, D01HttpErrors.class})
     static class CommandTestApplication {
     }
 
@@ -106,17 +109,19 @@ class DocumentCommandHttpTest {
         }
     }
 
-    @Test
-    void ordinaryFormInputReachesExportedDocxThroughTheFrozenReviewBody() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void ordinaryFormInputReachesExportedDocxThroughTheFrozenReviewBody(boolean flowEnabled) throws Exception {
         Path keys = temporary.resolve("ordinary-flow.p12");
         String keyPassword = UUID.randomUUID().toString();
         try (var database = new SyntheticDatabase()) {
             database.createPublicationSchema();
+            UUID template = database.publishD01Template(database.user);
             try (HttpClient client = HttpClient.newBuilder().sslContext(testTls(keys, keyPassword)).build();
-                 var app = start(database, keys, keyPassword)) {
+                 var app = start(database, keys, keyPassword, "legal.d01.flow.enabled=" + flowEnabled,
+                         "legal.d01.template-version-id=" + template)) {
                 String base = "https://localhost:" + app.getEnvironment().getProperty("local.server.port");
                 String token = database.login();
-                UUID template = database.publishD01Template(database.user);
                 UUID reviewer = newReviewer(database);
 
                 var created = create(client, base, token, template);
@@ -126,7 +131,7 @@ class DocumentCommandHttpTest {
                 assertEquals("DRAFT", created.path("status").asString());
 
                 var saved = send(client, base + "/api/v1/documents/" + document + "/versions/" + version
-                        + "/draft", "PATCH", token, patch(0, LOAN_FORM));
+                        + "/draft", "PATCH", token, patch(0, flowEnabled ? flowElements() : LOAN_FORM));
                 assertEquals(200, saved.statusCode());
                 assertEquals(1, data(saved).path("revision").asLong());
 
@@ -169,9 +174,9 @@ class DocumentCommandHttpTest {
 
                 // The original form elements remain saved in the ordinary client contract shape.
                 String stored = database.readElementsJson(document, version);
-                assertTrue(stored.contains("\"code\":\"plaintiffName\""));
-                assertTrue(stored.contains("\"code\":\"defendantName\""));
-                assertTrue(stored.contains("\"source\""));
+                assertTrue(stored.contains(flowEnabled ? "\"code\":\"plaintiff\"" : "\"code\":\"plaintiffName\""));
+                assertTrue(stored.contains(flowEnabled ? "\"code\":\"defendant\"" : "\"code\":\"defendantName\""));
+                assertTrue(stored.contains(flowEnabled ? "\"sourceKind\"" : "\"source\""));
 
                 var exported = export(client, base, token, document, version);
                 assertEquals(200, exported.statusCode());
@@ -295,6 +300,22 @@ class DocumentCommandHttpTest {
         }
     }
 
+    private static String flowElements() {
+        var elements = JSON.createArrayNode();
+        for (JsonNode field : JSON.readTree(LOAN_FORM)) {
+            String code = switch (field.path("code").asString()) {
+                case "plaintiffName" -> "plaintiff";
+                case "defendantName" -> "defendant";
+                case "claimAmount" -> "claims";
+                default -> field.path("code").asString();
+            };
+            elements.addObject().put("code", code)
+                    .put("value", field.path("value").asString())
+                    .put("sourceKind", "MANUAL").put("pending", false);
+        }
+        return elements.toString();
+    }
+
     private static UUID newReviewer(SyntheticDatabase database) throws Exception {
         UUID reviewer = database.newUser("synthetic-reviewer");
         database.assignRole(reviewer, SyntheticDatabase.REVIEWER_ROLE);
@@ -363,7 +384,8 @@ class DocumentCommandHttpTest {
         assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
     }
 
-    private static ConfigurableApplicationContext start(SyntheticDatabase database, Path keys, String password) {
+    private static ConfigurableApplicationContext start(SyntheticDatabase database, Path keys, String password,
+                                                        String... properties) {
         JdbcSessionService sessions = new JdbcSessionService(database::open, Clock.systemUTC());
         return new SpringApplicationBuilder(CommandTestApplication.class)
                 .initializers(context -> {
@@ -376,6 +398,7 @@ class DocumentCommandHttpTest {
                         "legal.auth.enabled=true",
                         "legal.auth.input-roles=" + SyntheticDatabase.INPUT_ROLE,
                         "legal.auth.reviewer-roles=" + SyntheticDatabase.REVIEWER_ROLE)
+                .properties(properties)
                 .run("--server.ssl.enabled=true", "--server.ssl.key-store=" + keys.toUri(),
                         "--server.ssl.key-store-type=PKCS12", "--server.ssl.key-store-password=" + password);
     }

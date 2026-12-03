@@ -1,6 +1,6 @@
 # 服务端开发入口
 
-服务端为 Java 21 / Spring Boot 4.1.2 的起步工程。它尚未实现登录、文书权限或任何业务接口，不能用于处理真实文书。默认仅监听 `127.0.0.1`；局域网使用前必须完成 HTTPS、证书信任和安全评审。
+服务端使用 Java 21 / Spring Boot 4.1.2。D01 提供会话、文书授权、普通表单、模型任务、审核与指定版本 DOCX 导出，按部署配置启用。默认仅监听 `127.0.0.1`；局域网使用前必须完成 HTTPS、证书信任和安全评审。
 
 ## 构建与测试
 
@@ -12,7 +12,7 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 ## 当前安全边界
 
-`FailClosedAuthenticationFilter` 在尚无真实认证前拒绝所有 HTTP 请求（包括登录），返回去敏 `401 UNAUTHENTICATED` 与 `WWW-Authenticate: Bearer`。它不是认证或授权实现；负责认证的成员应在真实会话检查和各业务动作授权及其测试齐备后，再审慎替换此临时边界。不要删除该边界以便前后端联调。
+`FailClosedAuthenticationFilter` 仅允许显式启用的 HTTPS 会话、导出和 D01 业务路径。各业务服务在短事务内检查会话及当前动作权限。
 
 `IdempotencyKey.isValid` 仅检查契约要求的键格式，不实现持久化幂等、权限或事务。`SimulatedModelAdapter` 是必须显式实例化的本地固定样本，不接收文书正文、不访问网络、不创建任务，其输出和各情形均标识为模拟。它不能证明真实模型效果，也不能直接当作业务任务成功结果。
 
@@ -20,4 +20,22 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 ## 数据库迁移边界
 
-服务正常启动不配置数据库、不自动连接或迁移。Maven 的 `database-migration` profile 定义了 Flyway 12.4.0 和 MySQL 驱动入口，未绑定到默认生命周期；没有迁移 SQL。需要专用数据库、权限和明确操作授权后，成员才可在私密环境注入 `LEGAL_DB_URL`、`LEGAL_DB_USER`、`LEGAL_DB_PASSWORD` 并由负责人评审、执行迁移。URL 不含凭证，密码不写入命令行、仓库或日志。`clean` 默认禁用，不自动创建 schema 或对已有库执行 baseline。此 profile 和未来 SQL 仍需在经授权的隔离数据库中完成真实集成验证。
+服务正常启动不配置数据库、不自动连接或迁移。Maven 的 `database-migration` profile 定义了 Flyway 12.4.0 和 MySQL 驱动入口，未绑定到默认生命周期，V1–V5 迁移分别评审与获准执行。需要专用数据库、权限和明确操作授权后，成员才可在私密环境注入 `LEGAL_DB_URL`、`LEGAL_DB_USER`、`LEGAL_DB_PASSWORD` 并由负责人评审、执行迁移。URL 不含凭证，密码不写入命令行、仓库或日志。`clean` 默认禁用，不自动创建 schema 或对已有库执行 baseline。此 profile 和未来 SQL 仍需在经授权的隔离数据库中完成真实集成验证。
+
+
+## D01 业务接线
+
+- 确认隔离 MySQL 已依序应用 V5、V6 并通过 Flyway 校验，再复用原有数据库 TLS、应用 HTTPS 和角色配置。启用 `legal.auth.enabled=true` 后，额外配置 `legal.d01.flow.enabled=true` 和 `legal.d01.template-version-id`。后者为已专业核验并完成可信登记、正式发布的确切 UUID。普通新建仅接收该发布版本。
+- 账号须分别具备已配置的录入角色和审核角色。经现有授权流程取得指定文书管理权的人员通过既有授权 API 为审核人设置该文书的 `VIEW` 与 `REVIEW` 权。创建人继续使用 D-22 的四项初始权。
+- 模型默认关闭。吕确认调用批准、配额和停止条件后，由获准部署配置 `legal.d01.model.enabled=true`。同一属性前缀下设置 `endpoint`（完整 HTTPS Chat Completions 地址）、`id`、`deployment-id`、`max-calls`、`max-input-characters`、`max-output-tokens` 和 `timeout-seconds`。通过既有秘密注入机制提供 `LEGAL_D01_MODEL_API_KEY`。调用开始前按部署 ID 持久预留一次额度，超时和不明结果保留预留记录。部署 ID 由所批准的额度窗口决定。
+- 鸿蒙首页连接项目 HTTPS，确保当前运行环境支持传输层的 PATCH 实现，并具备系统保存及 DOCX 打开应用。待办通过后，回到该版本刷新状态并下载。 [当前落地与验收状态](../docs/06-quality/t07-d01-integration-report.md#2026-12-02-d01-滚动进度与普通表单)
+
+### 马到徐的迁移与 HTTPS 配置
+
+部署前由获准的迁移账号在目标隔离库核对 Flyway 历史，按现有历史依序应用 [V5 任务迁移](src/main/resources/db/migration/V5__d01_model_tasks.sql) 和 [V6 审核正文迁移](src/main/resources/db/migration/V6__review_body.sql)，完成后运行 Flyway 校验。先检查 `DOCUMENT_VERSION.active_generation_task_id` 无悬空记录。旧的正文冻结实验分支也曾使用 V5，两个迁移文件有相同编号。部署包使用此处链接的 V5 和 V6，已执行脚本保持原样。迁移账号与应用的 DML 账号分别配置。 [迁移入口](src/main/resources/db/migration/README.md)
+
+获准启用候选服务时可选择 `d01-backend` profile。通过既有受控方式配置 `LEGAL_DB_URL`、`LEGAL_DB_USER`、`LEGAL_DB_PASSWORD`。连接字符串使用 `sslMode=VERIFY_IDENTITY`，JVM 需信任数据库 CA。候选监听地址和端口由 `D01_HTTPS_ADDRESS`、`D01_HTTPS_PORT` 提供。证书 PKCS12 路径与密码分别使用 `D01_HTTPS_KEYSTORE`、`D01_HTTPS_KEYSTORE_PASSWORD`。设置 `D01_TEMPLATE_VERSION_ID` 为确切发布 UUID，并用 `D01_INPUT_ROLES`、`D01_REVIEWER_ROLES` 指定对应的部署角色。该 profile 默认关闭模型和模板发布。
+
+在同版字段、署名核验和发布资格获批后，由部署方通过受控文件提供单条 D01 登记。登记 JSON 包含 `templateVersionId`、`publisherAccountId`、`approvedBy`、`approvedAt`（ISO 8601）、`configurationDigest`、`configurationReference`、`professionalReviewReference` 和完整的 `configuration`。配置摘要使用 `JdbcTemplatePublicationService.configurationDigest`。专业核验引用用于审计，使用最长 255 字符的 ASCII 引用标识。登记文件和批准材料保留在受控目录。
+
+批准后通过 `legal.d01.publication.enabled=true` 和 `legal.d01.publication.registration-file` 装配受信 Java 发布用例。内部调用用 `D01PublicationRegistration.request(templateVersionId)` 取得登记的候选，再以发布账号的有效会话调用 `JdbcTemplatePublicationService.publish`。发布与带专业核验引用、配置摘要和请求 ID 的审计同事务写入。本阶段的发布入口为 Java 用例。

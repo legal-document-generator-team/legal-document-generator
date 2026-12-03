@@ -29,17 +29,8 @@ import tools.jackson.databind.node.ArrayNode;
  * approval. Database failures propagate as {@link SQLException}; they are never reported as
  * an absent resource.</p>
  *
- * <p>The reviewed body is the immutable content the reviewer saw on that version row. The
- * confirmed snapshot is used only when it is provably the same content (manual direct-submit
- * path); when the pointer holds a generation <em>input</em> snapshot with different content,
- * the version row's fixed generated result is used instead, so an input snapshot can never be
- * substituted for the reviewed result.</p>
- *
- * <p>Section keys are projected from a fixed structured {@code elements_json} shape
- * ({@code [{"section": "...", "value": "..."}]}) whose key set must equal the specified
- * published template's sections. This is a fixture-level contract pending 陈/吕 confirmation
- * of the production field/column boundary (contract §11); unprovable or lossy content is
- * refused with {@link ContentFailure#VERSION_MISMATCH} rather than guessed.</p>
+ * <p>The D01 workflow reads the frozen body for the exact approved review task.
+ * The export-only assembly retains its historical version-row and snapshot projection.</p>
  */
 public final class JdbcD01ExportVersions implements D01ExportVersions {
     public static final String D01 = "D01";
@@ -68,7 +59,7 @@ public final class JdbcD01ExportVersions implements D01ExportVersions {
     private final JdbcReviewBodyStore reviewBodies;
     private final boolean requireFrozenReviewBody;
 
-    /** Legacy fixture constructor: keeps pre-V6 component tests on the historical read path. */
+    /** Export-only assembly and component fixtures use the historical read path. */
     public JdbcD01ExportVersions(TemplateLookup templates) {
         this(templates, null);
     }

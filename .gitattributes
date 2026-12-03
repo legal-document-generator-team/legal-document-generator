@@ -1,0 +1,3 @@
+# Preserve the reviewed migration bytes in checkouts and packaged resources.
+/server/src/main/resources/db/migration/V5__d01_model_tasks.sql text eol=lf
+/server/src/main/resources/db/migration/V6__review_body.sql text eol=lf

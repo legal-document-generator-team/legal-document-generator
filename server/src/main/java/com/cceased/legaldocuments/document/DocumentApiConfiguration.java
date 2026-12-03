@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "legal.auth.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "legal.d01.flow.enabled", havingValue = "false", matchIfMissing = true)
 public class DocumentApiConfiguration {
     @Bean
     Clock documentApiClock() {

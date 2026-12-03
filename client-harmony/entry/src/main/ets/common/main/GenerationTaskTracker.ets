@@ -7,6 +7,7 @@ export type GenerationState = 'idle' | 'submitting' | 'queued' | 'running' | 'su
 export interface GenerationSubmitRequest {
   snapshotId: string;
   reviewerId: string;
+  expectedRevision?: number;
 }
 
 export interface GenerationSubmitResult {
@@ -20,7 +21,7 @@ export interface GenerationTaskStatus {
 
 export interface GenerationGateway {
   submitGeneration(documentId: string, versionId: string, request: GenerationSubmitRequest,
-    idempotencyKey: string): Promise<GenerationSubmitResult>;
+    idempotencyKey: string, previousTaskId?: string): Promise<GenerationSubmitResult>;
   getTaskStatus(taskId: string): Promise<GenerationTaskStatus>;
 }
 
@@ -30,17 +31,19 @@ export class GenerationTaskTracker {
   private versionId: string;
   private snapshotId: string;
   private canGenerateNow: () => boolean;
+  private expectedRevision?: number;
   private stateValue: GenerationState = 'idle';
   private taskIdValue: string = '';
   private failureCodeValue: string = '';
 
   constructor(gateway: GenerationGateway, documentId: string, versionId: string, snapshotId: string,
-    canGenerateNow: () => boolean) {
+    canGenerateNow: () => boolean, expectedRevision?: number) {
     this.gateway = gateway;
     this.documentId = documentId;
     this.versionId = versionId;
     this.snapshotId = snapshotId;
     this.canGenerateNow = canGenerateNow;
+    this.expectedRevision = expectedRevision;
   }
 
   get state(): GenerationState {
@@ -59,7 +62,7 @@ export class GenerationTaskTracker {
     return this.stateValue === 'failed' || this.stateValue === 'timed_out';
   }
 
-  async submit(reviewerId: string, idempotencyKey: string): Promise<void> {
+  async submit(reviewerId: string, idempotencyKey: string, previousTaskId?: string): Promise<void> {
     if (this.stateValue === 'succeeded') {
       throw new Error('generation already succeeded for this snapshot');
     }
@@ -72,10 +75,10 @@ export class GenerationTaskTracker {
     }
     this.stateValue = 'submitting';
     try {
-      const result: GenerationSubmitResult = await this.gateway.submitGeneration(this.documentId, this.versionId, {
-        snapshotId: this.snapshotId,
-        reviewerId: reviewerId
-      }, idempotencyKey);
+      const request: GenerationSubmitRequest = { snapshotId: this.snapshotId, reviewerId: reviewerId };
+      if (this.expectedRevision !== undefined) request.expectedRevision = this.expectedRevision;
+      const result: GenerationSubmitResult = await this.gateway.submitGeneration(
+        this.documentId, this.versionId, request, idempotencyKey, previousTaskId);
       this.taskIdValue = result.taskId;
       this.failureCodeValue = '';
       this.stateValue = 'queued';
@@ -92,10 +95,18 @@ export class GenerationTaskTracker {
     if (!this.canRetry()) {
       throw new Error('retry requires a failed or timed out task');
     }
-    this.taskIdValue = '';
-    this.failureCodeValue = '';
-    this.stateValue = 'idle';
-    await this.submit(reviewerId, idempotencyKey);
+    const previous = this.taskIdValue;
+    const previousState = this.stateValue;
+    const previousFailure = this.failureCodeValue;
+    try {
+      await this.submit(reviewerId, idempotencyKey, previous);
+    } catch (error) {
+      this.taskIdValue = previous;
+      this.failureCodeValue = previousFailure;
+      this.stateValue = previousState;
+      if (error instanceof Error) throw error;
+      throw new Error('generation retry failed');
+    }
   }
 
   async refresh(): Promise<void> {
