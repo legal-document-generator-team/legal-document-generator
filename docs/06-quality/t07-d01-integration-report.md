@@ -3,6 +3,16 @@
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
 
+## 2026-12-03 D01 真机问题修复与 DeepSeek 接续
+
+MatePad Pro（HarmonyOS API 24）已在原文书 v1 上完成保存、确认、送审、审核和 WPS 打开。第一次在默认候选里选中吕后，提交按钮仍禁用。旧服务导出的设备文件缺冻结正文的 6 处栏目间空行。已保留原文书、审核任务及设备文件。 [真机回执](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7370814340)
+
+本轮 Maven 离线 clean verify 296 项通过，含真实 HTTPS 路由、冻结正文回放及模型请求结构回归。客户端签名包沿用仅限联调端点的证书信任配置。
+
+- SPEC-07 / AC07：鸿蒙送审与生成按钮的可用状态随审核人选择刷新。Node 客户端 159 项回归通过，签名 HAP 已构建并保留，SHA-256 为 `11da8d38b770d2d08dfae1049a5897cbc1a40affe54a038b9f565c115c58787f`。本轮按用户选择暂留签名包，设备待下一轮安装。
+- SPEC-09 / AC09：D01 的指定版导出在标题后及各栏目之间保留审核正文的空行。原缺陷在本机 HTTPS 测试重现，新增断言覆盖 v1 与 v2 的段落顺序。生成送审测试比对冻结正文与导出段落的完整换行。部署后对原通过版重新下载比对。
+- SPEC-03、05、06 / AC03、05、06：隔离 profile 改用 DeepSeek 官方 Chat Completions 的 `deepseek-flash`，请求 JSON 对象，保留字段、原文来源及持久调用额度校验。模型默认关闭。马用受保护配置设置 `LEGAL_D01_DEEPSEEK_API_KEY`，核实总额 ¥1、最多 4 次（含重试），回填启用及新建后的默认候选。真实模型、第二份 DOCX 及同版专业核验仍待留证。 [PR #55](https://github.com/legal-document-generator-team/legal-document-generator/pull/55) · [部署与额度交接](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7370761793)
+
 ## 2026-12-03 D01 人工送审和 Gemini 交付接续
 
 任务分支已接入按绑定模板读取编辑字段、鸿蒙手工录入、确认和指定审核人，并使用版本回读定位结果不明的送审任务。正式客户端移除了本地演示入口。Gemini 官方兼容接口沿用隔离服务的模型任务、结构校验和持久额度，首轮免费验收默认最多预留 4 次。关联 T07-D01、T09.1-D01、T10、T12-D01、T15-D01 和 T30-D01，覆盖 SPEC/AC01–09 的适用步骤。
