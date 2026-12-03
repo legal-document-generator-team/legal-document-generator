@@ -16,7 +16,13 @@
 | 测试 HTTPS 与 MatePad 签名安装 | **待验证。** 已接入 MatePad Pro PCE-W30、HarmonyOS API 24，设备上有旧调试包。本机以已核对公用 PEM 访问旧 8445，TLS 校验成功，未登录请求返回 401。最新已查回执的 8445 运行另一验收分支。马提供组合候选运行提交及 HTTPS origin、证书和账号交接，陶／吕核实获准的 DevEco 签名配置并签名安装。 [最新已查部署](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7371455664) |
 | MatePad 接续场景，SPEC / AC01、02、07、08、09、10 | **待验证。** 陶／吕使用虚构录入、审核、管理和接收角色。依次验证中文登录及服务设置、列表和待办、旧文档类型与创建时间、按登录账号授权及接收人可见范围、已通过冻结正文的旧案复制、原文回读、字段补齐、重新送审、审核、同版下载和 WPS 打开。王收集去敏请求 ID、版本、Word 摘要和真机截图。 |
 | 真实模型，SPEC / AC03、05、06 | **待验证。** 已有 DeepSeek `deepseek-flash` 虚构数据验收授权，最多 4 次含重试、总额不超过 ¥1。已有口径为输入最多 8,000 字符、输出最多 4,096 tokens。马与陈需确认轮换凭据受控注入、可用余额及组合版本上的接线，再由吕用独立测试稿执行。本轮实际发出 0 次。 [模型批准与接线状态](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7370761793) |
-| 正式启用条件 | **待验证。** 马与吕确认新增工作台、按账号授权和法院版复制的接口评审结论。陶与吕提供本版来源、使用／改编／分发许可依据和范围，吕落实有资质的核验人，以候选 UUID、配置摘要和资源摘要绑定署名意见。马在收到同版批准后完成可信登记，由吕和有发布权限的人确认发布及部署切换。两个源 PR 查询时仍为草稿且无已提交人工评审。 |
+| 正式启用条件 | **启用和切换已获授权，执行待验证。** 吕按 [D-32](../00-project/decisions-pending.md#已确认事项) 确认本课程项目非商业直接使用。马与吕完成接口评审，吕、陶对接同版专业核验，马用获准发布账号登记和发布。 [启用与切换授权](https://github.com/legal-document-generator-team/legal-document-generator/issues/43#issuecomment-7384867744) |
+
+### 正式启用与切换执行条件
+
+- 候选为 `d01-private-loan-court-form` v1，UUID `966ef33d-e920-5a41-9518-a65e731066bf`，配置摘要 `80b027bde88afd3fdf834d554649813e0fc9b4367a4043bd763107e4e2887197`，DOCX 资源 SHA-256 `47380b58778fcead896c3b91e667efdf0f5793202dc5316be89bdd44acb2dc2f`。摘要由现有 `TemplateConfigLoader` 与 `JdbcTemplatePublicationService.configurationDigest` 读取本次候选复算。专业核验引用须对应此候选。 [来源与候选](../00-project/source-inventory.md#d01-法院公开模板)
+- 最近有回执的 8445 运行 `df98195d7b71b9c0719fe880967394e21853173e`。此次对比确认其手工录入 `/form-fields` 接口、既有通过版 Word 的栏目间空行和隔离测试用户的默认审核授权由另一组提交提供，PR #58 尚未承接这三项变更。马和陶对拟切换服务核对现有客户端版本及受影响用例，先用组合测试地址验证旧版读回和指定版重新导出、旧客户端仍需的手工录入和当前审核人分配。保留现有服务的可回退版本及模板配置，并在切换回执记录实际部署方案。 [最新已查部署](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7371455664)
+- 在 V7 通过后，马按部署说明填写与同版证据匹配的受控登记，用获准发布账号确认发布审计和模板可见性，再切到实际发布 UUID。陶、吕用组合签名 HAP 验证权限、旧案复制、送审、下载和打开。王汇总切换前后服务及模板版本、关键请求和回退状态。当前仍缺真实库 V7、同版专业核验、可信发布登记与新版本签名真机回执。 [受信发布入口](../../server/README.md#马到徐的迁移与-https-配置)
 
 ### V7 在 Mmz 执行的顺序与回执
 
