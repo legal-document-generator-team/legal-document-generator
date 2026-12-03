@@ -14,6 +14,7 @@ export interface CandidateElement {
   code: string;
   value: string;
   source: ElementSource;
+  pending?: boolean;
 }
 
 export interface ReviewedElement {
@@ -32,7 +33,7 @@ export class ElementReviewModel {
         code: candidate.code,
         value: candidate.value,
         sourceKind: candidate.source.kind,
-        pending: candidate.value === '' || candidate.source.kind === 'UNKNOWN'
+        pending: candidate.pending ?? (candidate.value.trim() === '' || candidate.source.kind === 'UNKNOWN')
       });
     }
   }
@@ -62,7 +63,7 @@ export class ElementReviewModel {
     }
     item.value = value;
     item.sourceKind = 'MANUAL';
-    item.pending = value === '';
+    item.pending = value.trim() === '';
   }
 
   // Returns a copy so a later edit cannot change an already confirmed set.

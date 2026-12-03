@@ -23,7 +23,6 @@ import { normalizeSecureOrigin } from '../common/network/RequestPolicy';
 struct Index {
   @State private serverAddress: string = '';
   @State private origin: string = '';
-  @State private settingsOpen: boolean = false;
   @State private connectionError: string = '';
   @State private initializing: boolean = true;
   @State private saving: boolean = false;
@@ -34,84 +33,34 @@ struct Index {
   }
 
   onBackPress(): boolean {
-    if (this.saving) return true;
-    if (this.settingsOpen) {
-      this.settingsOpen = false;
-      return true;
-    }
-    return this.backHandler === null ? false : this.backHandler();
-  }
-
-  private async loadSettings(): Promise<void> {
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    try {
-      const preset = normalizeSecureOrigin(context.resourceManager.getStringByNameSync('default_service_origin'));
-      this.origin = preset;
-      const store = await preferences.getPreferences(context, { name: 'legal_service' });
-      const saved = await store.get('service_origin', '');
-      if (typeof saved === 'string') this.origin = normalizeSecureOrigin(saved) || preset;
-    } catch (_) {
-      this.connectionError = '暂时无法读取上次设置。';
-    } finally {
-      this.initializing = false;
-    }
-  }
-
-  private openSettings(): void {
-    this.serverAddress = this.origin;
-    this.settingsOpen = true;
-  }
-
-  private async saveSettings(): Promise<void> {
-    const address = normalizeSecureOrigin(this.serverAddress);
-    if (address === '') {
-      this.connectionError = '请输入以 https:// 开头的服务地址，可包含端口。';
-      return;
-    }
-    this.saving = true;
-    this.connectionError = '';
-    try {
-      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      const store = await preferences.getPreferences(context, { name: 'legal_service' });
-      await store.put('service_origin', address);
-      await store.flush();
-      this.origin = address;
-      this.settingsOpen = false;
-    } catch (_) {
-      this.connectionError = '服务地址保存失败，请重试。';
-    } finally {
-      this.saving = false;
-    }
+    if (this.origin === '') return false;
+    this.origin = '';
+    return true;
   }
 
   build() {
-    Column() {
-      if (this.initializing) {
-        Text('正在启动…').fontSize(16).fontColor('#40554E')
-      } else if (this.settingsOpen) {
-        Scroll() {
-          Column({ space: 16 }) {
-            Text('服务设置').fontSize(30).fontWeight(FontWeight.Bold).fontColor('#192D25')
-            Text('服务地址').fontSize(15).fontColor('#40554E')
-            TextInput({ placeholder: 'https://服务地址', text: this.serverAddress })
-              .height(50).enabled(!this.saving).onChange((value: string) => {
-                this.serverAddress = value;
-                this.connectionError = '';
-              })
-            if (this.connectionError !== '') {
-              Text(this.connectionError).fontSize(14).fontColor('#A52E29')
-            }
-            Button(this.saving ? '正在保存…' : '保存服务地址')
-              .height(48).width('100%').backgroundColor('#214F40')
-              .enabled(this.serverAddress.trim() !== '' && !this.saving).onClick(() => { this.saveSettings(); })
-            Button('返回登录', { type: ButtonType.Normal }).height(46).width('100%')
-              .backgroundColor(Color.Transparent).fontColor('#214F40').enabled(!this.saving)
-              .onClick(() => { this.settingsOpen = false; })
-          }.alignItems(HorizontalAlign.Start).padding(24).width('100%').constraintSize({ maxWidth: 520 })
-        }.align(Alignment.Top).width('100%')
-      } else {
-        D01MainPage({ origin: this.origin, onServiceSettings: () => { this.openSettings(); },
-          registerBack: (handler: (() => boolean) | null) => { this.backHandler = handler; } })
+    if (this.origin !== '') {
+      D01MainPage({ origin: this.origin })
+    } else {
+      Column({ space: 14 }) {
+        Text('D01 民事起诉状').fontSize(28).fontWeight(FontWeight.Bold).fontColor('#162B29')
+        Text('连接项目 HTTPS 服务以录入文书或处理审核待办。').fontSize(14).fontColor('#365653')
+        TextInput({ placeholder: 'https://服务地址:端口', text: this.serverAddress })
+          .onChange((value: string) => {
+            this.serverAddress = value;
+            this.connectionError = '';
+          })
+        if (this.connectionError !== '') {
+          Text(this.connectionError).fontSize(13).fontColor(Color.Red)
+        }
+        Button('连接服务').width('100%').backgroundColor('#226254').onClick(() => {
+          const value = this.serverAddress.trim();
+          if (!isSecureOrigin(value)) {
+            this.connectionError = '请输入有效的 HTTPS 服务地址。';
+            return;
+          }
+          this.origin = value;
+        })
       }
     }.width('100%').height('100%').backgroundColor('#F5F4EF')
   }

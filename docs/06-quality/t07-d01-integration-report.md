@@ -3,48 +3,49 @@
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
 
-## 2026-12-04 D01 中文工作台与法院版组合验收
+## 2026-12-03 D01 真机问题修复与 DeepSeek 接续
 
-验收代码固定为 `c89a26748422b3c7f82a1f49b8e54054e2d4a9ab`。主线基线为 `e3eb7d9ea5d9fdf5fa737ba1250ec66fa8073be4`。两个草稿各含两个独立提交，PR #56 的头为 `9031cb910700d3f92a1301d7f3591e000e73d929`，PR #57 的头为 `832ea8005c86e6c6352d51fac9c0a34522f27daa`。两边共享 13 个修改文件，7 个文件需要解决冲突。验收分支保留两边提交，以中文工作台进入法院版表单和旧案复制。传输层沿用 PR #54 的联调 CA 机制，普通共享构建继续使用系统证书。已保留原 UUID 授权路径、旧模板绑定和同版导出读取，新增展示字段允许缺省。 [PR #56](https://github.com/legal-document-generator-team/legal-document-generator/pull/56) · [PR #57](https://github.com/legal-document-generator-team/legal-document-generator/pull/57) · [接口契约](../03-architecture/api-contract.md)
+MatePad Pro（HarmonyOS API 24）已在原文书 v1 上完成保存、确认、送审、审核和 WPS 打开。第一次在默认候选里选中吕后，提交按钮仍禁用。旧服务导出的设备文件缺冻结正文的 6 处栏目间空行。已保留原文书、审核任务及设备文件。 [真机回执](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7370814340)
 
-| 检查 | 状态和证据 |
+本轮 Maven 离线 clean verify 296 项通过，含真实 HTTPS 路由、冻结正文回放及模型请求结构回归。客户端签名包沿用仅限联调端点的证书信任配置。
+
+- SPEC-07 / AC07：鸿蒙送审与生成按钮的可用状态随审核人选择刷新。Node 客户端 159 项回归通过，签名 HAP 已构建并保留，SHA-256 为 `11da8d38b770d2d08dfae1049a5897cbc1a40affe54a038b9f565c115c58787f`。本轮按用户选择暂留签名包，设备待下一轮安装。
+- SPEC-09 / AC09：D01 的指定版导出在标题后及各栏目之间保留审核正文的空行。原缺陷在本机 HTTPS 测试重现，新增断言覆盖 v1 与 v2 的段落顺序。生成送审测试比对冻结正文与导出段落的完整换行。部署后对原通过版重新下载比对。
+- SPEC-03、05、06 / AC03、05、06：隔离 profile 改用 DeepSeek 官方 Chat Completions 的 `deepseek-flash`，请求 JSON 对象，保留字段、原文来源及持久调用额度校验。模型默认关闭。马用受保护配置设置 `LEGAL_D01_DEEPSEEK_API_KEY`，核实总额 ¥1、最多 4 次（含重试），回填启用及新建后的默认候选。真实模型、第二份 DOCX 及同版专业核验仍待留证。 [PR #55](https://github.com/legal-document-generator-team/legal-document-generator/pull/55) · [部署与额度交接](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7370761793)
+
+## 2026-12-03 D01 人工送审和 Gemini 交付接续
+
+任务分支已接入按绑定模板读取编辑字段、鸿蒙手工录入、确认和指定审核人，并使用版本回读定位结果不明的送审任务。正式客户端移除了本地演示入口。Gemini 官方兼容接口沿用隔离服务的模型任务、结构校验和持久额度，首轮免费验收默认最多预留 4 次。关联 T07-D01、T09.1-D01、T10、T12-D01、T15-D01 和 T30-D01，覆盖 SPEC/AC01–09 的适用步骤。
+
+本机 Maven 离线 `clean verify` 通过 294 项，Node 客户端回归通过 159 项。服务端本地包对应 `49323fb434a8843ef9d749d7f7e81de9e5278208`，JAR SHA-256 `eabe4fc31f9229cb615de84be43b8c7ccb7f3d5020aed3efa32fd15dcb98c814`。
+
+客户端 `c0999d167da01cce1c51a50d43edebd2593d4b2f` 的调试签名 HAP 已覆盖安装至 MatePad Pro（HarmonyOS API 24），SHA-256 `b0e64dccdf41ae6fe0a830b091200ea2b56e09e2a6b5a35b02241fcebe6c2543`。已恢复录入会话并重新打开原草稿，保存的事实描述及「手工录入要素」入口均在真机可见。真实模型调用、正式模板同版专业核验和正式发布仍分别留证。
+
+真实环境待接续同一文书 `472487d5-19ba-4a06-94e9-311e330f54ff`、版本 `e2fe9dad-feea-4412-a26e-ff7e7b2902e8`、模板 `b7933d26-7354-4f83-bd18-3a5f28e124e6`。根据部署方最新回执，隔离环境服务端为 `99e057f3f81db491ebd15562de0eb51f44f647a9`，回读修订 1、状态 `DRAFT`（`1f89e6a1…`）。新字段接口从现有部署返回 401（`0e51d3d9…`），同一会话正常读回草稿。管理员查本件审核人返回 404（`7139bd76…`），录入者查合格审核人为 200（`309cba3f…`），结果缺吕。待马部署新服务并补齐本件管理授权。模型验收在轮换密钥通过受保护渠道注入部署端后另建虚构文书。两份 DOCX 的设备内保存、打开、摘要和逐栏比对均待真实验收。 [原授权回执](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7369285292) · [部署回执](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7368978411)
+
+## 2026-12-03 MatePad API 24 建稿和保存回执
+
+北京时间 13:46–13:48，吕使用受保护渠道领取的录入测试账号，在 MatePad Pro（HarmonyOS API 24）连接 PR #51 的隔离 HTTPS 服务。部署源提交为 `6bf5e29f96c4c3da5f844dcae4dc01ffa31d7bc2`，环境为 V6 隔离 MySQL。已核对交接 PEM 指纹及 HTTPS 校验。覆盖 T08、T09.1-D01、T10、T12-D01，关联 SPEC/AC01、02、03、08。 [部署回执](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7368770198)
+
+| 真机步骤 | HTTP 与脱敏请求 ID | 实际结果 |
+| --- | --- | --- |
+| 录入身份登录和获取模板 | 登录 200，响应无请求 ID；模板 200，`e9d0499e…` | 读取已发布的联调模板，版本 `b7933d26-7354-4f83-bd18-3a5f28e124e6` |
+| 新建及首次读回 | POST 201，`0c62342d…`；GET 200，`79f2b5e6…` | 文书 `472487d5-19ba-4a06-94e9-311e330f54ff`，版本 `e2fe9dad-feea-4412-a26e-ff7e7b2902e8`，修订号 0 |
+| 旧版首次保存 | 客户端拦截，未发送 HTTP 请求 | 显示 `PATCH requires a compatible HarmonyOS API; draft saving is unavailable`，本地输入完整保留 |
+| 修复后打开同一文书并保存 | 保存前 GET 200，`0d19ec48…`；PATCH 200，`982e927f…` | 修订号 0 → 1 |
+| 退出文书并重新打开 | GET 200，`3d53f236…` | 同一版本、修订 1，界面文字与提交的虚构事实逐字一致 |
+
+TLS 基线客户端 `d57b3f0f18367b339862f870a2328449dc4f664b`，修复客户端 `5eb977d312f44badaf455e31b568649a63ea4ea8`。两轮设备测试包均使用本地信任配置和同一调试签名。本次报表采集仅在联调包增加路径类型、HTTP 状态、修订号、文书和版本标识及请求 ID 前缀记录。客户端常规构建未带报表采集。三个 HAP 的 SHA-256 如下。
+
+| 调试签名 HAP | SHA-256 |
 | --- | --- |
-| 本机服务端，SPEC / AC01、02、07、08、09、10 | **通过。** 使用受控法院版资源和虚构数据运行 `mvn -o -B -ntp -f server/pom.xml clean verify`，300 项通过，0 失败、错误、跳过。服务端 JAR SHA-256 `54a129fee13967c447696e9e2ec7d7e8647ddb9eae31b118303c106d85208755`。本机 HTTPS 覆盖标题、按账号授权、审核和导出。H2 执行组合 V7，并核对旧记录、来源关联、同键并发重试、原文查看权限及撤权。 |
-| 鸿蒙逻辑与构建，SPEC / AC01、02、07、09、10 | **通过。** `node --disable-warning=ExperimentalWarning --test 'client-harmony/tests/*.test.mjs'` 165 项通过。配套脚本单元检查 24 项通过。 `pwsh -NoProfile -File scripts/build.ps1 -Module harmony` 退出码 0，构建于上述固定提交，HAP 为未签名调试包。SHA-256 `937152f985471dfcd85b152795ef03c9d02822f2f2335c3606b565b1eb99ea87`。 |
-| 桌面 WPS，SPEC / AC09 | **通过。** WPS 12.1.0.29690 打开普通 HTTPS 下载件和组合服务端渲染的多人长文本件。两件均为 A4、6 个表格，各 6 页和 8 页。逐页复核填写说明、勾选框、跨页表格和最终页落款，未发现截断或重叠。普通件 SHA-256 `c0b2d8b70eb93ef155f78ce5053223a3ff773693821ebd16c9a73aa0f7ca036c`，长件 SHA-256 `85d85d127fe1dc75aa0b8253a081b4f83d8af17bccf1969b96fb9bea8aa90263`。原件、派生资源、样例和渲染图留在本机受控路径。 |
-| 隔离 MySQL 8.4.13，SPEC / AC02、07、08、09、10 | **待验证。** 已取得本轮隔离迁移授权。Mmz 持有原专库，已有 V6 成功回执。当前主机无该实例监听和迁移凭据，尚缺本轮 V6 备份与空库恢复奏效证明，以及实例持有人执行回执。此前临时 MySQL 启动曾被自动审批以策略限制拒绝，本轮走已有 Mmz 环境。 [迁移授权和预检交接](https://github.com/legal-document-generator-team/legal-document-generator/issues/43#issuecomment-7384145209) |
-| 测试 HTTPS 与 MatePad 签名安装 | **待验证。** 已接入 MatePad Pro PCE-W30、HarmonyOS API 24，设备上有旧调试包。本机以已核对公用 PEM 访问旧 8445，TLS 校验成功，未登录请求返回 401。最新已查回执的 8445 运行另一验收分支。马提供组合候选运行提交及 HTTPS origin、证书和账号交接，陶／吕核实获准的 DevEco 签名配置并签名安装。 [最新已查部署](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7371455664) |
-| MatePad 接续场景，SPEC / AC01、02、07、08、09、10 | **待验证。** 陶／吕使用虚构录入、审核、管理和接收角色。依次验证中文登录及服务设置、列表和待办、旧文档类型与创建时间、按登录账号授权及接收人可见范围、已通过冻结正文的旧案复制、原文回读、字段补齐、重新送审、审核、同版下载和 WPS 打开。王收集去敏请求 ID、版本、Word 摘要和真机截图。 |
-| 真实模型，SPEC / AC03、05、06 | **待验证。** 已有 DeepSeek `deepseek-flash` 虚构数据验收授权，最多 4 次含重试、总额不超过 ¥1。已有口径为输入最多 8,000 字符、输出最多 4,096 tokens。马与陈需确认轮换凭据受控注入、可用余额及组合版本上的接线，再由吕用独立测试稿执行。本轮实际发出 0 次。 [模型批准与接线状态](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7370761793) |
-| 正式启用条件 | **启用和切换已获授权，执行待验证。** 吕按 [D-32](../00-project/decisions-pending.md#已确认事项) 确认本课程项目非商业直接使用。D01 所有非商业发布轮次按 D-33 使用适用的项目批准引用。马与吕完成接口评审，马用获准发布账号登记和发布。 [启用与切换授权](https://github.com/legal-document-generator-team/legal-document-generator/issues/43#issuecomment-7384867744) |
+| TLS 基线真机取证包 | `9459635e747c4962ba817f514abf11b86f7f0c9a3c16961c9390b415e604516a` |
+| PATCH 修复真机取证包 | `3f58212fabe1c49137570969d65cb845c4be571b2ba80e40fe39d8e28e728157` |
+| PATCH 修复常规联调包 | `6ad65907b20b00c428f73a4c74eac706ded3475c689c3be5565bd9bf9f1b9f9d` |
 
-### 正式启用与切换执行条件
+Hvigor `assembleHap` 调试签名构建及 HDC 覆盖安装通过。安装常规联调包后再次打开同一文书，读回一致。Node 客户端回归 156 项通过，包括 PATCH 请求体、冲突和网络失败保留输入、修订推进及证书范围匹配。仍有 ArkTS API 可能抛出异常及既有 `getContext` 弃用提示。
 
-- 候选为 `d01-private-loan-court-form` v1，UUID `966ef33d-e920-5a41-9518-a65e731066bf`，配置摘要 `80b027bde88afd3fdf834d554649813e0fc9b4367a4043bd763107e4e2887197`，DOCX 资源 SHA-256 `47380b58778fcead896c3b91e667efdf0f5793202dc5316be89bdd44acb2dc2f`。摘要由现有 `TemplateConfigLoader` 与 `JdbcTemplatePublicationService.configurationDigest` 读取本次候选复算。该候选的可信登记使用适用的项目批准引用。 [来源与候选](../00-project/source-inventory.md#d01-法院公开模板)
-- 最近有回执的 8445 运行 `df98195d7b71b9c0719fe880967394e21853173e`。此次对比确认其手工录入 `/form-fields` 接口、既有通过版 Word 的栏目间空行和隔离测试用户的默认审核授权由另一组提交提供，PR #58 尚未承接这三项变更。马和陶对拟切换服务核对现有客户端版本及受影响用例，先用组合测试地址验证旧版读回和指定版重新导出、旧客户端仍需的手工录入和当前审核人分配。保留现有服务的可回退版本及模板配置，并在切换回执记录实际部署方案。 [最新已查部署](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7371455664)
-- 在 V7 通过后，马按部署说明填写与同版证据匹配的受控登记，用获准发布账号确认发布审计和模板可见性，再切到实际发布 UUID。陶、吕用组合签名 HAP 验证权限、旧案复制、送审、下载和打开。王汇总切换前后服务及模板版本、关键请求和回退状态。当前仍缺真实库 V7、可信发布登记与新版本签名真机回执。 [受信发布入口](../../server/README.md#马到徐的迁移与-https-配置)
-
-发布登记已支持 `projectApprovalReference`。离线 Maven `clean verify` 301 项通过，新增 H2 用例验证项目批准引用写入发布审计、拒绝空缺与冲突证据、拒绝错误发布账号，并兼容已有专业核验登记。 [各轮次决定](https://github.com/legal-document-generator-team/legal-document-generator/issues/43#issuecomment-7385117540)
-
-### V7 在 Mmz 执行的顺序与回执
-
-1. TLS 身份校验后核对实例、目标 `legal_infra_verify_20261201`、V1–V6 及校验和，确认目标尚无 V7 记录、标题列或草稿来源表。两份草稿的 V7 均由 [组合 V7](../../server/src/main/resources/db/migration/V7__d01_title_and_court_draft_source.sql)取代。V1–V6 Git 原字节相同，V7 Git 与成品 JAR 原字节一致。V7 SHA-256 `666da422be44cdcec91ecb69867abe76af65b518f965b3ada37313a5a1c7b067`，Flyway 预计算校验和 `685115091`。
-2. 马与实例持有人协调隔离业务停写，用现有获准身份取得含表、数据、触发器和 Flyway 历史的 V6 备份。回执记录备份摘要、安全存放引用和恢复负责人。恢复到唯一指定空演练库后核对结构及关键表计数，确认 DDL 身份具备针对验收库的 `ALTER`、`CREATE`、`REFERENCES` 及 Flyway 历史读写权限，备份身份能读触发器。通过受控渠道配置连接与凭据。
-3. 先演练库、再目标库，从固定提交运行 `mvn -o -B -ntp -Pdatabase-migration -f server/pom.xml '-Dflyway.target=7' flyway:migrate`，逐库执行 `flyway:info flyway:validate`。V7 两个 DDL 分别隐式提交。若遇已有不同 V7、失败记录或部分结构保留，停止候选启动，请环境负责人按备份处理后重新校验。 [MySQL 8.4 DDL 说明](https://dev.mysql.com/doc/refman/8.4/en/atomic-ddl.html)
-4. 用虚构样例核对迁移前后的旧文书及权限、冻结正文和新建中文标题，回读来源表四个外键和键约束。验证同账号同键重试返回同一草稿，换源或模板冲突，撤销来源查看权后新草稿仍归其自身管理且原文不可查。测试服务使用获准隔离模板和测试账号。现行验收部署如需切换，由环境负责人确认窗口及回退方式。 [此前 V6 迁移和恢复回执](https://github.com/legal-document-generator-team/legal-document-generator/issues/43#issuecomment-7349747940)
-
-## 2026-12-03 鸿蒙正式中文工作台
-
-以 `e3eb7d9` 为基线重构鸿蒙正式入口。登录后从「我的文书」「审核待办」和「文书授权」进入相应流程。文书按名称与创建时间识别，授权使用对方的实际登录账号。发布包仅含正式页面。关联 T07-D01、T09、T10、T11-D01、T13 及 SPEC-01/02/03/04/05/06/07/09/10。 [接口与元数据范围](../03-architecture/api-contract.md#d01-鸿蒙工作台显示数据)
-
-| 验证 | 结果 |
-|---|---|
-| `mvn -o -B -ntp -f server/pom.xml clean test` | 295 项通过。涵盖本机 HTTPS、标题及旧数据、管理分页、账号精确查找、审计、撤权、审核通过及退回。V7 脚本在内存 H2 夹具验证旧文书保留。 |
-| `node --disable-warning=ExperimentalWarning --test 'client-harmony/tests/*.test.mjs'` | 163 项通过。涵盖中文状态、会话与 HTTPS 地址绑定、审核人选择、任务进度恢复、导出后分步保存和打开。 |
-| `pwsh -NoProfile -File scripts/build.ps1 -Module harmony` | ArkTS 编译和 HAP 打包通过。工程未配置签名，生成未签名 HAP。草稿 PATCH 使用 Remote Communication Kit 并校验证书。 |
-| 鸿蒙真机、V7 MySQL 迁移、真实模型 | 待验。已安装 DevEco 工具的 `hdc list targets` 无设备，V7 未应用到现有独立库，本轮模型验证采用虚构样本与离线测试。 |
-
-后续在 V7 获准的隔离数据库环境应用迁移并校验，更新 HTTPS 服务后安装签名 HAP。使用虚构录入、审核和管理账号完成登录、新建、保存、提取、生成、审核通过与退回、下载并打开，以及按账号授予和撤销。分别登记设备、签名、MySQL 和真实模型证据。
+同一虚构草稿已交接审核与同版 DOCX 负责人。T10 继续跟踪授权、人工送审、审核、指定版 DOCX 设备内打开、真实模型和正式模板核验。 [第三棒交接](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7369144240)
 
 ## 2026-12-03 D01 真机回执与主线集成
 
