@@ -3,6 +3,30 @@
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
 
+## 2026-12-03 MatePad API 24 建稿和保存回执
+
+北京时间 13:46–13:48，吕使用受保护渠道领取的录入测试账号，在 MatePad Pro（HarmonyOS API 24）连接 PR #51 的隔离 HTTPS 服务。部署源提交为 `6bf5e29f96c4c3da5f844dcae4dc01ffa31d7bc2`，环境为 V6 隔离 MySQL。已核对交接 PEM 指纹及 HTTPS 校验。覆盖 T08、T09.1-D01、T10、T12-D01，关联 SPEC/AC01、02、03、08。 [部署回执](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7368770198)
+
+| 真机步骤 | HTTP 与脱敏请求 ID | 实际结果 |
+| --- | --- | --- |
+| 录入身份登录和获取模板 | 登录 200，响应无请求 ID；模板 200，`e9d0499e…` | 读取已发布的联调模板，版本 `b7933d26-7354-4f83-bd18-3a5f28e124e6` |
+| 新建及首次读回 | POST 201，`0c62342d…`；GET 200，`79f2b5e6…` | 文书 `472487d5-19ba-4a06-94e9-311e330f54ff`，版本 `e2fe9dad-feea-4412-a26e-ff7e7b2902e8`，修订号 0 |
+| 旧版首次保存 | 客户端拦截，未发送 HTTP 请求 | 显示 `PATCH requires a compatible HarmonyOS API; draft saving is unavailable`，本地输入完整保留 |
+| 修复后打开同一文书并保存 | 保存前 GET 200，`0d19ec48…`；PATCH 200，`982e927f…` | 修订号 0 → 1 |
+| 退出文书并重新打开 | GET 200，`3d53f236…` | 同一版本、修订 1，界面文字与提交的虚构事实逐字一致 |
+
+TLS 基线客户端 `d57b3f0f18367b339862f870a2328449dc4f664b`，修复客户端 `5eb977d312f44badaf455e31b568649a63ea4ea8`。两轮设备测试包均使用本地信任配置和同一调试签名。本次报表采集仅在联调包增加路径类型、HTTP 状态、修订号、文书和版本标识及请求 ID 前缀记录。客户端常规构建未带报表采集。三个 HAP 的 SHA-256 如下。
+
+| 调试签名 HAP | SHA-256 |
+| --- | --- |
+| TLS 基线真机取证包 | `9459635e747c4962ba817f514abf11b86f7f0c9a3c16961c9390b415e604516a` |
+| PATCH 修复真机取证包 | `3f58212fabe1c49137570969d65cb845c4be571b2ba80e40fe39d8e28e728157` |
+| PATCH 修复常规联调包 | `6ad65907b20b00c428f73a4c74eac706ded3475c689c3be5565bd9bf9f1b9f9d` |
+
+Hvigor `assembleHap` 调试签名构建及 HDC 覆盖安装通过。安装常规联调包后再次打开同一文书，读回一致。Node 客户端回归 156 项通过，包括 PATCH 请求体、冲突和网络失败保留输入、修订推进及证书范围匹配。仍有 ArkTS API 可能抛出异常及既有 `getContext` 弃用提示。
+
+同一虚构草稿已交接审核与同版 DOCX 负责人。T10 继续跟踪授权、人工送审、审核、指定版 DOCX 设备内打开、真实模型和正式模板核验。 [第三棒交接](https://github.com/legal-document-generator-team/legal-document-generator/pull/51#issuecomment-7369144240)
+
 ## 2026-12-03 D01 真机回执与主线集成
 
 吕于 00:44–01:15（北京时间）在 MatePad Pro（HarmonyOS API 24）复测。调试签名包基于客户端 `118d557` 加本机 TLS 修复，连接服务端 `40fdb06` 和 V6 隔离库。真机安装、HTTPS 登录、文书列表、授权页当前账号读取及既有管理授权的幂等确认均通过。临时管理账号没有录入角色，模板列表为空。真机新建和保存需使用录入账号复验。此回执对应 T08 / T10 / T11-D01，覆盖 SPEC-01 / AC01 与 SPEC-10 / AC10 的适用步骤。 [吕的真机回执](https://github.com/legal-document-generator-team/legal-document-generator/issues/43#issuecomment-7353312729)
