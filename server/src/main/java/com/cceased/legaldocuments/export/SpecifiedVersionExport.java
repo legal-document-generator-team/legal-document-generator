@@ -6,6 +6,9 @@ import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Decision;
 import com.cceased.legaldocuments.export.D01ExportVersions.Target;
 import com.cceased.legaldocuments.export.ExportEvent.Failure;
 import java.io.IOException;
+import java.nio.file.Path;
+import com.cceased.legaldocuments.template.TemplateConfiguration.CourtForm;
+import tools.jackson.databind.JsonNode;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -22,7 +25,11 @@ final class SpecifiedVersionExport {
     record Current(Access access, Target target) { }
 
     record RenderInput(UUID documentId, int versionNo, DocxRenderer.Layout layout,
-                       DocxRenderer.VersionContent content) { }
+                       DocxRenderer.VersionContent content, CourtForm courtForm, JsonNode structured) {
+        RenderInput(UUID documentId, int versionNo, DocxRenderer.Layout layout, DocxRenderer.VersionContent content) {
+            this(documentId, versionNo, layout, content, null, null);
+        }
+    }
 
     interface Source {
         /** Runs the callback in a fresh transaction. The input reader is valid only inside that callback. */
@@ -61,11 +68,17 @@ final class SpecifiedVersionExport {
     private final Clock clock;
     private final DocumentAuthorizationPolicy policy = new DocumentAuthorizationPolicy();
     private final DocxRenderer renderer = new DocxRenderer();
+    private final D01CourtDocx courtRenderer;
 
     SpecifiedVersionExport(Source source, ExportEventRecorder recorder, Clock clock) {
+        this(source, recorder, clock, null);
+    }
+
+    SpecifiedVersionExport(Source source, ExportEventRecorder recorder, Clock clock, Path courtTemplateDirectory) {
         this.source = Objects.requireNonNull(source, "source");
         this.recorder = Objects.requireNonNull(recorder, "recorder");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.courtRenderer = new D01CourtDocx(courtTemplateDirectory);
     }
 
     Decision write(UUID documentId, UUID versionId, UUID requestId, Output output) throws IOException {
@@ -92,7 +105,8 @@ final class SpecifiedVersionExport {
 
         byte[] docx;
         try {
-            docx = renderer.render(input.layout(), input.content());
+            docx = input.courtForm() == null ? renderer.render(input.layout(), input.content())
+                    : courtRenderer.render(input.courtForm(), input.structured());
         } catch (IOException | IllegalArgumentException invalidContent) {
             record(requested, requested.generationFailed(Failure.RENDER_FAILED));
             throw new IOException("Could not render requested export", invalidContent);

@@ -36,15 +36,17 @@ public final class FailClosedAuthenticationFilter extends OncePerRequestFilter {
     private static final String VERSION_PATH = DOC_PATH + "/versions/" + UUID_PATH;
     private static final Pattern FLOW_READ = Pattern.compile(
             "/api/v1/(templates|documents|review-tasks)|/api/v1/ai-tasks/" + UUID_PATH
-                    + "|" + DOC_PATH + "/eligible-reviewers|" + VERSION_PATH);
+                    + "|/api/v1/admin/(audit-events|documents)|" + DOC_PATH + "/eligible-reviewers|" + VERSION_PATH
+                    + "(/court-form-source|/court-form-fields)?");
     private static final Pattern FLOW_WRITE = Pattern.compile("/api/v1/documents|" + VERSION_PATH
-            + "/(validations|confirmations|review-submissions|extraction-tasks|generation-tasks)|" + VERSION_PATH
+            + "/(validations|confirmations|review-submissions|extraction-tasks|generation-tasks|court-form-drafts)|"
+            + VERSION_PATH
             + "/generation-tasks/" + UUID_PATH + "/retries|/api/v1/review-tasks/" + UUID_PATH + "/decisions");
     private static final Pattern LEGACY_WRITE = Pattern.compile("/api/v1/documents|" + VERSION_PATH
             + "/(confirmations|review-submissions)|/api/v1/review-tasks/" + UUID_PATH + "/decisions");
     private static final Pattern FLOW_PATCH = Pattern.compile(VERSION_PATH + "/draft");
     private static final Pattern FLOW_PUT = Pattern.compile("/api/v1/admin/documents/" + UUID_PATH
-            + "/grants/" + UUID_PATH + "/(VIEW|EDIT|GENERATE|REVIEW|EXPORT|MANAGE_GRANTS)");
+            + "/grants/(?:" + UUID_PATH + "|by-login)/(VIEW|EDIT|GENERATE|REVIEW|EXPORT|MANAGE_GRANTS)");
 
     private final ObjectProvider<JdbcSessionService> services;
     private final Environment environment;

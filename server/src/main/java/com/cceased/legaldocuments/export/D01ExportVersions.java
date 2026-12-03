@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import tools.jackson.databind.JsonNode;
 
 /** Internal handoff from the document and review owners for the D01 export transaction. */
 public interface D01ExportVersions {
@@ -32,13 +33,19 @@ public interface D01ExportVersions {
     }
 
     record Content(UUID documentId, UUID versionId, int versionNo, UUID templateVersionId,
-                   Map<String, String> sections) {
+                   Map<String, String> sections, Map<String, JsonNode> structured) {
+        public Content(UUID documentId, UUID versionId, int versionNo, UUID templateVersionId,
+                       Map<String, String> sections) {
+            this(documentId, versionId, versionNo, templateVersionId, sections, Map.of());
+        }
+
         public Content {
             Objects.requireNonNull(documentId);
             Objects.requireNonNull(versionId);
             Objects.requireNonNull(templateVersionId);
             if (versionNo <= 0) throw new IllegalArgumentException("Invalid export version number");
             sections = Map.copyOf(sections);
+            structured = Map.copyOf(structured);
         }
 
         @Override

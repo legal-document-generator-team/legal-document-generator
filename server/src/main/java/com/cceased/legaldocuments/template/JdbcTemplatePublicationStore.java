@@ -105,7 +105,7 @@ public final class JdbcTemplatePublicationStore implements TemplatePublicationSt
         String digest = evidence == null
                 ? JdbcTemplatePublicationService.configurationDigest(configuration) : evidence.configurationDigest();
         appendAudit(connection, publication, requestId, digest,
-                evidence == null ? null : evidence.professionalReviewReference());
+                evidence == null ? null : evidence.auditReference());
     }
 
     @Override

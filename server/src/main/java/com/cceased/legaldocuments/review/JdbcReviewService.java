@@ -161,7 +161,7 @@ public final class JdbcReviewService {
     @Deprecated(forRemoval = true)
     public OpenedReviewTask openReviewTask(Connection connection, UUID documentId, UUID versionId,
                                            UUID reviewerId) throws SQLException {
-        return openReviewTask(connection, documentId, versionId, reviewerId, null, null);
+        return openReviewTask(connection, documentId, versionId, reviewerId, null, null, Map.of());
     }
 
     /**
@@ -187,12 +187,20 @@ public final class JdbcReviewService {
                                            Map<String, String> validatedSections) throws SQLException {
         Objects.requireNonNull(handoff, "handoff");
         return openReviewTask(connection, handoff.documentId(), handoff.versionId(),
-                handoff.reviewerId(), handoff, validatedSections);
+                handoff.reviewerId(), handoff, validatedSections, Map.of());
+    }
+
+    public OpenedReviewTask openCourtReviewTask(Connection connection, GenerationHandoff handoff,
+            Map<String, tools.jackson.databind.JsonNode> values) throws SQLException {
+        if (values.isEmpty()) throw new IllegalArgumentException("Court review body is empty");
+        return openReviewTask(connection, handoff.documentId(), handoff.versionId(),
+                handoff.reviewerId(), handoff, null, values);
     }
 
     private OpenedReviewTask openReviewTask(Connection connection, UUID documentId, UUID versionId,
                                             UUID reviewerId, GenerationHandoff guard,
-                                            Map<String, String> validatedSections) throws SQLException {
+                                            Map<String, String> validatedSections,
+                                            Map<String, tools.jackson.databind.JsonNode> courtValues) throws SQLException {
         Objects.requireNonNull(connection, "connection");
         if (documentId == null || versionId == null || reviewerId == null) {
             throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
@@ -246,11 +254,16 @@ public final class JdbcReviewService {
         }
         UUID reviewTaskId = UUID.randomUUID();
         insertTask(connection, reviewTaskId, versionId, reviewerId);
-        Map<String, String> sections = validatedSections == null
-                ? reviewBodyMapper.map(connection, version.templateVersionId(), version.elements())
-                : validatedSections;
-        reviewBodies.insert(connection, UUID.randomUUID(), documentId, versionId, reviewTaskId,
-                version.templateVersionId(), version.revision(), sections, clock.instant());
+        if (!courtValues.isEmpty()) {
+            reviewBodies.insertValues(connection, UUID.randomUUID(), documentId, versionId, reviewTaskId,
+                    version.templateVersionId(), version.revision(), courtValues, clock.instant());
+        } else if (validatedSections == null) {
+            freezeReviewBody(connection, documentId, versionId, reviewTaskId, version.templateVersionId(),
+                    version.revision(), version.elements());
+        } else {
+            reviewBodies.insert(connection, UUID.randomUUID(), documentId, versionId, reviewTaskId,
+                    version.templateVersionId(), version.revision(), validatedSections, clock.instant());
+        }
         return new OpenedReviewTask(reviewTaskId, versionId, DocumentVersionStatus.PENDING_REVIEW, revision);
     }
 
@@ -407,6 +420,12 @@ public final class JdbcReviewService {
     private void freezeReviewBody(Connection connection, UUID documentId, UUID versionId, UUID reviewTaskId,
                                   UUID templateVersionId, long sourceRevision,
                                   tools.jackson.databind.node.ArrayNode elements) throws SQLException {
+        var structured = reviewBodyMapper.structured(connection, templateVersionId, elements);
+        if (!structured.isEmpty()) {
+            reviewBodies.insertValues(connection, UUID.randomUUID(), documentId, versionId, reviewTaskId,
+                    templateVersionId, sourceRevision, structured, clock.instant());
+            return;
+        }
         Map<String, String> sections = reviewBodyMapper.map(connection, templateVersionId, elements);
         reviewBodies.insert(connection, UUID.randomUUID(), documentId, versionId, reviewTaskId,
                 templateVersionId, sourceRevision, sections, clock.instant());

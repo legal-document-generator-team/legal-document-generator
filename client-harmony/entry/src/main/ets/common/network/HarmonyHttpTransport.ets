@@ -26,7 +26,22 @@ function methodFor(method: 'GET' | 'POST' | 'PUT' | 'DELETE'): http.RequestMetho
 export class HarmonyHttpTransport implements ApiTransport {
   async send(input: TransportRequest): Promise<TransportResponse> {
     if (input.method === 'GET' && input.jsonBody !== undefined) {
-      throw new Error('GET requests cannot contain a body');
+      throw new TransportFailure('invalid_request');
+    }
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (input.token.length > 0) headers['Authorization'] = 'Bearer ' + input.token;
+    if (input.idempotencyKey !== undefined) headers['Idempotency-Key'] = input.idempotencyKey;
+    const deploymentCa = deploymentCaForRequest(D01_DEPLOYMENT_TRUST, input.url);
+    try {
+      if (input.method === 'PATCH') return await this.sendPatch(input, headers, deploymentCa);
+      return await this.sendHttp(input, methodFor(input.method), headers, deploymentCa);
+    } catch (error) {
+      const code = (error as BusinessError).code;
+      // Publish stable categories only, without platform exceptions, URLs or credentials.
+      if (code === 2300060 || code === 2300077 || code === 1007900060 || code === 1007900077) {
+        throw new TransportFailure('certificate');
+      }
+      throw new TransportFailure('network');
     }
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (input.token.length > 0) {

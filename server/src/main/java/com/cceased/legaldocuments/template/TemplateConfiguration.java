@@ -1,6 +1,8 @@
 package com.cceased.legaldocuments.template;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,6 +46,7 @@ public record TemplateConfiguration(String templateId, String documentType, int 
             if (sectionKeys.isEmpty() || !sectionKeys.equals(layout.headings().keySet())) {
                 throw invalid();
             }
+            if (layout.courtForm() != null && !"D01".equals(documentType)) throw invalid();
         }
         fields = List.copyOf(fields);
         sections = List.copyOf(sections);
@@ -56,7 +59,12 @@ public record TemplateConfiguration(String templateId, String documentType, int 
     }
 
     /** Headings are resolved by key. Only the configuration's sections list controls output order. */
-    public record Layout(String title, Map<String, String> headings) {
+    public record Layout(String title, Map<String, String> headings,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) CourtForm courtForm) {
+        public Layout(String title, Map<String, String> headings) {
+            this(title, headings, null);
+        }
+
         public Layout {
             requireText(title);
             if (headings == null) {
@@ -67,6 +75,47 @@ public record TemplateConfiguration(String templateId, String documentType, int 
                 requireText(heading);
             });
             headings = Map.copyOf(headings);
+        }
+    }
+
+    /** The file is addressed by digest within the deployment's approved template directory. */
+    public record CourtForm(String sha256, List<String> slots, List<CourtField> fields) {
+        public CourtForm {
+            if (sha256 == null || !sha256.matches("[0-9a-f]{64}") || slots == null || slots.isEmpty()
+                    || !slots.stream().allMatch(slot -> slot != null && slot.matches(
+                            "\\{\\{[#.a-zA-Z0-9_]+(?:=[^{}]+)?}}"))
+                    || new HashSet<>(slots).size() != slots.size()) {
+                throw invalid();
+            }
+            slots = List.copyOf(slots);
+            fields = List.copyOf(fields);
+            Map<String, CourtField> byPath = new HashMap<>();
+            for (CourtField field : fields) {
+                if (byPath.putIfAbsent(field.path(), field) != null) throw invalid();
+            }
+            for (CourtField field : fields) {
+                Set<String> chain = new HashSet<>();
+                while (field.when() != null) {
+                    if (!chain.add(field.path())) throw invalid();
+                    CourtField parent = byPath.get(field.when());
+                    if (parent == null || !parent.options().contains(field.equalsValue())) throw invalid();
+                    field = parent;
+                }
+            }
+        }
+    }
+
+    public enum CourtFieldType { TEXT, DATE, PARTIAL_DATE, AMOUNT, RATE, CHOICE, MULTIPLE, REFERENCES }
+
+    public record CourtField(String path, String label, CourtFieldType type, boolean required,
+                             List<String> options, String when, String equalsValue) {
+        public CourtField {
+            if (path == null || !path.matches("[a-zA-Z][a-zA-Z0-9_]*(?:\\.(?:[a-zA-Z][a-zA-Z0-9_]*|\\*))*")
+                    || type == null || options == null || (when == null) != (equalsValue == null)) throw invalid();
+            requireText(label);
+            options.forEach(TemplateConfiguration::requireText);
+            if ((type == CourtFieldType.CHOICE || type == CourtFieldType.MULTIPLE) != !options.isEmpty()) throw invalid();
+            options = List.copyOf(options);
         }
     }
 

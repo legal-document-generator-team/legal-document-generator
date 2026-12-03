@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
 
 const source = await readFile(new URL(
-  '../entry/src/main/ets/pages/admin/ReviewManagementModel.ets', import.meta.url), 'utf8');
+  './fixtures/ReviewManagementModel.ets', import.meta.url), 'utf8');
 const modelUrl = `data:text/javascript;base64,${Buffer.from(
   stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64')}`;
 const { ReviewManagementModel, ManagementQueryFailure } = await import(modelUrl);
@@ -207,7 +207,7 @@ test('a second click while loading does not duplicate queries', async () => {
 });
 
 const demoSource = await readFile(new URL(
-  '../entry/src/main/ets/pages/admin/ReviewManagementDemo.ets', import.meta.url), 'utf8');
+  './fixtures/ReviewManagementDemo.ets', import.meta.url), 'utf8');
 const demoCode = stripTypeScriptTypes(demoSource.replaceAll("'./ReviewManagementModel'", `'${modelUrl}'`), { mode: 'strip' });
 const { DemoReviewManagementGateway, DEMO_DOCUMENT_ID } = await import(
   `data:text/javascript;base64,${Buffer.from(demoCode).toString('base64')}`);

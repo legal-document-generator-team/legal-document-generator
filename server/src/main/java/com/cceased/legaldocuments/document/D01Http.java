@@ -18,7 +18,7 @@ public final class D01Http {
     private static final int MAX_JSON_BYTES = 1_048_576;
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
             .build();
 
     private D01Http() {}
@@ -60,7 +60,7 @@ public final class D01Http {
         return uuid(value.stringValue());
     }
 
-    private static UUID uuid(String value) {
+    static UUID uuid(String value) {
         try {
             UUID id = UUID.fromString(value);
             if (id.toString().equalsIgnoreCase(value)) return id;

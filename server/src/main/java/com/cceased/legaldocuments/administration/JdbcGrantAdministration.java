@@ -31,6 +31,38 @@ public final class JdbcGrantAdministration {
     /** Sets one grant and records the transition. A repeat of the current state is idempotent. */
     public Result setActive(String token, UUID document, UUID account, Grant action, boolean active)
             throws SQLException {
+        return setActive(token, document, account, action, active, null);
+    }
+
+    public Result setActiveByLogin(String token, UUID document, String loginName, Grant action, boolean active)
+            throws SQLException {
+        Objects.requireNonNull(loginName);
+        UUID account;
+        // Release the initial authorization locks before taking both participant locks in UUID order.
+        try (Connection connection = connections.open()) {
+            connection.setAutoCommit(false);
+            try {
+                Decision decision = authorization.authorize(connection, token, document, Operation.MANAGE_GRANTS, null);
+                if (decision != Decision.ALLOW) return new Result(decision, false);
+                if (!isD01Document(connection, document)) return new Result(Decision.NOT_FOUND, false);
+                try (var statement = connection.prepareStatement("SELECT id,login_name FROM USER_ACCOUNT WHERE login_name=?")) {
+                    statement.setString(1, loginName);
+                    try (var row = statement.executeQuery()) {
+                        if (!row.next() || !loginName.equals(row.getString(2))) {
+                            return new Result(Decision.NOT_FOUND, false);
+                        }
+                        account = UUID.fromString(row.getString(1));
+                    }
+                }
+            } finally {
+                connection.rollback();
+            }
+        }
+        return setActive(token, document, account, action, active, loginName);
+    }
+
+    private Result setActive(String token, UUID document, UUID account, Grant action, boolean active,
+                             String expectedLoginName) throws SQLException {
         Objects.requireNonNull(document);
         Objects.requireNonNull(account);
         Objects.requireNonNull(action);
@@ -42,6 +74,12 @@ public final class JdbcGrantAdministration {
                 if (decision != Decision.ALLOW) {
                     connection.rollback();
                     return new Result(decision, false);
+                }
+                if (expectedLoginName != null
+                        && (!isD01Document(connection, document)
+                        || !matchesAccount(connection, account, expectedLoginName, active))) {
+                    connection.rollback();
+                    return new Result(Decision.NOT_FOUND, false);
                 }
                 Boolean previous = readActive(connection, document, account, action);
                 boolean changed = !Objects.equals(previous, active);
@@ -66,6 +104,29 @@ public final class JdbcGrantAdministration {
                     failure.addSuppressed(rollbackFailure);
                 }
                 throw failure;
+            }
+        }
+    }
+
+    private static boolean isD01Document(Connection connection, UUID document) throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                SELECT 1 FROM DOCUMENT_VERSION v JOIN TEMPLATE_VERSION tv ON tv.id=v.template_version_id
+                JOIN TEMPLATE t ON t.id=tv.template_id
+                WHERE v.document_id=? AND t.document_type='D01' LIMIT 1
+                """)) {
+            statement.setString(1, document.toString());
+            try (var row = statement.executeQuery()) {
+                return row.next();
+            }
+        }
+    }
+
+    private static boolean matchesAccount(Connection connection, UUID account, String loginName, boolean active)
+            throws SQLException {
+        try (var statement = connection.prepareStatement("SELECT login_name,status FROM USER_ACCOUNT WHERE id=? FOR UPDATE")) {
+            statement.setString(1, account.toString());
+            try (var row = statement.executeQuery()) {
+                return row.next() && loginName.equals(row.getString(1)) && (!active || "ENABLED".equals(row.getString(2)));
             }
         }
     }

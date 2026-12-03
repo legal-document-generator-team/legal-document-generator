@@ -28,7 +28,8 @@ public final class D01PublicationRegistration implements ApprovalPolicy {
 
     private record RegistryFile(UUID templateVersionId, UUID publisherAccountId, UUID approvedBy,
                                 String approvedAt, String configurationDigest, String configurationReference,
-                                String professionalReviewReference, JsonNode configuration) {}
+                                String professionalReviewReference, String projectApprovalReference,
+                                JsonNode configuration) {}
 
     private final UUID publisherAccountId;
     private final TemplateConfiguration configuration;
@@ -41,13 +42,13 @@ public final class D01PublicationRegistration implements ApprovalPolicy {
         evidence = new ApprovalEvidence(file.templateVersionId(), configuration.documentType(),
                 configuration.templateId(), configuration.versionNo(), file.configurationDigest(),
                 file.configurationReference(), file.approvedBy(), Instant.parse(file.approvedAt()),
-                file.professionalReviewReference());
+                file.professionalReviewReference(), file.projectApprovalReference());
         if (publisherAccountId == null || !"D01".equals(configuration.documentType())
                 || !selectedVersionId.equals(evidence.templateVersionId())
                 || evidence.approvedAt().isAfter(Instant.now())
                 || !evidence.configurationDigest().equals(
                         JdbcTemplatePublicationService.configurationDigest(configuration))
-                || !evidence.professionalReviewReference().matches("[\\x21-\\x7E]{1,255}")) {
+                || !evidence.auditReference().matches("[\\x21-\\x7E]{1,255}")) {
             throw new IllegalArgumentException("Invalid D01 publication registration");
         }
     }

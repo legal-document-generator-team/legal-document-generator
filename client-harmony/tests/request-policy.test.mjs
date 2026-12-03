@@ -157,6 +157,8 @@ test('only bounded, unambiguous response header values are exposed', () => {
   assert.equal(policy.safeHeaderValue({ 'content-type': 'a', 'Content-Type': 'b' }, 'content-type'), '');
   assert.equal(policy.safeHeaderValue({ 'Content-Disposition': 'demo\r\nInjected: yes' }, 'content-disposition'), '');
   assert.equal(policy.safeHeaderValue({ 'Content-Disposition': 'x'.repeat(4097) }, 'content-disposition'), '');
+  assert.equal(policy.safeHeaderValue({ 'Content-Length': ['768'] }, 'content-length'), '768');
+  assert.equal(policy.safeHeaderValue({ 'Content-Length': ['768', '769'] }, 'content-length'), '');
 });
 
 test('binary exports and JSON errors preserve content metadata through the client', async () => {

@@ -78,7 +78,7 @@ final class D01ModelController {
         return data;
     }
 
-    private static String idempotency(HttpServletRequest request) {
+    static String idempotency(HttpServletRequest request) {
         var values = request.getHeaders("Idempotency-Key");
         if (values == null || !values.hasMoreElements()) {
             throw new DocumentCommandException(Code.IDEMPOTENCY_KEY_REQUIRED, "Idempotency key required");

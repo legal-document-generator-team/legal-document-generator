@@ -43,6 +43,7 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.h2.tools.RunScript;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -63,6 +64,37 @@ class D01ExportHttpTest {
     @EnableAutoConfiguration
     @Import(D01ExportController.class)
     static class ExportTestApplication { }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "D01_COURT_CANDIDATE", matches = ".+")
+    void downloadsCourtTemplateAndAuditsItsBytesOverHttps() throws Exception {
+        Path folder = Path.of(System.getenv("D01_COURT_CANDIDATE"));
+        TemplateConfiguration config;
+        try (var input = Files.newInputStream(folder.resolve("D01-private-loan-candidate.json"))) {
+            config = new TemplateConfigLoader().load(input);
+        }
+        Path keys = temporary.resolve("court-form-test.p12");
+        String keyPassword = UUID.randomUUID().toString();
+        try (HttpClient client = HttpClient.newBuilder().sslContext(testTls(keys, keyPassword)).build();
+             var fixture = new Fixture(config, folder);
+             var app = start(ExportTestApplication.class, fixture, keys, keyPassword)) {
+            String token = fixture.sessions.login("synthetic-export-user", fixture.password.toCharArray()).accessToken();
+            String base = "https://localhost:" + app.getEnvironment().getProperty("local.server.port");
+            var downloaded = download(client, base, fixture, fixture.v1, token);
+            assertEquals(200, downloaded.statusCode());
+            assertTrue(documentXml(downloaded.body()).contains("虚构原告甲"));
+            assertTrue(documentXml(downloaded.body()).contains("<w:tbl"));
+            var audit = assertObservedWrite(fixture, downloaded);
+            assertEquals(ExportEvent.Status.WRITE_COMPLETED, audit.status());
+            assertEquals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(downloaded.body())),
+                    audit.docxDigest());
+            Files.write(folder.resolve("fictional-https-download.docx"), downloaded.body());
+            fixture.afterFileReady = () -> fixture.setGrants(false, false);
+            assertError(404, "NOT_FOUND", download(client, base, fixture, fixture.v1, token));
+            assertTrue(fixture.events.snapshots().stream().anyMatch(
+                    event -> event.failure() == ExportEvent.Failure.WRITE_DENIED));
+        }
+    }
 
     @Test
     void downloadsTheSelectedVersionOverHttpsAndRechecksTheCurrentGrantBeforeOutput() throws Exception {
@@ -419,6 +451,7 @@ class D01ExportHttpTest {
         private final Connection keepAlive;
         private final JdbcSessionService sessions;
         private final D01ExportController.Backend backend;
+        private final TemplateConfiguration courtConfig;
         private volatile boolean v2Approved;
         private volatile boolean v2DecisionMatches = true;
         private volatile ReadyHook afterFileReady;
@@ -427,6 +460,11 @@ class D01ExportHttpTest {
         private volatile InputFault inputFault;
 
         Fixture() throws Exception {
+            this(null, null);
+        }
+
+        Fixture(TemplateConfiguration courtConfig, Path courtDirectory) throws Exception {
+            this.courtConfig = courtConfig;
             keepAlive = open();
             try (var script = new InputStreamReader(getClass().getResourceAsStream("/auth-schema.sql"),
                     StandardCharsets.UTF_8)) {
@@ -460,10 +498,11 @@ class D01ExportHttpTest {
                         v1.applicability(), v1.fields(), v1.sections(),
                         new TemplateConfiguration.Layout("虚构样本｜民事起诉状 v2 <修订>", headings));
                 templates = new ReadOnlyTemplates(Map.of(
-                        templateV1, new Publication(templateV1, v1, actor, clock.instant()),
+                        templateV1, new Publication(templateV1, courtConfig == null ? v1 : courtConfig,
+                                actor, clock.instant()),
                         templateV2, new Publication(templateV2, v2, actor, clock.instant())));
             }
-            backend = new D01ExportController.Backend(this::open, authorization, this, templates, this);
+            backend = new D01ExportController.Backend(this::open, authorization, this, templates, this, courtDirectory);
         }
 
         private Connection open() throws SQLException {
@@ -515,6 +554,15 @@ class D01ExportHttpTest {
             int number = v1.equals(versionId) ? 1 : 2;
             assertTrue(number == 1 || (v2.equals(versionId) && v2Approved));
             bodyReads.incrementAndGet();
+            if (number == 1 && courtConfig != null) {
+                var values = new java.util.LinkedHashMap<String, tools.jackson.databind.JsonNode>();
+                var rendered = new java.util.LinkedHashMap<String, String>();
+                for (var entry : D01CourtDocxTest.fictionalValues(courtConfig).properties()) {
+                    values.put(entry.getKey(), entry.getValue());
+                    rendered.put(entry.getKey(), entry.getValue().toString());
+                }
+                return new Content(documentId, versionId, number, templateV1, rendered, values);
+            }
             var sections = number == 1
                     ? Map.of("title", "D01 共用样例 v1", "parties", "原告样本甲；被告样本乙",
                             "claims", "样例金额 100 元", "facts", "样例事项 A", "evidence", "虚构凭据 A",

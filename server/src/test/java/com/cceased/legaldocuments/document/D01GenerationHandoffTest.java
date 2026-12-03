@@ -143,10 +143,12 @@ class D01GenerationHandoffTest {
         try (var db = new SyntheticDatabase()) {
             var fixture = new Fixture(db, false);
             UUID id = fixture.submit();
+            var beforeCompletion = fixture.version();
+            assertEquals(id, beforeCompletion.activeGenerationTaskId());
             db.execute("ALTER TABLE AUDIT_EVENT ADD CHECK (action <> 'GENERATION_READY')");
 
             assertThrows(JdbcSessionService.Unavailable.class, () -> fixture.complete(fixture.output));
-            assertEquals(fixture.before, fixture.version());
+            assertEquals(beforeCompletion, fixture.version());
             assertEquals(0, db.count("REVIEW_TASK"));
             assertEquals(0, db.count("REVIEW_BODY"));
             assertEquals(0, db.count("AUDIT_EVENT"));
