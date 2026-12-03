@@ -2,6 +2,15 @@
 
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
+
+## 2026-12-03 鸿蒙文书授权与确认
+
+D01 鸿蒙应用在真实服务模式显示当前登录账号的应用 UUID。从文书列表可直接按文书 UUID 管理授权，已有查看权的用户也可从文书详情进入并带入该文书 UUID。使用现有 `PUT /api/v1/admin/documents/{documentId}/grants/{accountId}/{action}` 授予或撤销 `VIEW`、`REVIEW`、`MANAGE_GRANTS`。界面只在服务端确认请求状态后显示成功。文书管理权仍由服务端判定和留存审计。关联 T11-D01、T10、SPEC-01 / AC01、SPEC-10 / AC10 和 D-22。
+
+本机同时修复了重复确认在响应修订号推进后误报校验未通过的问题。已确认的快照可复用，未保存的草稿和更新后的修订需按原规则校验。关联 SPEC-03/04。另修复候选中阻止 ArkTS 编译的任务状态错误抛出写法。
+
+验证使用已安装的本机工具。Node 客户端全套 155 项通过，涵盖授权请求、撤销、拒绝、响应状态不匹配及确认复用。DevEco `assembleHap` 构建出未签名 HAP，已有 API 22 / PATCH 兼容警告。`hdc list targets` 返回空。本次是本机构建和自动化验证，设备运行与 Mmz 的实际文书授权及审计验收待回执。
+
 ## 2026-12-02 D01 第一阶段组合候选
 
 第一阶段覆盖 T07-D01、T15-D01、T30-D01 和 SPEC-05/06/07/09。徐的 `32813e1` 独立复跑 284 项通过。马的基础、V6 接线、固定徐版 V6 三次重放分别得到 Git 树 `3e9738968f46e4280322295429ae39c0c06ffd00`、`a89166548051826e59b1b4044f4fd3ca78ffa6d2`、`c0325afd2de4ac3e80ce14c7923c20003a1d0668`。两份后续补丁 SHA-256 均与回执相同，最后一棵树全量 277 项通过。 [徐 PR #45](https://github.com/Cceased/legal-document-generator/pull/45) · [马的补丁](https://github.com/Cceased/legal-document-generator/issues/43#issuecomment-7343347776) · [固定徐版 SQL](https://github.com/Cceased/legal-document-generator/issues/43#issuecomment-7343656446)

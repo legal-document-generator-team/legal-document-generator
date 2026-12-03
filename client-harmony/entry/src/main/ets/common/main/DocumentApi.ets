@@ -11,6 +11,20 @@ import type { GenerationSubmitRequest, GenerationSubmitResult, GenerationTaskSta
 import type { CandidateElement, ReviewedElement } from './ElementReviewModel';
 import type { ExportResponse } from './ExportDownload';
 
+export type DocumentGrantAction = 'VIEW' | 'REVIEW' | 'MANAGE_GRANTS';
+
+interface AccountIdentity {
+  userId: string;
+}
+
+interface DocumentGrantState {
+  active: boolean;
+}
+
+export function isUuid(value: string): boolean {
+  return value.length === 36 && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
 export interface LoginResult {
   accessToken: string;
 }
@@ -470,7 +484,8 @@ export class DocumentApi {
       if (error instanceof ApiFailure && error.status === 422 && error.code === 'RESULT_VALIDATION_FAILED') {
         return { status: 'FAILED', failureCode: error.code };
       }
-      throw error;
+      if (error instanceof Error) throw error;
+      throw new Error('无法读取任务状态');
     }
     const result: GenerationTaskStatus = { status: task.status };
     if (task.failureCode !== undefined) result.failureCode = task.failureCode;
@@ -488,14 +503,40 @@ export class DocumentApi {
     return response;
   }
 
-  // Used by SessionRestorer to verify a restored token; the response body is not needed yet.
+  // The session restorer only needs to verify whether the token is accepted.
   async getMe(): Promise<void> {
-    const response: TransportResponse = await this.client.request({
-      method: 'GET',
-      path: '/api/v1/me'
-    });
+    const response = await this.requestIdentity();
     if (!isSuccess(response.status)) {
       throw parseFailure(response);
+    }
+  }
+
+  async currentAccountId(): Promise<string> {
+    const response = await this.requestIdentity();
+    const identity = payload<AccountIdentity>(response);
+    if (typeof identity?.userId !== 'string' || !isUuid(identity.userId)) {
+      throw new ApiFailure(response.status, 'INVALID_RESPONSE', '未收到有效的应用账号 UUID');
+    }
+    return identity.userId;
+  }
+
+  private requestIdentity(): Promise<TransportResponse> {
+    return this.client.request({ method: 'GET', path: '/api/v1/me' });
+  }
+
+  async setDocumentGrant(documentId: string, accountId: string, action: DocumentGrantAction,
+    active: boolean): Promise<void> {
+    if (!isUuid(documentId) || !isUuid(accountId)) {
+      throw new Error('请输入有效的文书和应用账号 UUID');
+    }
+    const change: DocumentGrantState = { active: active };
+    const response = await this.client.request({
+      method: 'PUT',
+      path: '/api/v1/admin/documents/' + documentId + '/grants/' + accountId + '/' + encodeURIComponent(action),
+      jsonBody: JSON.stringify(change)
+    });
+    if (payload<DocumentGrantState>(response)?.active !== active) {
+      throw new ApiFailure(response.status, 'INVALID_RESPONSE', '服务端未确认所请求的授权状态');
     }
   }
 
