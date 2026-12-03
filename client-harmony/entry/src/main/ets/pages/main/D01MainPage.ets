@@ -121,7 +121,7 @@ export struct D01MainPage {
   @State private currentReviewTaskId: string = '';
   @State private needsReviewReadback: boolean = false;
 
-  private get model(): D01FlowModel {
+  private requireModel(): D01FlowModel {
     const current = this.activeModel;
     if (current === null) throw new Error('项目服务尚未连接');
     return current;
@@ -140,7 +140,7 @@ export struct D01MainPage {
 
   private async restoreSession(): Promise<void> {
     await this.perform(async () => {
-      await this.model.restore();
+      await this.requireModel().restore();
     });
   }
 
@@ -161,28 +161,30 @@ export struct D01MainPage {
   }
 
   private sync(): void {
-    const view = this.model.flowView();
-    this.step = this.model.step;
-    this.sessionState = this.model.sessionState;
-    this.documents = this.model.documents;
-    this.currentLabel = this.model.currentDocument === null ? '' : this.model.currentDocument.label;
-    this.documentStatus = this.model.currentDocument === null ? '' : this.model.currentDocument.status;
-    this.draftText = this.model.draftText;
-    this.draftState = this.model.draftState;
-    this.draftError = this.model.draftError;
-    this.elements = this.model.elements;
-    this.formFields = this.model.formFields;
-    this.pendingCodes = this.model.pendingCodes;
-    this.validationState = this.model.validationState;
-    this.issues = this.model.issues;
-    this.validationError = this.model.validationError;
-    this.snapshotId = this.model.snapshotId;
-    this.currentReviewTaskId = this.model.reviewTaskId;
-    this.needsReviewReadback = this.model.needsReviewReadback;
-    this.reviewers = this.model.reviewers;
-    this.selectedReviewerId = this.model.selectedReviewerId;
-    this.generationState = this.model.generationState;
-    this.failureCode = this.model.generationFailureCode;
+    const model = this.requireModel();
+    const current = model.currentDocument;
+    const view = model.flowView();
+    this.step = model.step;
+    this.sessionState = model.sessionState;
+    this.documents = model.documents;
+    this.currentLabel = current === null ? '' : current.label;
+    this.documentStatus = current === null ? '' : current.status;
+    this.draftText = model.draftText;
+    this.draftState = model.draftState;
+    this.draftError = model.draftError;
+    this.elements = model.elements;
+    this.formFields = model.formFields;
+    this.pendingCodes = model.pendingCodes;
+    this.validationState = model.validationState;
+    this.issues = model.issues;
+    this.validationError = model.validationError;
+    this.snapshotId = model.snapshotId;
+    this.currentReviewTaskId = model.reviewTaskId;
+    this.needsReviewReadback = model.needsReviewReadback;
+    this.reviewers = model.reviewers;
+    this.selectedReviewerId = model.selectedReviewerId;
+    this.generationState = model.generationState;
+    this.failureCode = model.generationFailureCode;
     this.statusText = view.statusText;
     this.tone = view.tone;
   }
@@ -199,13 +201,13 @@ export struct D01MainPage {
 
   private async doLogin(): Promise<void> {
     await this.perform(async () => {
-      await this.model.login(this.loginName, this.loginPassword);
+      await this.requireModel().login(this.loginName, this.loginPassword);
     });
   }
 
   private async doLogout(): Promise<void> {
     await this.perform(async () => {
-      await this.model.logout();
+      await this.requireModel().logout();
       this.grantPageOpen = false;
       this.closeReviews();
     });
@@ -213,80 +215,80 @@ export struct D01MainPage {
 
   private async doRefreshDocuments(): Promise<void> {
     await this.perform(async () => {
-      await this.model.refreshDocuments();
+      await this.requireModel().refreshDocuments();
     });
   }
 
   private async doCreateDocument(): Promise<void> {
     await this.perform(async () => {
-      await this.model.createDocument();
+      await this.requireModel().createDocument();
     });
   }
 
   private async doOpenDocument(documentId: string, versionId: string): Promise<void> {
     await this.perform(async () => {
-      await this.model.openDocument(documentId, versionId);
+      await this.requireModel().openDocument(documentId, versionId);
       this.resetDownload();
     });
   }
 
   private async doSaveDraft(): Promise<void> {
     await this.perform(async () => {
-      await this.model.saveDraft();
+      await this.requireModel().saveDraft();
     });
   }
 
   private async doExtract(): Promise<void> {
     await this.perform(async () => {
-      await this.model.extract();
+      await this.requireModel().extract();
     });
   }
 
   private async doSaveElements(): Promise<void> {
     await this.perform(async () => {
-      await this.model.saveElements();
+      await this.requireModel().saveElements();
     });
   }
 
   private async doValidate(): Promise<void> {
     await this.perform(async () => {
-      await this.model.validate();
+      await this.requireModel().validate();
     });
   }
 
   private async doOpenManualForm(): Promise<void> {
     await this.perform(async () => {
-      await this.model.openManualForm();
+      await this.requireModel().openManualForm();
     });
   }
 
   private async doSubmitReview(): Promise<void> {
     await this.perform(async () => {
-      await this.model.submitReview();
+      await this.requireModel().submitReview();
     });
   }
 
   private async doConfirm(): Promise<void> {
     await this.perform(async () => {
-      await this.model.confirm();
+      await this.requireModel().confirm();
     });
   }
 
   private async doGenerate(): Promise<void> {
     await this.perform(async () => {
-      await this.model.generate();
+      await this.requireModel().generate();
     });
   }
 
   private async doRefreshGeneration(): Promise<void> {
     await this.perform(async () => {
-      await this.model.pollGeneration();
+      await this.requireModel().pollGeneration();
     });
   }
 
   private async doRetryGeneration(): Promise<void> {
     await this.perform(async () => {
-      await this.model.retryGeneration();
+      await this.requireModel().retryGeneration();
     });
   }
 
@@ -350,8 +352,8 @@ export struct D01MainPage {
 
   private async refreshCurrent(): Promise<void> {
     await this.perform(async () => {
-      const current = this.model.currentDocument;
-      if (current !== null) await this.model.openDocument(current.documentId, current.versionId);
+      const current = this.requireModel().currentDocument;
+      if (current !== null) await this.requireModel().openDocument(current.documentId, current.versionId);
     });
   }
 
@@ -360,7 +362,7 @@ export struct D01MainPage {
       this.downloadError = '项目服务尚未连接';
       return;
     }
-    const current = this.model.currentDocument;
+    const current = this.requireModel().currentDocument;
     if (current === null) {
       this.downloadError = '尚未打开文书';
       return;
@@ -402,7 +404,7 @@ export struct D01MainPage {
 
   private doBack(): void {
     this.resetDownload();
-    this.model.backToDocuments();
+    this.requireModel().backToDocuments();
     this.sync();
   }
 
@@ -636,7 +638,7 @@ export struct D01MainPage {
         Button('授权此文书', { type: ButtonType.Normal })
           .enabled(!this.busy)
           .onClick(() => {
-            const current = this.model.currentDocument;
+            const current = this.requireModel().currentDocument;
             if (current !== null) this.openDocumentGrants(current.documentId);
           })
       }
@@ -678,14 +680,14 @@ export struct D01MainPage {
         .height(220)
         .onChange((value: string) => {
           this.draftText = value;
-          this.model.editText(value);
+          this.requireModel().editText(value);
         })
       Row({ space: 8 }) {
         Text('保存状态：' + this.draftState)
           .fontSize(12)
           .fontColor(Color.Gray)
           .layoutWeight(1)
-        Button('保存').enabled(!this.busy && this.model.canSave).onClick(() => {
+        Button('保存').enabled(!this.busy && this.requireModel().canSave).onClick(() => {
           this.doSaveDraft();
         })
       }
@@ -695,7 +697,7 @@ export struct D01MainPage {
       }
       Button('保存并提取候选要素')
         .width('100%')
-        .enabled(!this.busy && this.model.canExtract)
+        .enabled(!this.busy && this.requireModel().canExtract)
         .onClick(() => {
           this.doExtract();
         })
@@ -735,7 +737,7 @@ export struct D01MainPage {
           TextArea({ placeholder: '请输入或确认', text: element.value })
             .enabled(!this.busy && this.snapshotId === '')
             .onChange((value: string) => {
-              this.model.setElement(element.code, value);
+              this.requireModel().setElement(element.code, value);
               this.sync();
             })
         }
@@ -751,7 +753,7 @@ export struct D01MainPage {
           Button('保存要素').enabled(!this.busy).onClick(() => {
             this.doSaveElements();
           })
-          Button('校验').enabled(!this.busy && this.model.canValidate).onClick(() => {
+          Button('校验').enabled(!this.busy && this.requireModel().canValidate).onClick(() => {
             this.doValidate();
           })
         }
@@ -775,7 +777,7 @@ export struct D01MainPage {
         }
         Button('确认要素快照')
           .width('100%')
-          .enabled(!this.busy && this.model.canConfirm)
+          .enabled(!this.busy && this.requireModel().canConfirm)
           .onClick(() => {
             this.doConfirm();
           })
@@ -790,7 +792,7 @@ export struct D01MainPage {
               .checked(this.selectedReviewerId === reviewer.reviewerId)
               .onChange((checked: boolean) => {
                 if (checked) {
-                  this.model.selectReviewer(reviewer.reviewerId);
+                  this.requireModel().selectReviewer(reviewer.reviewerId);
                   this.sync();
                 }
               })
@@ -800,13 +802,13 @@ export struct D01MainPage {
         }, (reviewer: ReviewerSummary) => reviewer.reviewerId)
         Button('提交生成任务')
           .width('100%')
-          .enabled(!this.busy && this.model.canGenerate)
+          .enabled(!this.busy && this.requireModel().canGenerate)
           .onClick(() => {
             this.doGenerate();
           })
         Button('提交人工审核')
           .width('100%')
-          .enabled(!this.busy && this.model.canSubmitReview)
+          .enabled(!this.busy && this.requireModel().canSubmitReview)
           .onClick(() => { this.doSubmitReview(); })
         if (this.needsReviewReadback) {
           Button('刷新文书状态').onClick(() => { this.refreshCurrent(); })
@@ -829,12 +831,12 @@ export struct D01MainPage {
       }
       Row({ space: 8 }) {
         Button('刷新状态')
-          .enabled(!this.busy && this.model.canRefreshGeneration)
+          .enabled(!this.busy && this.requireModel().canRefreshGeneration)
           .onClick(() => {
             this.doRefreshGeneration();
           })
         Button('重试')
-          .enabled(!this.busy && this.model.canRetry)
+          .enabled(!this.busy && this.requireModel().canRetry)
           .onClick(() => {
             this.doRetryGeneration();
           })
