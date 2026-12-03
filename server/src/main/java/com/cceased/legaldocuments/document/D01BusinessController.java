@@ -83,6 +83,12 @@ final class D01BusinessController {
         return ok(200, drafts.courtDraftSource(bearer(request), documentId, versionId));
     }
 
+    @GetMapping(VERSION + "/form-fields")
+    ResponseEntity<?> formFields(HttpServletRequest request, @PathVariable UUID documentId,
+                                 @PathVariable UUID versionId) {
+        return ok(200, drafts.formFields(bearer(request), documentId, versionId));
+    }
+
     @GetMapping(VERSION + "/court-form-fields")
     ResponseEntity<?> courtFormFields(HttpServletRequest request, @PathVariable UUID documentId,
                                       @PathVariable UUID versionId) {
