@@ -9,6 +9,8 @@ import com.cceased.legaldocuments.auth.JdbcSessionService;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -67,6 +69,20 @@ public final class JdbcGrantAdministration {
                 }
                 throw failure;
             }
+        }
+    }
+
+    /** Inserts both grants for a new document after the deployment policy has checked the recipient. */
+    public static void insertInitialReviewGrants(Connection connection, UUID creator, UUID document,
+                                                 UUID reviewer, Instant occurredAt) throws SQLException {
+        if (connection.getAutoCommit() || creator.equals(reviewer)) {
+            throw new IllegalArgumentException("Initial reviewer requires a distinct account and transaction");
+        }
+        JdbcAuditStore audit = new JdbcAuditStore();
+        for (Grant action : List.of(Grant.VIEW, Grant.REVIEW)) {
+            save(connection, creator, document, reviewer, action, true, true);
+            audit.recordGrantChange(connection, new JdbcAuditStore.GrantChange(
+                    creator, document, reviewer, action, null, true, occurredAt));
         }
     }
 
