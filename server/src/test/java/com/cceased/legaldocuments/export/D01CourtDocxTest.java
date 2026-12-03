@@ -1,0 +1,181 @@
+package com.cceased.legaldocuments.export;
+
+import com.cceased.legaldocuments.document.D01CourtContent;
+import com.cceased.legaldocuments.template.TemplateConfigLoader;
+import com.cceased.legaldocuments.template.TemplateConfiguration;
+import com.cceased.legaldocuments.template.TemplateConfiguration.CourtForm;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class D01CourtDocxTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    @Test
+    void retainsPartsAndFillsRepeatsWithoutReevaluatingUserText() throws Exception {
+        byte[] original = packageWith("""
+                <w:tbl><w:tblPr><w:tblBorders/></w:tblPr>
+                <w:tr><w:tc><w:p><w:r><w:t>{{#parties.plaintiff.natural}}{{.name}}</w:t></w:r></w:p></w:tc></w:tr>
+                <w:tr><w:tc><w:p><w:r><w:t>{{#parties.plaintiff.organization}}{{.name}}</w:t></w:r></w:p></w:tc></w:tr>
+                </w:tbl><w:p><w:r><w:t>是{{claims.agree=是}} 否{{claims.agree=否}} {{claims.amount}}</w:t></w:r></w:p>
+                <w:sectPr><w:pgMar w:left="1000"/></w:sectPr>
+                """);
+        var layout = new CourtForm(sha(original), List.of("{{#parties.plaintiff.natural}}",
+                "{{#parties.plaintiff.organization}}", "{{.name}}", "{{claims.agree=是}}", "{{claims.agree=否}}",
+                "{{claims.amount}}"), List.of());
+        var data = JSON.readTree("""
+                {"parties":{"plaintiff":[{"kind":"organization","name":"虚构组织"},
+                    {"kind":"natural","name":"虚构甲 & <当事人> {{claims.amount}}\\n第二行"}]},
+                 "claims":{"agree":"否","amount":1234567890.12}}
+                """);
+        var result = unzip(D01CourtDocx.render(layout, original, data));
+        assertEquals("<fixture-styles/>", result.get("word/styles.xml"));
+        String xml = result.get("word/document.xml");
+        assertTrue(xml.contains("<w:tblBorders"));
+        assertTrue(xml.contains("w:left=\"1000\""));
+        assertTrue(xml.indexOf("虚构组织") < xml.indexOf("虚构甲"));
+        assertTrue(xml.contains("虚构甲 &amp; &lt;当事人&gt; {{claims.amount}}"));
+        assertTrue(xml.contains("<w:br") && xml.contains("第二行"));
+        assertTrue(xml.contains("是□ 否☑ 1234567890.12"));
+    }
+
+    @Test
+    void rejectsTamperedDigestAndMissingFillLocation() throws Exception {
+        byte[] bytes = packageWith("<w:p><w:r><w:t>{{facts.body}}</w:t></w:r></w:p>");
+        var data = JSON.readTree("{\"facts\":{\"body\":\"虚构\"}}");
+        assertThrows(IOException.class, () -> D01CourtDocx.render(
+                new CourtForm("0".repeat(64), List.of("{{facts.body}}"), List.of()), bytes, data));
+        assertThrows(IOException.class, () -> D01CourtDocx.render(
+                new CourtForm(sha(bytes), List.of("{{facts.missing}}"), List.of()), bytes, data));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "D01_COURT_CANDIDATE", matches = ".+")
+    void rendersArchivedCourtCandidateWithFictionalNormalAndLongInputs() throws Exception {
+        Path folder = Path.of(System.getenv("D01_COURT_CANDIDATE"));
+        var config = new TemplateConfigLoader().load(Files.newInputStream(folder.resolve("D01-private-loan-candidate.json")));
+        var layout = config.layout().courtForm();
+        ObjectNode root = fictionalValues(config);
+        var parties = (ObjectNode) root.get("parties");
+        assertTrue(D01CourtContent.matchesFrozen(config, root), root::toPrettyString);
+        byte[] normal = new D01CourtDocx(folder).render(layout, root);
+        String xml = unzip(normal).get("word/document.xml");
+        assertEquals(6, xml.split("<w:tbl[ >]", -1).length - 1);
+        assertTrue(xml.contains("虚构原告甲") && xml.contains("虚构被告乙")
+                && xml.contains("虚构借据、虚构转账凭证") && xml.contains("1000.25"));
+        assertFalse(xml.contains("{{"));
+        Files.write(folder.resolve("fictional-normal.docx"), normal);
+        var plaintiffs = (tools.jackson.databind.node.ArrayNode) parties.get("plaintiff");
+        var duplicate = (ObjectNode) plaintiffs.get(0).deepCopy();
+        duplicate.put("id", "fictional-p2").put("name", "虚构原告丙");
+        plaintiffs.add(duplicate);
+        ((ObjectNode) root.get("facts")).put("otherMatters", ("这是一段用于核对表格扩展的虚构事实。".repeat(8) + "\n").repeat(16));
+        assertTrue(D01CourtContent.matchesFrozen(config, root));
+        Files.write(folder.resolve("fictional-long.docx"), new D01CourtDocx(folder).render(layout, root));
+    }
+
+    static ObjectNode fictionalValues(TemplateConfiguration config) {
+        var root = JSON.createObjectNode();
+        for (String section : config.sections()) {
+            if ("signatures".equals(section)) root.putArray(section).addObject();
+            else root.putObject(section);
+        }
+        var parties = (ObjectNode) root.get("parties");
+        for (String role : List.of("plaintiff", "defendant")) {
+            parties.putArray(role).addObject();
+        }
+        for (var field : config.layout().courtForm().fields()) {
+            String path = field.path().replace(".*.", ".0.");
+            var parts = path.split("\\.");
+            if (path.startsWith("parties.agents.") || path.startsWith("parties.thirdParty.")) continue;
+            if (field.when() != null && !field.equalsValue().equals(
+                    get(root, field.when().replace(".*.", ".0.")).asString(""))) continue;
+            if (!field.required()) continue;
+            var target = ensureParent(root, parts);
+            String key = parts[parts.length - 1];
+            switch (field.type()) {
+                case CHOICE -> target.put(key, switch (field.path()) {
+                    case "parties.agentPresence" -> "无";
+                    default -> field.options().getLast().equals("否") ? "否" : field.options().getFirst();
+                });
+                case AMOUNT, RATE -> target.put(key, new BigDecimal("1000.25"));
+                case DATE, PARTIAL_DATE -> target.put(key, "2026-01-02");
+                case MULTIPLE -> target.putArray(key).add(field.options().getFirst());
+                case TEXT, REFERENCES -> target.put(key, switch (field.path()) {
+                    case "parties.plaintiff.*.id" -> "fictional-p1";
+                    case "parties.defendant.*.id" -> "fictional-d1";
+                    case "parties.plaintiff.*.name" -> "虚构原告甲";
+                    case "parties.defendant.*.name" -> "虚构被告乙";
+                    case "signatures.*.signatory" -> "虚构具状人甲";
+                    case "claims.totalCurrency" -> "人民币";
+                    default -> "虚构测试内容";
+                });
+            }
+        }
+        ((ObjectNode) root.get("facts")).put("evidenceList", "虚构借据、虚构转账凭证");
+        return root;
+    }
+
+    private static ObjectNode ensureParent(ObjectNode root, String[] parts) {
+        tools.jackson.databind.JsonNode node = root;
+        for (int index = 0; index < parts.length - 1; index++) {
+            String part = parts[index];
+            if (node.isArray()) node = node.get(Integer.parseInt(part));
+            else node = node.has(part) ? node.get(part) : ((ObjectNode) node).putObject(part);
+        }
+        return (ObjectNode) node;
+    }
+
+    private static tools.jackson.databind.JsonNode get(tools.jackson.databind.JsonNode root, String path) {
+        for (String part : path.split("\\.")) root = root.isArray() ? root.path(Integer.parseInt(part)) : root.path(part);
+        return root;
+    }
+
+    private static byte[] packageWith(String body) throws IOException {
+        var output = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(output)) {
+            for (var entry : Map.of("[Content_Types].xml", "types", "_rels/.rels", "rels",
+                    "word/styles.xml", "<fixture-styles/>", "word/document.xml", """
+                    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+                    <w:body>%s</w:body></w:document>
+                    """.formatted(body)).entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        }
+        return output.toByteArray();
+    }
+
+    private static Map<String, String> unzip(byte[] bytes) throws IOException {
+        var parts = new LinkedHashMap<String, String>();
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+            for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
+                parts.put(entry.getName(), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+        return parts;
+    }
+
+    private static String sha(byte[] bytes) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
+}

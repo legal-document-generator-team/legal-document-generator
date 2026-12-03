@@ -110,6 +110,107 @@ class DocumentCommandHttpTest {
         }
     }
 
+    @Test
+    void formalPagesUseTitlesAndManageByExactLoginWithDocumentScopedPermissions() throws Exception {
+        Path keys = temporary.resolve("titles-and-grants.p12");
+        String keyPassword = UUID.randomUUID().toString();
+        try (var database = new SyntheticDatabase()) {
+            database.createPublicationSchema();
+            UUID template = database.publishD01Template(database.user);
+            UUID manager = database.newUser("test-manager");
+            UUID reviewer = newReviewer(database);
+            try (HttpClient client = HttpClient.newBuilder().sslContext(testTls(keys, keyPassword)).build();
+                 var app = start(database, keys, keyPassword, "legal.d01.flow.enabled=true",
+                         "legal.d01.template-version-id=" + template)) {
+                String root = "https://localhost:" + app.getEnvironment().getProperty("local.server.port") + "/api/v1";
+                String creator = database.login();
+                String management = database.loginAs("test-manager");
+                String reviewerToken = database.loginAs("synthetic-reviewer");
+                String title = "虚构借款一案";
+                var fields = JSON.createObjectNode().put("templateVersionId", template.toString()).put("title", "  " + title + "  ");
+                var named = send(client, root + "/documents", "POST", creator, fields.toString());
+                assertEquals(201, named.statusCode(), named.body());
+                assertEquals(title, data(named).path("title").asString());
+                assertTrue(data(named).path("createdAt").asString().endsWith("Z"));
+                String doc = data(named).path("documentId").asString();
+                String version = data(named).path("versionId").asString();
+                var duplicate = send(client, root + "/documents", "POST", creator, fields.toString());
+                assertEquals(201, duplicate.statusCode(), duplicate.body());
+                UUID duplicateId = UUID.fromString(data(duplicate).path("documentId").asString());
+                fields.remove("title");
+                var legacy = send(client, root + "/documents", "POST", creator, fields.toString());
+                assertEquals(201, legacy.statusCode(), legacy.body());
+                assertTrue(data(legacy).path("title").isNull());
+                assertError(send(client, root + "/documents", "POST", creator,
+                        fields.put("title", "案".repeat(81)).toString()), 400, "INVALID_REQUEST");
+
+                String admin = root + "/admin/documents";
+                assertError(send(client, admin, "GET", null, null), 401, "UNAUTHENTICATED");
+                assertEquals(0, data(send(client, admin, "GET", management, null)).path("documents").size());
+                database.grant(UUID.fromString(doc), manager, "MANAGE_GRANTS");
+                database.grant(duplicateId, manager, "MANAGE_GRANTS");
+                database.grant(duplicateId, manager, "VIEW");
+                var first = data(send(client, admin + "?limit=1", "GET", management, null));
+                assertEquals(1, first.path("documents").size());
+                var second = data(send(client, admin + "?limit=1&cursor=" + first.path("nextCursor").asString(),
+                        "GET", management, null));
+                assertEquals(1, second.path("documents").size());
+                assertTrue(second.path("nextCursor").isNull());
+                var rows = List.of(first.path("documents").get(0), second.path("documents").get(0));
+                for (var row : rows) {
+                    if (doc.equals(row.path("documentId").asString())) {
+                        assertTrue(row.path("title").isNull());
+                    } else {
+                        assertEquals(title, row.path("title").asString());
+                    }
+                    assertTrue(row.path("versionId").isMissingNode());
+                }
+                assertError(send(client, root + "/documents/" + doc + "/versions/" + version, "GET", management, null),
+                        404, "NOT_FOUND");
+                String grants = admin + "/" + doc + "/grants/by-login/";
+                var grant = JSON.createObjectNode().put("loginName", "synthetic-reviewer").put("active", true);
+                assertError(send(client, grants + "VIEW", "PUT", creator, grant.toString()), 403, "ACTION_FORBIDDEN");
+                assertError(send(client, grants + "VIEW", "PUT", management,
+                        grant.put("loginName", "Synthetic-reviewer").toString()), 404, "NOT_FOUND");
+                grant.put("loginName", "synthetic-reviewer");
+                assertTrue(data(send(client, grants + "VIEW", "PUT", management, grant.toString())).path("changed").asBoolean());
+                assertEquals(false, data(send(client, grants + "VIEW", "PUT", management, grant.toString())).path("changed").asBoolean());
+                assertEquals(200, send(client, grants + "REVIEW", "PUT", management, grant.toString()).statusCode());
+                assertEquals(200, send(client, root + "/documents/" + doc + "/versions/" + version,
+                        "GET", reviewerToken, null).statusCode());
+
+                String versionUrl = root + "/documents/" + doc + "/versions/" + version;
+                assertEquals(200, send(client, versionUrl + "/draft", "PATCH", creator, patch(0, flowElements())).statusCode());
+                var confirmed = confirm(client, root.substring(0, root.length() - "/api/v1".length()), creator,
+                        UUID.fromString(doc), UUID.fromString(version), 1);
+                var submission = JSON.createObjectNode().put("expectedRevision", 2)
+                        .put("snapshotId", confirmed.path("snapshotId").asString()).put("reviewerId", reviewer.toString());
+                assertEquals(200, send(client, versionUrl + "/review-submissions", "POST", creator, submission.toString()).statusCode());
+                var pending = data(send(client, root + "/review-tasks", "GET", reviewerToken, null)).path("tasks").get(0);
+                assertEquals(title, pending.path("title").asString());
+                assertEquals("PENDING_REVIEW", pending.path("versionStatus").asString());
+                assertEquals(version, pending.path("versionId").asString());
+
+                String decision = root + "/review-tasks/" + pending.path("reviewTaskId").asString() + "/decisions";
+                var rejection = JSON.createObjectNode().put("expectedRevision", pending.path("revision").asLong())
+                        .put("decision", "REJECTED").put("opinion", "");
+                assertError(send(client, decision, "POST", reviewerToken, rejection.toString()), 422, "REJECTION_REASON_REQUIRED");
+                var rejected = send(client, decision, "POST", reviewerToken,
+                        rejection.put("opinion", "请补充虚构还款日期").toString());
+                assertEquals(200, rejected.statusCode(), rejected.body());
+                assertEquals("REJECTED", data(rejected).path("status").asString());
+
+                assertEquals(200, send(client, grants + "VIEW", "PUT", management, grant.put("active", false).toString()).statusCode());
+                assertEquals(0, data(send(client, root + "/review-tasks", "GET", reviewerToken, null)).path("tasks").size());
+                assertError(send(client, versionUrl, "GET", reviewerToken, null), 404, "NOT_FOUND");
+                assertEquals(200, send(client, grants + "MANAGE_GRANTS", "PUT", management,
+                        grant.put("loginName", "test-manager").toString()).statusCode());
+                assertError(send(client, grants + "VIEW", "PUT", management, grant.toString()), 404, "NOT_FOUND");
+                assertEquals(1, data(send(client, admin, "GET", management, null)).path("documents").size());
+            }
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void ordinaryFormInputReachesExportedDocxThroughTheFrozenReviewBody(boolean flowEnabled) throws Exception {
@@ -344,8 +445,10 @@ class DocumentCommandHttpTest {
                 var first = data(response);
                 var event = first.path("events").get(0);
                 assertEquals(manager.toString(), event.path("actorId").asString());
+                assertEquals("synthetic-auditor", event.path("actorLoginName").asString());
                 assertEquals(document.toString(), event.path("documentId").asString());
                 assertEquals(roleOnly.toString(), event.path("accountId").asString());
+                assertEquals("synthetic-auditor-without-grant", event.path("accountLoginName").asString());
                 assertEquals("SUCCESS", event.path("result").asString());
                 assertEquals(true, event.path("newActive").asBoolean());
                 assertEquals(true, event.path("previousActive").isNull());

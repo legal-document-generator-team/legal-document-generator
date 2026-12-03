@@ -1,6 +1,7 @@
 package com.cceased.legaldocuments.review;
 
 import com.cceased.legaldocuments.document.DocumentCommandException;
+import com.cceased.legaldocuments.document.D01CourtContent;
 import com.cceased.legaldocuments.document.DocumentCommandException.Code;
 import com.cceased.legaldocuments.template.TemplateConfiguration;
 import com.cceased.legaldocuments.template.TemplatePublicationStore;
@@ -71,6 +72,15 @@ public final class D01ReviewBodyMapper implements ReviewBodyMapper {
             }
             return sections;
         };
+    }
+
+    @Override
+    public Map<String, JsonNode> structured(Connection connection, UUID templateVersionId, ArrayNode elements)
+            throws SQLException {
+        var template = publications.find(connection, templateVersionId)
+                .orElseThrow(D01ReviewBodyMapper::notApplicable).configuration();
+        return template.layout() != null && template.layout().courtForm() != null
+                ? D01CourtContent.freeze(template, elements) : Map.of();
     }
 
     @Override

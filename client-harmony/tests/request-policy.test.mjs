@@ -20,6 +20,16 @@ test('only explicit HTTPS origins with a valid port are accepted', () => {
   }
 });
 
+test('deployment CA is scoped to its exact HTTPS origin and port', () => {
+  const trust = { origin: 'https://mmz.example.test:8445', caPem: 'deployment PEM' };
+  assert.equal(policy.deploymentCaForRequest(trust, trust.origin + '/api/v1/me'), trust.caPem);
+  for (const url of ['http://mmz.example.test:8445/api/v1/me', 'https://mmz.example.test:8444/api/v1/me',
+    'https://mmz.example.test:84450/api/v1/me', 'https://other.test/api/v1/me']) {
+    assert.equal(policy.deploymentCaForRequest(trust, url), undefined, url);
+  }
+  assert.equal(policy.deploymentCaForRequest(undefined, trust.origin + '/api/v1/me'), undefined);
+});
+
 test('API paths cannot inject headers, fragments or a new origin', () => {
   assert.equal(policy.isApiPath('/api/v1/documents/abc?limit=10'), true);
   for (const path of ['//other.test/api/v1', '/api/v10/documents', '/api/v1/x\r\nX:1',
@@ -147,6 +157,8 @@ test('only bounded, unambiguous response header values are exposed', () => {
   assert.equal(policy.safeHeaderValue({ 'content-type': 'a', 'Content-Type': 'b' }, 'content-type'), '');
   assert.equal(policy.safeHeaderValue({ 'Content-Disposition': 'demo\r\nInjected: yes' }, 'content-disposition'), '');
   assert.equal(policy.safeHeaderValue({ 'Content-Disposition': 'x'.repeat(4097) }, 'content-disposition'), '');
+  assert.equal(policy.safeHeaderValue({ 'Content-Length': ['768'] }, 'content-length'), '768');
+  assert.equal(policy.safeHeaderValue({ 'Content-Length': ['768', '769'] }, 'content-length'), '');
 });
 
 test('binary exports and JSON errors preserve content metadata through the client', async () => {

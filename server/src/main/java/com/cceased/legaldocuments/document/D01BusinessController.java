@@ -45,8 +45,10 @@ final class D01BusinessController {
     @PostMapping("/documents")
     ResponseEntity<?> create(HttpServletRequest request) {
         String token = bearer(request);
-        return ok(201, drafts.createDocument(token, uuid(body(request, Set.of("templateVersionId")),
-                "templateVersionId")));
+        JsonNode data = body(request, Set.of("templateVersionId", "title"));
+        JsonNode title = data.path("title");
+        if (!title.isMissingNode() && !title.isNull() && !title.isString()) throw invalid();
+        return ok(201, drafts.createDocument(token, uuid(data, "templateVersionId"), title.asString(null)));
     }
 
     @GetMapping("/documents")
@@ -55,9 +57,36 @@ final class D01BusinessController {
         return ok(200, queries.documents(bearer(request), cursor(cursor), limit(limit)));
     }
 
+    @GetMapping("/admin/documents")
+    ResponseEntity<?> managedDocuments(HttpServletRequest request, @RequestParam(defaultValue = "") String cursor,
+                                       @RequestParam(defaultValue = "20") int limit) {
+        return ok(200, queries.managedDocuments(bearer(request), cursor(cursor), limit(limit)));
+    }
+
     @GetMapping(VERSION)
     ResponseEntity<?> read(HttpServletRequest request, @PathVariable UUID documentId, @PathVariable UUID versionId) {
         return ok(200, drafts.readVersion(bearer(request), documentId, versionId));
+    }
+
+    @PostMapping(VERSION + "/court-form-drafts")
+    ResponseEntity<?> copyToCourtDraft(HttpServletRequest request, @PathVariable UUID documentId,
+                                        @PathVariable UUID versionId) {
+        String token = bearer(request);
+        String key = D01ModelController.idempotency(request);
+        UUID target = uuid(body(request, Set.of("templateVersionId")), "templateVersionId");
+        return ok(201, drafts.copyToCourtDraft(token, documentId, versionId, target, key));
+    }
+
+    @GetMapping(VERSION + "/court-form-source")
+    ResponseEntity<?> courtDraftSource(HttpServletRequest request, @PathVariable UUID documentId,
+                                       @PathVariable UUID versionId) {
+        return ok(200, drafts.courtDraftSource(bearer(request), documentId, versionId));
+    }
+
+    @GetMapping(VERSION + "/court-form-fields")
+    ResponseEntity<?> courtFormFields(HttpServletRequest request, @PathVariable UUID documentId,
+                                      @PathVariable UUID versionId) {
+        return ok(200, drafts.courtFormFields(bearer(request), documentId, versionId));
     }
 
     @PatchMapping(VERSION + "/draft")
@@ -111,6 +140,26 @@ final class D01BusinessController {
             var result = grants.setActive(token, documentId, accountId, action, active.booleanValue());
             D01BusinessQueries.requireAllowed(result.decision());
             return ok(200, Map.of("active", active.booleanValue()));
+        } catch (SQLException failure) {
+            throw new JdbcSessionService.Unavailable();
+        }
+    }
+
+    @PutMapping("/admin/documents/{documentId}/grants/by-login/{action}")
+    ResponseEntity<?> grantByLogin(HttpServletRequest request, @PathVariable UUID documentId,
+                                   @PathVariable Grant action) {
+        String token = bearer(request);
+        JsonNode data = body(request, Set.of("loginName", "active"));
+        JsonNode name = data.path("loginName");
+        JsonNode active = data.path("active");
+        if (!name.isString() || name.stringValue().isBlank()
+                || name.stringValue().codePointCount(0, name.stringValue().length()) > 255 || !active.isBoolean()) {
+            throw invalid();
+        }
+        try {
+            var result = grants.setActiveByLogin(token, documentId, name.stringValue(), action, active.booleanValue());
+            D01BusinessQueries.requireAllowed(result.decision());
+            return ok(200, Map.of("active", active.booleanValue(), "changed", result.changed()));
         } catch (SQLException failure) {
             throw new JdbcSessionService.Unavailable();
         }

@@ -6,6 +6,7 @@ import { asset } from '@kit.AssetStoreKit';
 import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
 import type { SessionStorage } from '../main/SessionRestorer';
+import { encodeStoredSession, restoreStoredToken } from './StoredSession';
 
 const TOKEN_ALIAS: string = 'legal-document-generator.session.token';
 const ASSET_NOT_FOUND: number = 24000002;
@@ -24,6 +25,12 @@ export class HarmonyAssetSessionStorage implements SessionStorage {
   private encoder: util.TextEncoder = util.TextEncoder.create('utf-8');
   private decoder: util.TextDecoder = util.TextDecoder.create('utf-8');
 
+  private origin: string;
+
+  constructor(origin: string) {
+    this.origin = origin;
+  }
+
   private aliasValue(): Uint8Array {
     return this.encoder.encodeInto(TOKEN_ALIAS);
   }
@@ -41,7 +48,7 @@ export class HarmonyAssetSessionStorage implements SessionStorage {
       if (secret === undefined) {
         return '';
       }
-      return this.decoder.decodeToString(secret as Uint8Array);
+      return restoreStoredToken(this.decoder.decodeToString(secret as Uint8Array), this.origin);
     } catch (error) {
       // Only "asset not found" means no stored session. Any other failure
       // (device locked, permission, service unavailable) must not be reported
@@ -61,7 +68,7 @@ export class HarmonyAssetSessionStorage implements SessionStorage {
     await this.clear();
     const attributes: asset.AssetMap = new Map();
     attributes.set(asset.Tag.ALIAS, this.aliasValue());
-    attributes.set(asset.Tag.SECRET, this.encoder.encodeInto(token));
+    attributes.set(asset.Tag.SECRET, this.encoder.encodeInto(encodeStoredSession(this.origin, token)));
     attributes.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED);
     try {
       await asset.add(attributes);

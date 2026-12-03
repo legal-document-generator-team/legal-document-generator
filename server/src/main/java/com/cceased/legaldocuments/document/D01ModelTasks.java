@@ -128,6 +128,10 @@ final class D01ModelTasks {
                     }
                 }
             } else {
+                var configuration = templates.find(connection, version.templateVersionId());
+                if (configuration.isPresent() && configuration.get().layout().courtForm() != null) {
+                    throw error(Code.ILLEGAL_STATE, "Enter court form fields directly");
+                }
                 extractInput = version.factText();
                 if (!version.status().editable() || extractInput == null || extractInput.isBlank()) {
                     throw error(Code.ILLEGAL_STATE, "A saved draft is required");
@@ -208,7 +212,13 @@ final class D01ModelTasks {
                 terminate(connection, locked, Status.FAILED, "STALE_INPUT");
                 return null;
             }
-            input = JSON.writeValueAsString(confirmedValues(snapshot.elements()));
+            if (config != null && config.layout().courtForm() != null) {
+                var values = D01CourtContent.freeze(config, snapshot.elements());
+                // Only the note in the court's narrative field goes to the configured model.
+                input = values.get("facts").path("otherMatters").asString("");
+            } else {
+                input = JSON.writeValueAsString(confirmedValues(snapshot.elements()));
+            }
         }
         if (config == null || input == null || !model.accepts(input)) {
             terminate(connection, locked, Status.FAILED, "RESULT_VALIDATION_FAILED");
@@ -253,6 +263,21 @@ final class D01ModelTasks {
             terminate(connection, locked, Status.FAILED, "STALE_INPUT");
             return;
         }
+        if (claim.template().layout().courtForm() != null) {
+            var values = D01CourtContent.freeze(claim.template(), snapshot.elements());
+            String narrative = values.get("facts").path("otherMatters").asString("");
+            if (!D01ModelClient.hasExactStringFields(output, List.of("otherMatters"))
+                    || !narrative.equals(output.path("otherMatters").stringValue())) {
+                terminate(connection, locked, Status.FAILED, "RESULT_VALIDATION_FAILED");
+                return;
+            }
+            documents.writeGeneratedContent(connection, version, D01ReviewedContent.fromValues(claim.template(), values));
+            var opened = reviews.openCourtReviewTask(connection, new JdbcReviewService.GenerationHandoff(
+                    task.documentId(), task.versionId(), task.snapshotId(), task.id(), version.revision(), task.reviewerId()),
+                    values);
+            finishGeneration(connection, task, opened);
+            return;
+        }
         var generated = D01GeneratedBody.assemble(claim.template(), output,
                 JSON.valueToTree(confirmedValues(snapshot.elements())));
         if (generated == null) {
@@ -263,6 +288,11 @@ final class D01ModelTasks {
         var opened = reviews.openReviewTask(connection, new JdbcReviewService.GenerationHandoff(
                 task.documentId(), task.versionId(), task.snapshotId(), task.id(), version.revision(), task.reviewerId()),
                 generated.values());
+        finishGeneration(connection, task, opened);
+    }
+
+    private void finishGeneration(Connection connection, Task task, JdbcReviewService.OpenedReviewTask opened)
+            throws SQLException {
         var result = JSON.createObjectNode().put("versionId", opened.versionId().toString())
                 .put("reviewTaskId", opened.reviewTaskId().toString());
         tasks.finish(connection, task, Status.SUCCEEDED, null, result);

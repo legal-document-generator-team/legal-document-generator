@@ -73,8 +73,10 @@ public class D01ExportConfiguration {
                                                  JdbcDocumentAuthorization authorization,
                                                  D01ExportVersions versions,
                                                  TemplatePublicationStore templates,
-                                                 ExportEventRecorder recorder) {
-        return new D01ExportController.Backend(connections, authorization, versions, templates, recorder);
+                                                 ExportEventRecorder recorder, Environment environment) {
+        String directory = environment.getProperty("legal.d01.court-template-directory", "");
+        return new D01ExportController.Backend(connections, authorization, versions, templates, recorder,
+                directory.isBlank() ? null : java.nio.file.Path.of(directory));
     }
 
     /** Comma-separated deployment role codes; an absent value yields no granted role, never a guess. */

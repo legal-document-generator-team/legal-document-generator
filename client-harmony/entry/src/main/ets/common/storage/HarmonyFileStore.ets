@@ -9,16 +9,18 @@ import type { FileOpener, FileSaver } from '../main/ExportDownload';
 
 export class HarmonyFileStore implements FileSaver, FileOpener {
   private context: common.UIAbilityContext;
+  private suggestedFilename: string;
   private lastSavedUri: string = '';
 
-  constructor(context: common.UIAbilityContext) {
+  constructor(context: common.UIAbilityContext, suggestedFilename: string = '') {
     this.context = context;
+    this.suggestedFilename = suggestedFilename;
   }
 
   async save(filename: string, bytes: ArrayBuffer): Promise<void> {
     const viewPicker = new picker.DocumentViewPicker(this.context);
     const options = new picker.DocumentSaveOptions();
-    options.newFileNames = [filename];
+    options.newFileNames = [this.suggestedFilename || filename];
     const uris: string[] = await viewPicker.save(options);
     if (uris.length === 0) {
       // The user cancelled the system save dialog; nothing was written.

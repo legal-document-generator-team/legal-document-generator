@@ -21,7 +21,7 @@ public final class DraftPatchParser {
     private static final Set<String> PROPERTIES = Set.of("expectedRevision", "factText", "elements", "manualBody");
     private static final JsonMapper MAPPER = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
             .build();
 
     public record ParsedPatch(long expectedRevision, DraftPatchMerger.DraftPatch patch) {
