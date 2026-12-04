@@ -1,5 +1,6 @@
 package com.cceased.legaldocuments.template;
 
+import com.cceased.legaldocuments.document.DocumentCommandException;
 import com.cceased.legaldocuments.document.SyntheticDatabase;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -31,12 +32,12 @@ class ProjectOperationsTest {
     }
 
     @Test
-    void publishesTwoTypesWithOneAccountAndAuditsMatchingRequestIds(@TempDir Path directory) throws Exception {
+    void publishesMvpTypesWithProjectEvidenceAndPreservesProfessionalEvidenceForOtherTypes(@TempDir Path directory) throws Exception {
         var environment = Map.of("PROJECT_RELEASE_ROOT", directory.toString(),
                 "PROJECT_PUBLISHER_LOGIN", "synthetic-user", "PROJECT_PUBLISHER_PASSWORD", SyntheticDatabase.PASSWORD);
         try (var database = new SyntheticDatabase(); var output = new PrintStream(new ByteArrayOutputStream())) {
             database.createPublicationSchema();
-            for (String type : List.of("D01", "D02")) {
+            for (String type : List.of("D01", "D09", "D10", "D02")) {
                 UUID version = UUID.randomUUID();
                 UUID requestId = UUID.randomUUID();
                 var config = new TemplateConfiguration("synthetic-" + type, type, 1, "synthetic", "synthetic",
@@ -51,6 +52,8 @@ class ProjectOperationsTest {
                 registration.set("configuration", mapper.valueToTree(config));
                 Path file = Files.createDirectory(directory.resolve(version.toString())).resolve("registration.json");
                 Files.write(file, mapper.writeValueAsBytes(registration));
+                int previousVersions = database.count("TEMPLATE_VERSION");
+                int previousAudits = database.count("AUDIT_EVENT");
 
                 String evidence = "PROJECT_APPROVAL:synthetic-decision";
                 if (type.equals("D02")) {
@@ -60,8 +63,27 @@ class ProjectOperationsTest {
                     evidence = "synthetic-review";
                     registration.put("professionalReviewReference", evidence);
                     Files.write(file, mapper.writeValueAsBytes(registration));
+                }
+                if (!type.equals("D01")) {
                     assertThrows(IllegalStateException.class, () -> D01PublicationRegistration.load(file, version));
                 }
+
+                registration.put("configurationDigest", "0".repeat(64));
+                Files.write(file, mapper.writeValueAsBytes(registration));
+                assertThrows(IllegalStateException.class, () -> ProjectOperations.publish(version, requestId,
+                        environment, database::open, output, output));
+
+                registration.put("configurationDigest", digest);
+                registration.put("publisherAccountId", UUID.randomUUID().toString());
+                Files.write(file, mapper.writeValueAsBytes(registration));
+                var forbidden = assertThrows(DocumentCommandException.class, () -> ProjectOperations.publish(
+                        version, requestId, environment, database::open, output, output));
+                assertEquals(DocumentCommandException.Code.ACTION_FORBIDDEN, forbidden.code());
+                assertEquals(previousVersions, database.count("TEMPLATE_VERSION"));
+                assertEquals(previousAudits, database.count("AUDIT_EVENT"));
+
+                registration.put("publisherAccountId", database.user.toString());
+                Files.write(file, mapper.writeValueAsBytes(registration));
                 ProjectOperations.publish(version, requestId, environment, database::open, output, output);
                 try (var connection = database.open(); var query = connection.prepareStatement(
                         "SELECT actor_id, request_id, configuration_digest, evidence_reference FROM AUDIT_EVENT "

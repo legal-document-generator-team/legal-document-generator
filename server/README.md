@@ -25,7 +25,7 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 ## D01 业务接线
 
-- 确认隔离 MySQL 已依序应用 V5、V6、V7 并通过 Flyway 校验，再复用原有数据库 TLS、应用 HTTPS 和角色配置。启用 `legal.auth.enabled=true` 后，额外配置 `legal.d01.flow.enabled=true` 和 `legal.d01.template-version-id`。后者为已专业核验并完成可信登记、正式发布的确切 UUID。普通新建仅接收该发布版本。
+- 确认隔离 MySQL 已依序应用 V5、V6、V7 并通过 Flyway 校验，再复用原有数据库 TLS、应用 HTTPS 和角色配置。启用 `legal.auth.enabled=true` 后，额外配置 `legal.d01.flow.enabled=true` 和 `legal.d01.template-version-id`。后者为完成可信登记并正式发布的确切 UUID。普通新建仅接收该发布版本。
 
 ### D01 民间借贷法院版
 
@@ -46,7 +46,7 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 D01 授权审计按需设置 `D01_GRANT_AUDIT_ROLE`，例如为隔离测试设置 `D01_GRANT_AUDITOR`。通过已有角色登记给获准账号单独分配该角色。查询同时要求该账号持有目标 D01 文书当前有效的 `MANAGE_GRANTS`，并复用已有 V3 审计表，部署无需变更迁移脚本。
 
-由部署方通过受控文件提供单条 D01 登记。登记 JSON 包含 `templateVersionId`、`publisherAccountId`、`approvedBy`、`approvedAt`（ISO 8601）、`configurationDigest`、`configurationReference` 和完整的 `configuration`。配置摘要使用 `JdbcTemplatePublicationService.configurationDigest`。证据引用必须在 `professionalReviewReference`（同版专业核验）和 `projectApprovalReference`（适用的项目批准）中选填一项。按 [D-33](../docs/00-project/decisions-pending.md#已确认事项) 发布时，`projectApprovalReference` 引用真实决策记录，审计保存 `PROJECT_APPROVAL:` 加该引用。审计中的完整引用限 255 个可见 ASCII 字符。各版发布仍须绑定本版 UUID、摘要及获准发布账号，登记文件和批准材料保留在受控目录。
+由部署方通过受控文件提供每个版本的登记。登记 JSON 包含 `templateVersionId`、`publisherAccountId`、`approvedBy`、`approvedAt`（ISO 8601）、`configurationDigest`、`configurationReference` 和完整的 `configuration`。配置摘要使用 `JdbcTemplatePublicationService.configurationDigest`。证据引用必须在 `professionalReviewReference`（同版专业核验）和 `projectApprovalReference`（适用的项目批准）中选填一项。D01、D09、D10 按 [D-37](../docs/00-project/decisions-pending.md#已确认事项) 在本课程项目非商业发布时，D09、D10 使用受控的项目发布命令，D01 已获准轮次可引用 D-33。采用项目批准时，`projectApprovalReference` 引用真实决策记录，审计保存 `PROJECT_APPROVAL:` 加该引用。审计中的完整引用限 255 个可见 ASCII 字符。各版发布仍须绑定本版 UUID、摘要及获准发布账号，登记文件和批准材料保留在受控目录。
 
 批准后通过 `legal.d01.publication.enabled=true` 和 `legal.d01.publication.registration-file` 装配受信 Java 发布用例。内部调用用 `D01PublicationRegistration.request(templateVersionId)` 取得登记的候选，再以发布账号的有效会话调用 `JdbcTemplatePublicationService.publish`。发布与带对应证据引用、配置摘要和请求 ID 的审计同事务写入。本阶段的发布入口为 Java 用例。
 
@@ -54,6 +54,6 @@ D01 授权审计按需设置 `D01_GRANT_AUDIT_ROLE`，例如为隔离测试设�
 ## MVP-3 V3 部署配置
 
 - 在项目专库先备份并演练恢复，验证 V7 至 V8 的 Flyway 迁移。V8 只增加可编辑正文栏目和预览任务类型约束。回退到 V7 兼容服务前，停止 V3 服务接收新模型任务并确认无未终结的预览任务，再按共享维护流程恢复上一版 JAR 和配置。保留备份供获准恢复操作使用。
-- `D09_TEMPLATE_VERSION_ID`、`D10_TEMPLATE_VERSION_ID` 填写各自已发布的模板 UUID。内置候选 JSON 用于工程验证，公开示范文本的正式映射和 Word 版式须经同版本核验后登记发布。
+- `D09_TEMPLATE_VERSION_ID`、`D10_TEMPLATE_VERSION_ID` 填写各自已发布的模板 UUID。内置候选 JSON 用于工程验证，公开示范文本的正式映射和 Word 版式须按同版本检查后登记发布，非商业发布证据按 D-37。
 - 注册接口只写入停用账号和密码哈希。授权账号维护人核对申请，在一次受控数据库事务中启用账号并绑定现有录入角色。高级角色遵循现有项目权限维护流程。注册请求、响应和日志均无需携带管理凭据。
 - 真实模型默认关闭。D01 初次验收沿用四次及 ¥1 上限，使用专用模型部署标识，实时峰值价格需在开启前重新核对。D09、D10 各自需配置已批准的 `D09_MODEL_MAX_CALLS` / `D09_MODEL_MAX_BUDGET_FEN` 和 `D10_MODEL_MAX_CALLS` / `D10_MODEL_MAX_BUDGET_FEN`，分别消耗各自的数据库调用计数。验收只提交虚构或已脱敏数据。
