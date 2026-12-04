@@ -343,7 +343,7 @@ public final class SyntheticDatabase implements AutoCloseable {
                     + "revision BIGINT NOT NULL,"
                     + "fact_text CLOB,"
                     + "elements_json CLOB,"
-                    + "manual_body CLOB,"
+                    + "manual_body CLOB,draft_sections_json CLOB,"
                     + "current_snapshot_id VARCHAR(36),"
                     + "active_generation_task_id VARCHAR(36),"
                     + "CONSTRAINT uq_document_version_no UNIQUE(document_id, version_no),"

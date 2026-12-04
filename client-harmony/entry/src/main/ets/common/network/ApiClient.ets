@@ -80,9 +80,10 @@ export class ApiClient {
     if (request.idempotencyKey !== undefined && !isIdempotencyKey(request.idempotencyKey)) {
       throw new Error('Invalid idempotency key');
     }
-    const login = request.method === 'POST' && request.path === '/api/v1/sessions';
-    const token = login ? '' : this.session.getToken(this.origin);
-    if (!login && token.length === 0) {
+    const anonymous = request.method === 'POST' &&
+      (request.path === '/api/v1/sessions' || request.path === '/api/v1/accounts');
+    const token = anonymous ? '' : this.session.getToken(this.origin);
+    if (!anonymous && token.length === 0) {
       throw new Error('No active session');
     }
     const outgoing: TransportRequest = {

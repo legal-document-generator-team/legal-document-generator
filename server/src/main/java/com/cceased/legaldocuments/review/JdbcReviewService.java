@@ -120,7 +120,7 @@ public final class JdbcReviewService {
             documents.updateState(connection, versionId, DocumentVersionStatus.PENDING_REVIEW, revision);
             UUID reviewTaskId = UUID.randomUUID();
             insertTask(connection, reviewTaskId, versionId, reviewerId);
-            freezeConfirmedReviewBody(connection, documentId, versionId, reviewTaskId, snapshotId);
+            freezeConfirmedReviewBody(connection, version, reviewTaskId, snapshotId);
             return new OpenedReviewTask(reviewTaskId, versionId, DocumentVersionStatus.PENDING_REVIEW, revision);
         });
     }
@@ -407,11 +407,20 @@ public final class JdbcReviewService {
         }
     }
 
-    private void freezeConfirmedReviewBody(Connection connection, UUID documentId, UUID versionId,
+    private void freezeConfirmedReviewBody(Connection connection, DocumentVersion version,
                                            UUID reviewTaskId, UUID snapshotId) throws SQLException {
+        UUID documentId = version.documentId();
+        UUID versionId = version.versionId();
         DocumentVersion.ConfirmedSnapshot snapshot = documents.readCurrentSnapshot(connection, documentId, versionId);
         if (snapshot == null || !snapshotId.equals(snapshot.snapshotId())) {
             throw new DocumentCommandException(Code.ILLEGAL_STATE, "Snapshot is not the current confirmation");
+        }
+        if (version.draftSections() != null) {
+            var values = reviewBodyMapper.withDraftSections(connection, snapshot.templateVersionId(),
+                    snapshot.elements(), version.draftSections());
+            reviewBodies.insertValues(connection, UUID.randomUUID(), documentId, versionId, reviewTaskId,
+                    snapshot.templateVersionId(), version.revision(), values, clock.instant());
+            return;
         }
         freezeReviewBody(connection, documentId, versionId, reviewTaskId, snapshot.templateVersionId(),
                 snapshot.sourceRevision(), snapshot.elements());

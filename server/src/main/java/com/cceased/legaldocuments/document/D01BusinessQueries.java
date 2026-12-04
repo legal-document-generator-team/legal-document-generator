@@ -51,7 +51,38 @@ final class D01BusinessQueries {
                           String applicability, boolean courtForm) {}
     record DocumentChoice(UUID documentId, UUID versionId, int versionNo, long revision,
                           DocumentVersionStatus status, String title, Instant createdAt,
-                          boolean canEdit, boolean canGenerate, boolean canExport, boolean canManageGrants) {}
+                          boolean canEdit, boolean canGenerate, boolean canExport, boolean canManageGrants,
+                          String documentType) {}
+    record VersionHistoryItem(UUID versionId, int versionNo, long revision, String status, String opinion) {
+        @Override public String toString() { return "VersionHistoryItem[" + versionId + "]"; }
+    }
+
+    List<VersionHistoryItem> history(String token, UUID documentId, int beforeVersion, int limit) {
+        return query(connection -> {
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.VIEW, null));
+            try (var sql = connection.prepareStatement("""
+                    SELECT v.id,v.version_no,v.revision,v.status,d.opinion
+                    FROM DOCUMENT_VERSION v LEFT JOIN REVIEW_TASK t ON t.version_id=v.id
+                    LEFT JOIN REVIEW_DECISION d ON d.review_task_id=t.id
+                    WHERE v.document_id=? AND (?=0 OR v.version_no<?)
+                    ORDER BY v.version_no DESC LIMIT ?
+                    """)) {
+                sql.setString(1, documentId.toString());
+                sql.setInt(2, beforeVersion);
+                sql.setInt(3, beforeVersion);
+                sql.setInt(4, limit);
+                var history = new ArrayList<VersionHistoryItem>();
+                try (var rows = sql.executeQuery()) {
+                    while (rows.next()) {
+                        history.add(new VersionHistoryItem(UUID.fromString(rows.getString(1)),
+                                rows.getInt(2), rows.getLong(3), rows.getString(4), rows.getString(5)));
+                    }
+                }
+                return List.copyOf(history);
+            }
+        });
+    }
+
     record ManagedDocumentChoice(UUID documentId, String title, Instant createdAt) {}
     record ReviewerChoice(UUID reviewerId, String displayName) {}
     record ReviewTaskChoice(UUID reviewTaskId, UUID documentId, UUID versionId, int versionNo,
@@ -64,12 +95,13 @@ final class D01BusinessQueries {
     List<TemplateChoice> templates(String token) {
         return query(connection -> {
             if (!authorization.mayCreate(connection, token)) return List.of();
-            UUID versionId = template.selectedVersionId();
-            return template.find(connection, versionId)
-                    .map(config -> List.of(new TemplateChoice(versionId, config.templateId(),
-                            config.documentType(), config.versionNo(), config.applicability(),
-                            config.layout().courtForm() != null)))
-                    .orElseGet(List::of);
+            var choices = new ArrayList<TemplateChoice>();
+            for (UUID versionId : template.selectedVersionIds()) {
+                template.find(connection, versionId).ifPresent(config -> choices.add(new TemplateChoice(
+                        versionId, config.templateId(), config.documentType(), config.versionNo(),
+                        config.applicability(), config.layout().courtForm() != null)));
+            }
+            return List.copyOf(choices);
         });
     }
 
@@ -85,13 +117,14 @@ final class D01BusinessQueries {
                            EXISTS (SELECT 1 FROM DOCUMENT_GRANT p WHERE p.document_id=d.id
                                    AND p.user_id=g.user_id AND p.action='EXPORT' AND p.active),
                            EXISTS (SELECT 1 FROM DOCUMENT_GRANT p WHERE p.document_id=d.id
-                                   AND p.user_id=g.user_id AND p.action='MANAGE_GRANTS' AND p.active)
+                                   AND p.user_id=g.user_id AND p.action='MANAGE_GRANTS' AND p.active),
+                           t.document_type
                     FROM DOCUMENT d JOIN DOCUMENT_GRANT g ON g.document_id=d.id
                     JOIN DOCUMENT_VERSION v ON v.document_id=d.id
                     JOIN TEMPLATE_VERSION tv ON tv.id=v.template_version_id
                     JOIN TEMPLATE t ON t.id=tv.template_id
                     WHERE g.user_id=? AND g.action='VIEW' AND g.active AND d.id>?
-                      AND t.document_type='D01'
+                      AND t.document_type IN ('D01','D09','D10')
                       AND v.version_no=(SELECT MAX(h.version_no) FROM DOCUMENT_VERSION h WHERE h.document_id=d.id)
                     ORDER BY d.id LIMIT ?
                     """)) {
@@ -105,7 +138,7 @@ final class D01BusinessQueries {
                                 UUID.fromString(rows.getString(2)), rows.getInt(3), rows.getLong(4),
                                 DocumentVersionStatus.valueOf(rows.getString(5)), rows.getString(6),
                                 rows.getTimestamp(7, utc()).toInstant(), rows.getBoolean(8), rows.getBoolean(9),
-                                rows.getBoolean(10), rows.getBoolean(11)));
+                                rows.getBoolean(10), rows.getBoolean(11), rows.getString(12)));
                     }
                 }
                 return page("documents", choices, limit, DocumentChoice::documentId);
@@ -124,7 +157,7 @@ final class D01BusinessQueries {
                     WHERE gm.user_id=? AND gm.action='MANAGE_GRANTS' AND gm.active AND d.id>?
                       AND EXISTS (SELECT 1 FROM DOCUMENT_VERSION v JOIN TEMPLATE_VERSION tv ON tv.id=v.template_version_id
                                   JOIN TEMPLATE t ON t.id=tv.template_id
-                                  WHERE v.document_id=d.id AND t.document_type='D01')
+                                  WHERE v.document_id=d.id AND t.document_type IN ('D01','D09','D10'))
                     ORDER BY d.id LIMIT ?
                     """)) {
                 sql.setString(1, principal.userId().toString());
@@ -186,7 +219,7 @@ final class D01BusinessQueries {
                                            AND gv.action='VIEW' AND gv.active
                     JOIN DOCUMENT_GRANT gr ON gr.document_id=v.document_id AND gr.user_id=r.reviewer_id
                                            AND gr.action='REVIEW' AND gr.active
-                    WHERE r.reviewer_id=? AND r.status=? AND r.id>? AND t.document_type='D01'
+                    WHERE r.reviewer_id=? AND r.status=? AND r.id>? AND t.document_type IN ('D01','D09','D10')
                     ORDER BY r.id LIMIT ?
                     """)) {
                 sql.setString(1, principal.userId().toString());
@@ -229,7 +262,7 @@ final class D01BusinessQueries {
                     WHERE a.document_id=? AND a.action='DOCUMENT_GRANT_CHANGED'
                       AND EXISTS (SELECT 1 FROM DOCUMENT_VERSION v JOIN TEMPLATE_VERSION tv ON v.template_version_id=tv.id
                                   JOIN TEMPLATE t ON tv.template_id=t.id
-                                  WHERE v.document_id=a.document_id AND t.document_type='D01')
+                                  WHERE v.document_id=a.document_id AND t.document_type IN ('D01','D09','D10'))
                     """
                     + (from == null ? "" : " AND a.occurred_at>=?")
                     + (to == null ? "" : " AND a.occurred_at<?")

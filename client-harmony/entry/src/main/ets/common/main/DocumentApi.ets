@@ -72,6 +72,7 @@ export interface ManagedDocumentPage {
 }
 
 export interface DocumentContext extends DocumentMetadata {
+  documentType?: string;
   versionId: string;
   versionNo: number;
   revision: number;
@@ -100,6 +101,51 @@ export interface VersionDetail extends DocumentContext {
   reviewTaskId?: string | null;
   activeGenerationTaskId?: string | null;
   courtForm?: boolean;
+}
+
+export interface VersionHistoryEntry {
+  versionId: string;
+  versionNo: number;
+  status: string;
+  opinion: string | null;
+}
+interface VersionHistoryPage {
+  versions: VersionHistoryEntry[];
+}
+interface DerivedVersion {
+  versionId: string;
+}
+
+export interface DraftSection {
+  code: string;
+  title: string;
+  text: string;
+  editable: boolean;
+}
+
+export interface DraftPreview {
+  snapshotId: string;
+  sourceRevision: number;
+  sections: DraftSection[];
+}
+
+export interface DraftPreviewTask {
+  kind: string;
+  status: string;
+  failureCode?: string;
+  result?: DraftPreview;
+}
+
+interface PreviewRequest {
+  expectedRevision: number;
+  snapshotId: string;
+  mode?: string;
+}
+
+interface DraftSectionPatchBody {
+  expectedRevision: number;
+  draftSnapshotId: string;
+  draftSections: Record<string, string>;
 }
 
 export interface CourtField {
@@ -354,6 +400,14 @@ export class DocumentApi {
     this.origin = origin;
   }
 
+  async register(loginName: string, password: string): Promise<void> {
+    const credentials: LoginBody = { loginName: loginName, password: password };
+    const response: TransportResponse = await this.client.request({
+      method: 'POST', path: '/api/v1/accounts', jsonBody: JSON.stringify(credentials)
+    });
+    if (response.status !== 202) throw parseFailure(response);
+  }
+
   async login(loginName: string, password: string): Promise<LoginResult> {
     const payload: LoginBody = { loginName: loginName, password: password };
     const response: TransportResponse = await this.client.request({
@@ -403,6 +457,20 @@ export class DocumentApi {
   async listTemplates(): Promise<PublishedTemplateChoice[]> {
     const response = await this.client.request({ method: 'GET', path: '/api/v1/templates' });
     return payload<TemplateChoices>(response).templates;
+  }
+
+  async readVersionHistory(documentId: string, beforeVersion: number): Promise<VersionHistoryEntry[]> {
+    const suffix = beforeVersion > 0 ? '?beforeVersion=' + beforeVersion.toString() : '';
+    return payload<VersionHistoryPage>(await this.client.request({
+      method: 'GET', path: '/api/v1/documents/' + encodeURIComponent(documentId) + '/versions' + suffix
+    })).versions;
+  }
+
+  async deriveDraft(documentId: string, versionId: string, revision: number): Promise<DerivedVersion> {
+    const request: RevisionBody = { expectedRevision: revision };
+    return payload<DerivedVersion>(await this.client.request({
+      method: 'POST', path: versionPath(documentId, versionId) + '/revisions', jsonBody: JSON.stringify(request)
+    }));
   }
 
   async readVersion(documentId: string, versionId: string): Promise<VersionDetail> {
@@ -569,6 +637,42 @@ export class DocumentApi {
       throw new ApiFailure(response.status, 'INVALID_RESPONSE', 'confirmation response had no data');
     }
     return envelope.data;
+  }
+
+  async previewTemplate(documentId: string, versionId: string, revision: number,
+    snapshotId: string): Promise<DraftPreview> {
+    const request: PreviewRequest = { expectedRevision: revision, snapshotId: snapshotId };
+    return payload<DraftPreview>(await this.client.request({
+      method: 'POST', path: versionPath(documentId, versionId) + '/generation-previews',
+      jsonBody: JSON.stringify(request)
+    }));
+  }
+
+  async startDraftPreview(documentId: string, versionId: string, revision: number, snapshotId: string,
+    key: string): Promise<string> {
+    const request: PreviewRequest = { expectedRevision: revision, snapshotId: snapshotId, mode: 'PREVIEW' };
+    return payload<TaskData>(await this.client.request({
+      method: 'POST', path: versionPath(documentId, versionId) + '/generation-tasks',
+      jsonBody: JSON.stringify(request), idempotencyKey: key
+    })).taskId;
+  }
+
+  async getDraftPreviewTask(taskId: string): Promise<DraftPreviewTask> {
+    return payload<DraftPreviewTask>(await this.client.request({
+      method: 'GET', path: '/api/v1/ai-tasks/' + encodeURIComponent(taskId)
+    }));
+  }
+
+  async saveDraftSection(documentId: string, versionId: string, revision: number, snapshotId: string,
+    code: string, text: string): Promise<DraftSaveResult> {
+    const sections: Record<string, string> = {};
+    sections[code] = text;
+    const request: DraftSectionPatchBody = {
+      expectedRevision: revision, draftSnapshotId: snapshotId, draftSections: sections
+    };
+    return payload<DraftSaveResult>(await this.client.request({
+      method: 'PATCH', path: versionPath(documentId, versionId) + '/draft', jsonBody: JSON.stringify(request)
+    }));
   }
 
   async createGenerationTask(documentId: string, versionId: string, request: GenerationSubmitRequest,

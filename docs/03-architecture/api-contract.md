@@ -209,3 +209,20 @@ D01 授权审计的 `data` 包含 `events` 和 `nextCursor`。记录含 `eventId
 `/v1` 内允许经评审新增可选响应字段；客户端应忽略未知字段，并对未知状态显示安全的通用提示而非误判通过。删除或改变既有字段语义、权限、状态含义属于破坏性变更，需更新 Spec / ADR 并评审，必要时使用新主版本；旧版本何时退役由团队决定。
 
 联调前按本清单形成 OpenAPI 或等价可机器验证的契约，并验证：状态 / 字段与[数据设计](data-design.md)一致；FR01–FR10 均可追踪；所有请求在不同权限、冲突与失败条件下符合 Spec；示例不包含真实信息。契约测试、鸿蒙联调和模型调用目前均**未执行**。
+
+
+## MVP-3 V3 增量
+
+以下路由沿用 HTTPS、统一响应包及文书授权。版本路由前缀为 `/api/v1/documents/{documentId}/versions/{versionId}`。旧客户端带 `reviewerId` 的生成送审请求继续按原契约处理。
+
+| 路由 | 请求 | 结果 |
+|---|---|---|
+| `POST /api/v1/accounts` | `loginName`、`password` | `202` 与 `PENDING_ACTIVATION`。新账号停用且无角色，重复提交不修改原账号 |
+| `POST …/generation-previews` | `expectedRevision`、`snapshotId` | `200`，以确认快照投影模板栏目并读回已保存的正文编辑，零模型调用 |
+| `POST …/generation-tasks` | `expectedRevision`、`snapshotId`、`mode: PREVIEW`，带幂等键 | 受预算控制的预览任务。由 `GET /api/v1/ai-tasks/{taskId}` 读取候选，无审核任务副作用 |
+| `PATCH …/draft` | `expectedRevision`、`draftSnapshotId`、`draftSections` | 保存模板允许编辑的栏目，修订号前进，复用有效的确认快照。事实变动通过原草稿字段保存并重新确认 |
+| `POST …/review-submissions` | 最新 `expectedRevision`、`snapshotId`、`reviewerId` | 事务中冻结同版正文并进入待审核 |
+| `GET /api/v1/documents/{documentId}/versions` | 可选 `beforeVersion` | 按版本号倒序返回最多 20 个版本及其审核意见 |
+| `POST …/revisions` | 终态来源的 `expectedRevision` | 从最新通过或退回版派生草稿。重复请求读取已派生的可编辑版本 |
+
+两种预览结果包含 `snapshotId`、`sourceRevision` 以及有序的 `sections`，每项含 `code`、`title`、`text` 和 `editable`。过期预览拒绝读取，草稿写入仍须通过修订号、快照和可编辑栏目的检查。D01 法院版的结构化字段来自确认快照，AI 只改写该版式允许的其他事项。D09、D10 按绑定的发布配置渲染文本栏目。

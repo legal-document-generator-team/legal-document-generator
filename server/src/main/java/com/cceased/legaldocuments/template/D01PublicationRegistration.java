@@ -13,6 +13,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
@@ -21,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** One deployment-supplied immutable approval and its exact publication candidate. */
 public final class D01PublicationRegistration implements ApprovalPolicy {
+    private static final Set<String> NONCOMMERCIAL_MVP_TYPES = Set.of("D09", "D10");
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -44,8 +46,10 @@ public final class D01PublicationRegistration implements ApprovalPolicy {
                 configuration.templateId(), configuration.versionNo(), file.configurationDigest(),
                 file.configurationReference(), file.approvedBy(), Instant.parse(file.approvedAt()),
                 file.professionalReviewReference(), file.projectApprovalReference());
-        boolean d01 = "D01".equals(configuration.documentType());
-        if (publisherAccountId == null || (!d01 && (!projectPublication || file.professionalReviewReference() == null))
+        String type = configuration.documentType();
+        boolean validPublicationScope = "D01".equals(type) || projectPublication
+                && (NONCOMMERCIAL_MVP_TYPES.contains(type) || file.professionalReviewReference() != null);
+        if (publisherAccountId == null || !validPublicationScope
                 || !selectedVersionId.equals(evidence.templateVersionId())
                 || evidence.approvedAt().isAfter(Instant.now())
                 || !evidence.configurationDigest().equals(

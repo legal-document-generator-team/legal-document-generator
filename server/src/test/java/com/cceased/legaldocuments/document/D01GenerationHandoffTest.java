@@ -44,6 +44,120 @@ class D01GenerationHandoffTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Test
+    void allThreeTypesPreviewEditFreezeAndDeriveWithoutChangingTheApprovedVersion() throws Exception {
+        for (String resource : List.of("/templates/D01-civil-complaint-v1.json",
+                "/templates/D09-industrial-goods-sale-candidate-v1.json",
+                "/templates/D10-urban-home-lease-candidate-v1.json")) {
+            try (var db = new SyntheticDatabase()) {
+                var fixture = new Fixture(db, false, resource);
+                var document = fixture.created.documentId();
+                var version = fixture.created.versionId();
+                var snapshot = fixture.confirmation.snapshotId();
+                long revision = fixture.confirmation.revision();
+                var manual = fixture.tasks.templatePreview(fixture.authorToken, document, version, revision, snapshot);
+                assertEquals(0, db.count("AI_TASK"));
+                assertEquals(0, db.count("D01_MODEL_BUDGET"));
+                assertFalse(manual.sections().isEmpty());
+                String key = DraftSections.narrativeKey(fixture.config);
+                assertTrue(manual.sections().stream().anyMatch(section -> section.code().equals(key) && section.editable()));
+
+                var command = new D01ModelTasks.Submission(D01ModelTaskStore.Kind.PREVIEW, document, version,
+                        revision, snapshot, null, null, "v3-synthetic-preview-key");
+                UUID taskId = fixture.tasks.submit(fixture.authorToken, command).id();
+                assertEquals(taskId, fixture.tasks.submit(fixture.authorToken, command).id());
+                assertEquals(1, db.count("AI_TASK"));
+                assertThrows(DocumentCommandException.class, () ->
+                        fixture.reviews.submitForReview(fixture.authorToken, document, version, revision, snapshot, fixture.reviewer));
+                fixture.tasks.runNext((extract, template, input) -> JSON.createObjectNode().put(key, input + "，待核对。"));
+                var candidate = fixture.tasks.read(fixture.authorToken, taskId);
+                assertEquals(D01ModelTaskStore.Status.SUCCEEDED, candidate.status());
+                assertEquals(snapshot.toString(), candidate.result().path("snapshotId").asString());
+                assertEquals(0, db.count("REVIEW_TASK"));
+                assertEquals(DocumentVersionStatus.CONFIRMED, fixture.version().status());
+
+                var edit = JSON.createObjectNode().put("expectedRevision", revision).put("draftSnapshotId", snapshot.toString());
+                edit.putObject("draftSections").put(key, "核对后的虚构约定");
+                var saved = fixture.drafts.saveDraft(fixture.authorToken, document, version, DraftPatchParser.parse(edit));
+                assertEquals(revision + 1, saved.revision());
+                assertThrows(DocumentCommandException.class, () -> fixture.tasks.read(fixture.authorToken, taskId));
+                assertEquals("核对后的虚构约定", fixture.tasks.templatePreview(fixture.authorToken, document, version,
+                        saved.revision(), snapshot).sections().stream().filter(section -> section.code().equals(key))
+                        .findFirst().orElseThrow().text());
+                var review = fixture.reviews.submitForReview(fixture.authorToken, document, version,
+                        saved.revision(), snapshot, fixture.reviewer);
+                fixture.reviews.decide(fixture.reviewerToken, review.reviewTaskId(), review.revision(),
+                        ReviewDecisionValue.APPROVED, null);
+                var approved = fixture.version();
+                assertTrue(approved.body().contains("核对后的虚构约定"));
+                var derived = fixture.drafts.derive(fixture.authorToken, document, version, approved.revision());
+                assertEquals(2, derived.versionNo());
+                assertEquals(derived, fixture.drafts.derive(fixture.authorToken, document, version, approved.revision()));
+                assertEquals(approved, fixture.version());
+                try (Connection connection = db.open()) {
+                    var exports = new JdbcD01ExportVersions((tx, id) -> fixture.templates.find(tx, id)
+                            .map(config -> new JdbcD01ExportVersions.PublishedTemplate(config.documentType(),
+                                    config.sections())), fixture.bodies);
+                    var exported = exports.readApprovedContent(connection, document, version);
+                    assertEquals("核对后的虚构约定", exported.sections().get(key));
+                    var layout = new DocxRenderer.Layout(fixture.config.layout().title(), fixture.config.sections()
+                            .stream().map(code -> new DocxRenderer.Section(code, fixture.config.layout().headings().get(code)))
+                            .toList(), true);
+                    byte[] docx = new DocxRenderer().render(layout,
+                            new DocxRenderer.VersionContent(version.toString(), exported.sections()));
+                    assertEquals(approved.body(), String.join("\n", paragraphs(docx)));
+                }
+            }
+        }
+    }
+
+    @Test
+    void contractExtractionAndFailedAiPreviewLeaveTheManualPathUsable() throws Exception {
+        for (String resource : List.of("/templates/D09-industrial-goods-sale-candidate-v1.json",
+                "/templates/D10-urban-home-lease-candidate-v1.json")) {
+            try (var db = new SyntheticDatabase()) {
+                var fixture = new Fixture(db, false, resource);
+                UUID document = fixture.created.documentId();
+                UUID version = fixture.created.versionId();
+                UUID snapshot = fixture.confirmation.snapshotId();
+                long revision = fixture.confirmation.revision();
+                var extraction = fixture.tasks.submit(fixture.authorToken, new D01ModelTasks.Submission(
+                        D01ModelTaskStore.Kind.EXTRACT, document, version, revision, null, null, null, "v3-extract-key"));
+                fixture.tasks.runNext((extract, template, input) -> {
+                    assertTrue(extract);
+                    var response = JSON.createObjectNode();
+                    template.fields().forEach(field -> response.put(field.key(), ""));
+                    return response.put(template.fields().getFirst().key(), input);
+                });
+                var result = fixture.tasks.read(fixture.authorToken, extraction.id()).result();
+                assertEquals("INPUT", result.path("elements").path(0).path("source").path("kind").asString());
+                assertEquals(fixture.before, fixture.version());
+
+                var preview = fixture.tasks.submit(fixture.authorToken, new D01ModelTasks.Submission(
+                        D01ModelTaskStore.Kind.PREVIEW, document, version, revision, snapshot, null, null, "v3-fail-key"));
+                fixture.tasks.runNext((extract, template, input) -> {
+                    throw new com.cceased.legaldocuments.model.D01ModelClient.Failure("MODEL_TIMEOUT");
+                });
+                assertEquals(D01ModelTaskStore.Status.TIMED_OUT,
+                        fixture.tasks.read(fixture.authorToken, preview.id()).status());
+                assertEquals(fixture.before, fixture.version());
+                assertFalse(fixture.tasks.templatePreview(fixture.authorToken, document, version, revision, snapshot)
+                        .sections().isEmpty());
+
+                var review = fixture.reviews.submitForReview(fixture.authorToken, document, version,
+                        revision, snapshot, fixture.reviewer);
+                fixture.reviews.decide(fixture.reviewerToken, review.reviewTaskId(), review.revision(),
+                        ReviewDecisionValue.REJECTED, "虚构退回意见");
+                var rejected = fixture.version();
+                var derived = fixture.drafts.derive(fixture.authorToken, document, version, rejected.revision());
+                var child = fixture.drafts.readVersion(fixture.authorToken, document, derived.versionId());
+                assertEquals(DocumentVersionStatus.DRAFT, child.status());
+                assertEquals(version, child.parentVersionId());
+                assertEquals(rejected, fixture.version());
+            }
+        }
+    }
+
+    @Test
     void sixColumnsEnterReviewAndTheApprovedDocxReplaysTheReviewedBody() throws Exception {
         try (var db = new SyntheticDatabase()) {
             var fixture = new Fixture(db, false);
@@ -235,6 +349,10 @@ class D01GenerationHandoffTest {
         final ObjectNode output;
 
         Fixture(SyntheticDatabase db, boolean preservation) throws Exception {
+            this(db, preservation, "/templates/D01-civil-complaint-v1.json");
+        }
+
+        Fixture(SyntheticDatabase db, boolean preservation, String resource) throws Exception {
             db.execute("""
                     CREATE TABLE AI_TASK (
                         id VARCHAR(36) PRIMARY KEY, version_id VARCHAR(36) NOT NULL, requester_id VARCHAR(36) NOT NULL,
@@ -260,7 +378,7 @@ class D01GenerationHandoffTest {
             db.assignRole(reviewer, SyntheticDatabase.REVIEWER_ROLE);
             reviewerToken = db.loginAs("synthetic-handoff-reviewer");
             var loader = new TemplateConfigLoader();
-            try (var file = getClass().getResourceAsStream("/templates/D01-civil-complaint-v1.json")) {
+            try (var file = getClass().getResourceAsStream(resource)) {
                 var sixColumns = loader.load(file);
                 config = preservation ? withPreservation(sixColumns) : sixColumns;
             }
@@ -270,7 +388,8 @@ class D01GenerationHandoffTest {
             var createTemplate = new D01PublishedTemplate(store, templateId);
             drafts = new JdbcDraftService(db::open, db.sessions, db.roles, createTemplate, db.clock, bodies);
             templates = new D01PublishedTemplate(store, UUID.randomUUID());
-            reviews = db.reviewService((connection, event) -> {});
+            reviews = new JdbcReviewService(db::open, db.sessions, db.roles, (connection, event) -> {}, db.clock,
+                    new com.cceased.legaldocuments.review.D01ReviewBodyMapper(store));
             var environment = new StandardEnvironment();
             environment.getPropertySources().addFirst(new MapPropertySource("synthetic-model", Map.of(
                     "legal.d01.model.enabled", true, "legal.d01.model.endpoint", "https://example.invalid",
@@ -278,6 +397,9 @@ class D01GenerationHandoffTest {
                     "legal.d01.model.max-calls", 10, "legal.d01.model.max-input-characters", 2048,
                     "legal.d01.model.max-output-tokens", 2048, "legal.d01.model.timeout-seconds", 60,
                     "LEGAL_D01_MODEL_API_KEY", UUID.randomUUID().toString())));
+            environment.getPropertySources().addFirst(new MapPropertySource("synthetic-contract-budgets", Map.of(
+                    "legal.d09.model.max-calls", 4, "legal.d09.model.max-budget-fen", 100,
+                    "legal.d10.model.max-calls", 4, "legal.d10.model.max-budget-fen", 100)));
             tasks = new D01ModelTasks(db::open, db.sessions, new JdbcDocumentAuthorization(db.sessions, db.roles),
                     db.roles, reviews, templates, environment);
             created = drafts.createDocument(authorToken, templateId);
@@ -289,9 +411,13 @@ class D01GenerationHandoffTest {
             }
             output = (ObjectNode) sample.path("output");
             var confirmed = (ObjectNode) sample.path("confirmed");
+            if (!"D01".equals(config.documentType())) {
+                confirmed.removeAll();
+                config.fields().forEach(field -> confirmed.put(field.key(), "虚构测试内容"));
+            }
             if (preservation) confirmed.put("preservation.court", "虚构保全法院");
             var patch = JSON.createObjectNode().put("expectedRevision", created.revision())
-                    .put("factText", confirmed.path("facts").stringValue());
+                    .put("factText", confirmed.path("facts").asString("虚构合同描述"));
             var elements = patch.putArray("elements");
             confirmed.properties().forEach(field -> elements.addObject().put("code", field.getKey())
                     .put("value", field.getValue().stringValue()).put("sourceKind", "MANUAL").put("pending", false));

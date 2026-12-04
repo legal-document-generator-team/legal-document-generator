@@ -66,6 +66,37 @@ public final class JdbcDocumentStore {
         }
     }
 
+    UUID latestVersion(Connection connection, UUID documentId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT id FROM DOCUMENT_VERSION WHERE document_id=? ORDER BY version_no DESC LIMIT 1 FOR UPDATE")) {
+            statement.setString(1, documentId.toString());
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next() ? UUID.fromString(rows.getString(1)) : null;
+            }
+        }
+    }
+
+    void insertRevision(Connection connection, UUID newVersion, DocumentVersion source,
+                        DocumentVersion.ConfirmedSnapshot snapshot) throws SQLException {
+        try (PreparedStatement insert = connection.prepareStatement("""
+                INSERT INTO DOCUMENT_VERSION (id,document_id,version_no,parent_version_id,template_version_id,
+                    status,revision,fact_text,elements_json,draft_sections_json)
+                VALUES (?,?,?,?,?,'DRAFT',0,?,?,?)
+                """)) {
+            insert.setString(1, newVersion.toString());
+            insert.setString(2, source.documentId().toString());
+            insert.setInt(3, Math.addExact(source.versionNo(), 1));
+            insert.setString(4, source.versionId().toString());
+            insert.setString(5, source.templateVersionId().toString());
+            insert.setString(6, snapshot == null ? source.factText() : snapshot.factText());
+            var elements = snapshot == null ? source.elements() : snapshot.elements();
+            insert.setString(7, elements == null ? null : elements.toString());
+            var sections = source.draftSections();
+            insert.setString(8, sections == null ? null : sections.toString());
+            insert.executeUpdate();
+        }
+    }
+
     public DocumentVersion lockVersion(Connection connection, UUID documentId, UUID versionId) throws SQLException {
         return readVersion(connection, documentId, versionId, true);
     }
@@ -77,7 +108,7 @@ public final class JdbcDocumentStore {
     private DocumentVersion readVersion(Connection connection, UUID documentId, UUID versionId,
                                         boolean lock) throws SQLException {
         String sql = "SELECT document_id,id,version_no,template_version_id,parent_version_id,status,revision,"
-                + "current_snapshot_id,active_generation_task_id,fact_text,elements_json,manual_body "
+                + "current_snapshot_id,active_generation_task_id,fact_text,elements_json,manual_body,draft_sections_json "
                 + "FROM DOCUMENT_VERSION WHERE document_id=? AND id=?" + (lock ? " FOR UPDATE" : "");
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, documentId.toString());
@@ -98,7 +129,8 @@ public final class JdbcDocumentStore {
                         uuidOrNull(result.getString(9)),
                         result.getString(10),
                         arrayOrNull(result.getString(11)),
-                        result.getString(12));
+                        result.getString(12),
+                        objectOrNull(result.getString(13)));
             }
         }
     }
@@ -233,6 +265,28 @@ public final class JdbcDocumentStore {
                 throw new SQLException("Generated content write affected no row");
             }
         }
+    }
+
+    void saveDraftSections(Connection connection, UUID versionId, tools.jackson.databind.node.ObjectNode sections)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE DOCUMENT_VERSION SET draft_sections_json=? WHERE id=?")) {
+            statement.setString(1, sections == null ? null : sections.toString());
+            statement.setString(2, versionId.toString());
+            statement.executeUpdate();
+        }
+    }
+
+    private static tools.jackson.databind.node.ObjectNode objectOrNull(String value) throws SQLException {
+        if (value == null) return null;
+        try {
+            if (MAPPER.readTree(value) instanceof tools.jackson.databind.node.ObjectNode object) {
+                return object;
+            }
+        } catch (tools.jackson.core.JacksonException invalid) {
+            throw new SQLException("Invalid draft sections");
+        }
+        throw new SQLException("Invalid draft sections");
     }
 
     /** Status-only transition used by the review slice; content columns are untouched. */

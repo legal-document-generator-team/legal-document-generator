@@ -25,9 +25,10 @@ final class SpecifiedVersionExport {
     record Current(Access access, Target target) { }
 
     record RenderInput(UUID documentId, int versionNo, DocxRenderer.Layout layout,
-                       DocxRenderer.VersionContent content, CourtForm courtForm, JsonNode structured) {
+                       DocxRenderer.VersionContent content, CourtForm courtForm, JsonNode structured,
+                       String documentType) {
         RenderInput(UUID documentId, int versionNo, DocxRenderer.Layout layout, DocxRenderer.VersionContent content) {
-            this(documentId, versionNo, layout, content, null, null);
+            this(documentId, versionNo, layout, content, null, null, "D01");
         }
     }
 
@@ -50,6 +51,11 @@ final class SpecifiedVersionExport {
     interface Output {
         /** Starts writing the prepared file, after the final read transaction completes. */
         void write(int versionNo, byte[] docx) throws IOException;
+    }
+
+    @FunctionalInterface
+    interface TypedOutput {
+        void write(String documentType, int versionNo, byte[] docx) throws IOException;
     }
 
     private record Preparation(Decision decision, UUID actor, Target target, RenderInput input) { }
@@ -82,6 +88,11 @@ final class SpecifiedVersionExport {
     }
 
     Decision write(UUID documentId, UUID versionId, UUID requestId, Output output) throws IOException {
+        Objects.requireNonNull(output, "output");
+        return writeTyped(documentId, versionId, requestId, (type, number, bytes) -> output.write(number, bytes));
+    }
+
+    Decision writeTyped(UUID documentId, UUID versionId, UUID requestId, TypedOutput output) throws IOException {
         Objects.requireNonNull(output, "output");
         var requestedAt = clock.instant();
         Preparation prepared;
@@ -137,7 +148,7 @@ final class SpecifiedVersionExport {
             return beforeWrite;
         }
         try {
-            output.write(input.versionNo(), docx);
+            output.write(input.documentType(), input.versionNo(), docx);
         } catch (IOException | RuntimeException failure) {
             record(ready, ready.writeFailed(Failure.OUTPUT_FAILED, clock.instant()));
             throw failure;

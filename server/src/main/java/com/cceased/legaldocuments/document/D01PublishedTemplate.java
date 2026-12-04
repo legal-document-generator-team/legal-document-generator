@@ -15,22 +15,26 @@ import tools.jackson.databind.JsonNode;
 /** Uses the deployment-selected publication for new documents, and the bound publication for existing ones. */
 public final class D01PublishedTemplate implements TemplateBinding {
     private final TemplatePublicationStore publications;
-    private final UUID selectedVersionId;
+    private final List<UUID> selectedVersionIds;
 
     D01PublishedTemplate(TemplatePublicationStore publications, UUID selectedVersionId) {
-        this.publications = publications;
-        this.selectedVersionId = selectedVersionId;
+        this(publications, List.of(selectedVersionId));
     }
 
-    UUID selectedVersionId() {
-        return selectedVersionId;
+    D01PublishedTemplate(TemplatePublicationStore publications, List<UUID> selectedVersionIds) {
+        this.publications = publications;
+        this.selectedVersionIds = List.copyOf(selectedVersionIds);
+    }
+
+    List<UUID> selectedVersionIds() {
+        return selectedVersionIds;
     }
 
     @Override
     public Optional<TemplateConfiguration> find(Connection connection, UUID versionId) throws SQLException {
         return publications.find(connection, versionId)
                 .map(publication -> publication.configuration())
-                .filter(configuration -> "D01".equals(configuration.documentType()) && configuration.layout() != null);
+                .filter(configuration -> TemplateConfiguration.supportsDocumentType(configuration.documentType()) && configuration.layout() != null);
     }
 
     @Override
@@ -45,7 +49,7 @@ public final class D01PublishedTemplate implements TemplateBinding {
 
     @Override
     public boolean isPublishedAndApplicable(Connection connection, UUID versionId) throws SQLException {
-        return selectedVersionId.equals(versionId) && find(connection, versionId).isPresent();
+        return selectedVersionIds.contains(versionId) && find(connection, versionId).isPresent();
     }
 
     @Override

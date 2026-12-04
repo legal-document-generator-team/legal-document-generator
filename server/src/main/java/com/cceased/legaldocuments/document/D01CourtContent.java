@@ -31,6 +31,17 @@ public final class D01CourtContent {
         public String toString() { return "CourtFormInput[path=" + path + "]"; }
     }
 
+    private static final Set<String> EXTRACTABLE_PATHS = Set.of(
+            "facts.contract.lender", "facts.contract.borrower", "facts.loan.agreedAmount",
+            "facts.loan.actualAmount", "facts.term.startDate", "facts.term.endDate", "facts.provision.date",
+            "facts.provision.amount", "facts.repayment.principalPaid", "facts.repayment.interestPaid",
+            "facts.otherMatters", "facts.evidenceList");
+
+    public static List<String> extractablePaths(TemplateConfiguration template) {
+        return template.layout().courtForm().fields().stream().map(CourtField::path)
+                .filter(EXTRACTABLE_PATHS::contains).toList();
+    }
+
     public static List<Input> inputs(TemplateConfiguration template, JsonNode data) {
         var inputs = new ArrayList<Input>();
         for (CourtField field : template.layout().courtForm().fields()) {

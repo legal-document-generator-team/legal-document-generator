@@ -39,7 +39,7 @@
 ### 日常操作和验收
 
 - 六名成员在现有获准通道上各用本人账号连接。Windows PowerShell 5.1 可执行 `Enter-PSSession -ComputerName <Mmz 主机名> -UseSSL -ConfigurationName LegalDocumentGenerator-Mmz`，端口沿用已配置值。连接后执行 `Get-MmzProjectStatus`、`Start-MmzProject` 或 `Restart-MmzProject`。启动先在既有 TLS 与业务账号配置下检查数据库，再启动后端并核对 HTTPS。健康检查确认项目会话入口预期的匿名 401。已运行的任务保持运行。重启前再次核对数据库，仅操作项目任务。
-- 固定沿用 Mmz 已有的加密取件方式供六人提交或领取各自获准的材料。各轮直接提交版本 UUID、依据和校验摘要。操作员用 `Get-MmzReleaseReceipt -Version <UUID>` 核对可信登记的文件摘要，再用 `Publish-MmzTemplate -Version <UUID>` 执行。发布用例复算规范化配置及法院资源摘要，校验获准应用身份并事务写入发布和审计。D01 非商业发布按 D-33 登记项目批准，其他类型登记专业核验依据。模板选择、切换及回退沿用已批准的部署配置和历史资产。 [现有加密交接](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7386955020) · [JEA 审计](https://learn.microsoft.com/en-us/powershell/scripting/security/remoting/jea/audit-and-report)
+- 固定沿用 Mmz 已有的加密取件方式供六人提交或领取各自获准的材料。各轮直接提交版本 UUID、依据和校验摘要。操作员用 `Get-MmzReleaseReceipt -Version <UUID>` 核对可信登记的文件摘要，再用 `Publish-MmzTemplate -Version <UUID>` 执行。发布用例复算规范化配置及法院资源摘要，校验获准应用身份并事务写入发布和审计。D01、D09、D10 非商业发布按 D-37 登记项目批准，D01 已获准轮次可引用 D-33。其他类型沿用专业核验依据。模板选择、切换及回退沿用已批准的部署配置和历史资产。 [现有加密交接](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7386955020) · [JEA 审计](https://learn.microsoft.com/en-us/powershell/scripting/security/remoting/jea/audit-and-report)
 - 先核对六名成员可见的命令及身份。由两名成员分别用本人账号验证启动、重复启动和发布，按同一请求 ID 核对 Mmz 会话记录与数据库审计。用虚构材料复测 MatePad 登录、录入、审核及 Word 下载，覆盖 D01 和一个具备发布条件的其他类型。核验失败时记录对应步骤、运行提交、脱敏请求 ID 和回退情况，回填[集成报告](../06-quality/t07-d01-integration-report.md#mmz-共享运维入口验收)。
 
 ## 早期部署准备基线

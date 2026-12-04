@@ -10,6 +10,7 @@ import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
 import com.cceased.legaldocuments.template.TemplatePublicationStore;
 import java.time.Clock;
 import java.util.UUID;
+import java.util.ArrayList;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,8 +24,13 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class D01FlowConfiguration {
     @Bean
     D01PublishedTemplate d01PublishedTemplate(TemplatePublicationStore publications, Environment environment) {
-        return new D01PublishedTemplate(publications,
-                UUID.fromString(environment.getRequiredProperty("legal.d01.template-version-id")));
+        var selected = new ArrayList<UUID>();
+        selected.add(UUID.fromString(environment.getRequiredProperty("legal.d01.template-version-id")));
+        for (String type : new String[]{"d09", "d10"}) {
+            String configured = environment.getProperty("legal." + type + ".template-version-id", "");
+            if (!configured.isBlank()) selected.add(UUID.fromString(configured));
+        }
+        return new D01PublishedTemplate(publications, selected.stream().distinct().toList());
     }
 
     @Bean

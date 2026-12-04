@@ -1,0 +1,61 @@
+{
+  "templateId": "industrial-goods-sale",
+  "documentType": "D09",
+  "versionNo": 1,
+  "source": "北京市市场监督管理局《京津冀地区工业品买卖合同（2023）》 https://scjgj.beijing.gov.cn/bsfw/bmfw/sfwbbm/jjjht/202310/t20231024_3285981.html",
+  "applicability": "京津冀地区普通工业品单标的交易工程候选，模板使用、适用范围及条款须经同版本核验后发布。",
+  "fields": [
+    {
+      "key": "seller",
+      "required": true
+    },
+    {
+      "key": "buyer",
+      "required": true
+    },
+    {
+      "key": "goods",
+      "required": true
+    },
+    {
+      "key": "price",
+      "required": true
+    },
+    {
+      "key": "delivery",
+      "required": true
+    },
+    {
+      "key": "inspection",
+      "required": true
+    },
+    {
+      "key": "additionalTerms",
+      "required": false
+    }
+  ],
+  "sections": [
+    "seller",
+    "buyer",
+    "goods",
+    "price",
+    "delivery",
+    "inspection",
+    "additionalTerms",
+    "signature"
+  ],
+  "layout": {
+    "title": "工业品买卖合同",
+    "headings": {
+      "seller": "出卖人",
+      "buyer": "买受人",
+      "goods": "标的物、规格与数量",
+      "price": "价款及支付约定",
+      "delivery": "交付方式、地点及时间",
+      "inspection": "质量要求及验收",
+      "additionalTerms": "已约定的其他事项",
+      "signature": "签署位置"
+    },
+    "narrativeSection": "additionalTerms"
+  }
+}

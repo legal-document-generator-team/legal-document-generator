@@ -2,6 +2,7 @@ package com.cceased.legaldocuments.review;
 
 import com.cceased.legaldocuments.document.DocumentCommandException;
 import com.cceased.legaldocuments.document.D01CourtContent;
+import com.cceased.legaldocuments.document.DraftSections;
 import com.cceased.legaldocuments.document.DocumentCommandException.Code;
 import com.cceased.legaldocuments.template.TemplateConfiguration;
 import com.cceased.legaldocuments.template.TemplatePublicationStore;
@@ -88,10 +89,14 @@ public final class D01ReviewBodyMapper implements ReviewBodyMapper {
             throws SQLException {
         Publication publication = publications.find(connection, templateVersionId)
                 .orElseThrow(D01ReviewBodyMapper::notApplicable);
-        TemplateConfiguration configuration = publication.configuration();
-        if (!"D01".equals(configuration.documentType())) {
+        return mapValues(publication.configuration(), elements);
+    }
+
+    public static Map<String, String> mapValues(TemplateConfiguration configuration, ArrayNode elements) {
+        if (!TemplateConfiguration.supportsDocumentType(configuration.documentType())) {
             throw notApplicable();
         }
+        boolean legacyComplaint = "D01".equals(configuration.documentType());
         List<String> sections = configuration.sections();
         Map<String, String> values = new LinkedHashMap<>();
         for (String section : sections) {
@@ -122,7 +127,7 @@ public final class D01ReviewBodyMapper implements ReviewBodyMapper {
                 if (code == null || !code.isString()) {
                     throw invalid();
                 }
-                section = CODE_TO_SECTION.get(code.stringValue());
+                section = legacyComplaint ? CODE_TO_SECTION.get(code.stringValue()) : code.stringValue();
             }
             if (section == null || !values.containsKey(section)) {
                 throw invalid();
@@ -140,6 +145,15 @@ public final class D01ReviewBodyMapper implements ReviewBodyMapper {
             }
         }
         return Collections.unmodifiableMap(values);
+    }
+
+    @Override
+    public Map<String, JsonNode> withDraftSections(Connection connection, UUID templateVersionId,
+                                                   ArrayNode elements, tools.jackson.databind.node.ObjectNode edits)
+            throws SQLException {
+        var template = publications.find(connection, templateVersionId)
+                .orElseThrow(D01ReviewBodyMapper::notApplicable).configuration();
+        return DraftSections.apply(template, DraftSections.confirmed(template, elements), edits);
     }
 
     private static void append(Map<String, String> sections, String section, String value) {

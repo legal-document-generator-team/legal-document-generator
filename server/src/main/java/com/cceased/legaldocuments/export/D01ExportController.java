@@ -107,7 +107,8 @@ public final class D01ExportController {
                     configured.versions(), configured.templates(), token);
             var export = new SpecifiedVersionExport(source, configured.recorder(), Clock.systemUTC(),
                     configured.courtTemplateDirectory());
-            decision = export.write(document, version, requestId, (number, bytes) -> writeDocx(response, number, bytes));
+            decision = export.writeTyped(document, version, requestId,
+                    (type, number, bytes) -> writeDocx(response, type, number, bytes));
         } catch (IOException | RuntimeException failure) {
             LOG.warn("D01 export could not finish, requestId={}", requestId);
             if (!response.isCommitted()) {
@@ -150,8 +151,8 @@ public final class D01ExportController {
         return length > 0 || (length < 0 && request.getInputStream().read() != -1);
     }
 
-    private static void writeDocx(HttpServletResponse response, int versionNo, byte[] bytes) throws IOException {
-        String filename = "D01-v" + versionNo + ".docx";
+    private static void writeDocx(HttpServletResponse response, String type, int versionNo, byte[] bytes) throws IOException {
+        String filename = type + "-v" + versionNo + ".docx";
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType(DOCX);
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename)
