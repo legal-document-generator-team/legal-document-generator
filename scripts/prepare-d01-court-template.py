@@ -307,7 +307,7 @@ class Layout:
         text(4, 4, 0, "basis.law", "法律规定依据", "法律规定：")
         text(4, 5, 0, "evidenceList", "证据清单")
 
-    def mediation_and_signatures(self):
+    def mediation_and_signatures(self, separate_signature_date=False):
         self.checks(self.row(4, 7), "mediation.understandsNonLitigation", "是否了解非诉讼调解",
                     UNDERSTANDING, required=False)
         benefits = self.row(4, 8)
@@ -320,7 +320,14 @@ class Layout:
         append(signature, marker("#signatures"))
         self.text(signature, ".signatory", "具状人姓名或名称", "）：", path="signatures.*.signatory", required=True)
         self.field("signatures.*.mode", "签署方式", "CHOICE", False, ("签字", "盖章", "签字并盖章"))
-        replace(signature, "日期：", marker(".mode.signatureMode") + "  日期：" + marker(".date"))
+        if separate_signature_date:
+            signer = marker(".signatory")
+            replace(signature, re.escape(signer), signer + marker(".mode.signatureMode"))
+            replace(signature, "日期：", "日期：" + marker(".date"))
+            date_text, = signature.xpath("w:r/w:t[starts-with(., '日期：')]", namespaces=NS)
+            date_text.addprevious(etree.Element("{" + WORD + "}br"))
+        else:
+            replace(signature, "日期：", marker(".mode.signatureMode") + "  日期：" + marker(".date"))
         self.field("signatures.*.date", "签署日期", "DATE", True)
 
 
@@ -329,6 +336,8 @@ def main():
     parser.add_argument("original", type=Path, help="Archived original .doc")
     parser.add_argument("converted", type=Path, help="Unmodified DOCX conversion of the original")
     parser.add_argument("output", type=Path, help="Local candidate output directory")
+    parser.add_argument("--layout-v2", action="store_true",
+                        help="Keep both original party type rows and a separate signature date line")
     args = parser.parse_args()
     if hashlib.sha256(args.original.read_bytes()).hexdigest() != ORIGINAL:
         raise ValueError("The original DOC does not match the registered court file")
@@ -343,7 +352,7 @@ def main():
         layout.claims()
         layout.preservation()
         layout.facts()
-        layout.mediation_and_signatures()
+        layout.mediation_and_signatures(separate_signature_date=args.layout_v2)
         slots = sorted({slot for text in document.xpath("//w:t/text()", namespaces=NS)
                         for slot in MARKER.findall(text)})
         output = args.output / "court-form-candidate.docx"
@@ -357,7 +366,8 @@ def main():
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
     output.rename(output.with_name(digest + ".docx"))
     configuration = {
-        "templateId": "d01-private-loan-court-form", "documentType": "D01", "versionNo": 1,
+        "templateId": "d01-private-loan-court-form", "documentType": "D01",
+        "versionNo": 2 if args.layout_v2 else 1,
         "source": "无锡市梁溪区人民法院《67类纠纷要素式诉状范本汇总》第2项",
         "applicability": "民间借贷纠纷民事起诉状，待同版专业核验与可信登记",
         "fields": [dict(key=section, required=section in ("parties", "claims", "facts", "signatures"))
@@ -368,6 +378,9 @@ def main():
             "courtForm": {"sha256": digest, "slots": slots, "fields": list(layout.fields.values())},
         },
     }
+    if args.layout_v2:
+        configuration["layout"]["courtForm"]["preservePartyTypeRows"] = True
+        configuration["applicability"] = "民间借贷纠纷民事起诉状，适用于本课程项目非商业发布，按 D-33 / D-37 可信登记"
     with (args.output / "D01-private-loan-candidate.json").open("x", encoding="utf-8") as handle:
         json.dump(configuration, handle, ensure_ascii=False, indent=2)
         handle.write("\n")

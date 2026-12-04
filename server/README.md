@@ -29,7 +29,7 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 ### D01 民间借贷法院版
 
-1. 核对 [法院原件与 SHA-256](../docs/00-project/source-inventory.md#d01-法院公开模板)，在 Word 或 WPS 中将旧式 DOC 另存为 DOCX。用已有 Python 和 lxml 运行 `python scripts/prepare-d01-court-template.py "<原件.doc>" "<转换件.docx>" "<本地候选目录>"`。候选目录产生配置 JSON 和以 SHA-256 命名的 DOCX。每次确认的是这一份派生文件及其配置，二者均要留存。
+1. 核对 [法院原件与 SHA-256](../docs/00-project/source-inventory.md#d01-法院公开模板)，在 Word 或 WPS 中将旧式 DOC 另存为 DOCX。用已有 Python 和 lxml 运行 `python scripts/prepare-d01-court-template.py "<原件.doc>" "<转换件.docx>" "<本地候选目录>"`。候选目录产生配置 JSON 和以 SHA-256 命名的 DOCX。每次确认的是这一份派生文件及其配置，二者均要留存。 法院版 v2 在制作命令中加上 `--layout-v2`，使每位当事人在出件中保留自然人和法人两种原表行，仅填适用的一行，并让具状人和日期分行。用 v2 各自的版本 UUID、配置摘要和 DOCX 摘要登记。未选择该选项的历史法院版沿用其既有渲染规则。
 2. 使用虚构数据验证 `D01CourtDocxTest,D01ExportHttpTest`。将 `D01_COURT_CANDIDATE` 指向候选目录，运行 `mvn -o -B -ntp -f server/pom.xml "-Dtest=D01CourtDocxTest,D01ExportHttpTest" test`。候选目录会生成短件、长件和 HTTPS 下载样例。
 3. 在获准隔离库评审并执行 V7。核对模板来源与适用范围，并按下文准备可信发布登记。按既有发布流程为 `d01-private-loan-court-form` 申请独立版本 UUID。部署设置 `legal.d01.court-template-directory` 指向受控资产目录，并把 `legal.d01.template-version-id` 切到该发布 UUID。将历史已发法院版资产继续保留在此目录。回退时把新建选择切至获准的既有模板。
 - 账号须分别具备已配置的录入角色和审核角色。经现有授权流程取得指定文书管理权的人员通过既有授权 API 为审核人设置该文书的 `VIEW` 与 `REVIEW` 权。创建人继续使用 D-22 的四项初始权。

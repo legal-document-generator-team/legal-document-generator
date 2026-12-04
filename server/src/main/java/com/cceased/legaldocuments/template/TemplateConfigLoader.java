@@ -88,7 +88,11 @@ public final class TemplateConfigLoader {
         if (!node.isObject() || !node.path("slots").isArray() || !node.path("fields").isArray()) {
             throw new IllegalArgumentException("Invalid court document template configuration");
         }
-        rejectUnsupportedProperties(node, Set.of("sha256", "slots", "fields"));
+        rejectUnsupportedProperties(node, Set.of("sha256", "slots", "fields", "preservePartyTypeRows"));
+        var preservePartyTypeRows = node.get("preservePartyTypeRows");
+        if (preservePartyTypeRows != null && !preservePartyTypeRows.isBoolean()) {
+            throw new IllegalArgumentException("Invalid party row layout rule");
+        }
         List<String> slots = new ArrayList<>();
         for (JsonNode slot : node.get("slots")) slots.add(text(slot));
         List<TemplateConfiguration.CourtField> fields = new ArrayList<>();
@@ -105,7 +109,8 @@ public final class TemplateConfigLoader {
                     field.path("when").isNull() || !field.has("when") ? null : text(field.get("when")),
                     field.path("equalsValue").isNull() || !field.has("equalsValue") ? null : text(field.get("equalsValue"))));
         }
-        return new TemplateConfiguration.CourtForm(text(node.get("sha256")), slots, fields);
+        return new TemplateConfiguration.CourtForm(text(node.get("sha256")), slots, fields,
+                preservePartyTypeRows == null ? null : preservePartyTypeRows.booleanValue());
     }
 
     private static String text(JsonNode node) {

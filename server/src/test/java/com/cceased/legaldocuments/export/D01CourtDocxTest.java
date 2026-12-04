@@ -58,6 +58,32 @@ class D01CourtDocxTest {
     }
 
     @Test
+    void courtLayoutV2KeepsBothOriginalPartyRowsAndFillsOnlyTheSelectedType() throws Exception {
+        byte[] original = packageWith("""
+                <w:tbl>
+                <w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r>
+                <w:t>{{#parties.plaintiff.natural}}自然人：{{.name}}</w:t></w:r></w:p></w:tc></w:tr>
+                <w:tr><w:tc><w:p><w:r><w:t>{{#parties.plaintiff.organization}}法人：{{.name}}</w:t></w:r></w:p></w:tc></w:tr>
+                </w:tbl>
+                """);
+        var slots = List.of("{{#parties.plaintiff.natural}}", "{{#parties.plaintiff.organization}}", "{{.name}}");
+        var layout = new CourtForm(sha(original), slots, List.of(), true);
+        var data = JSON.readTree("""
+                {"parties":{"plaintiff":[{"kind":"organization","name":"虚构组织"},{"kind":"natural","name":"虚构甲"}]}}
+                """);
+        var xml = unzip(D01CourtDocx.render(layout, original, data)).get("word/document.xml");
+        assertEquals(4, xml.split("<w:tr>", -1).length - 1);
+        assertEquals(2, xml.split("<w:gridSpan ", -1).length - 1);
+        assertTrue(xml.contains("自然人：</w:t>") && xml.contains("法人：</w:t>"));
+        assertTrue(xml.contains("法人：虚构组织") && xml.contains("自然人：虚构甲"));
+        assertFalse(xml.contains("自然人：虚构组织") || xml.contains("法人：虚构甲"));
+
+        var legacy = new CourtForm(sha(original), slots, List.of());
+        var legacyXml = unzip(D01CourtDocx.render(legacy, original, data)).get("word/document.xml");
+        assertEquals(2, legacyXml.split("<w:tr>", -1).length - 1);
+    }
+
+    @Test
     void rejectsTamperedDigestAndMissingFillLocation() throws Exception {
         byte[] bytes = packageWith("<w:p><w:r><w:t>{{facts.body}}</w:t></w:r></w:p>");
         var data = JSON.readTree("{\"facts\":{\"body\":\"虚构\"}}");
