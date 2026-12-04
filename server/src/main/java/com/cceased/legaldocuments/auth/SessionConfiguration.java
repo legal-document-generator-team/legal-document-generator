@@ -22,9 +22,11 @@ public class SessionConfiguration {
      */
     @Bean
     JdbcSessionService.Connections legalConnections(Environment environment) {
-        String url = environment.getProperty("LEGAL_DB_URL");
-        String user = environment.getProperty("LEGAL_DB_USER");
-        String password = environment.getProperty("LEGAL_DB_PASSWORD");
+        return legalConnections(environment.getProperty("LEGAL_DB_URL"),
+                environment.getProperty("LEGAL_DB_USER"), environment.getProperty("LEGAL_DB_PASSWORD"));
+    }
+
+    public static JdbcSessionService.Connections legalConnections(String url, String user, String password) {
         if (!verifiedTlsUrl(url) || user == null || password == null) {
             throw new IllegalStateException("Approved MySQL TLS configuration required for authentication");
         }
