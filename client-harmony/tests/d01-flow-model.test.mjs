@@ -5,7 +5,7 @@ import test from 'node:test';
 
 async function loadModule(relativePath, replacements = {}) {
   let source = await readFile(
-    new URL(`../entry/src/main/ets/common/${relativePath}`, import.meta.url), 'utf8');
+    new URL(relativePath, import.meta.url), 'utf8');
   for (const [from, to] of Object.entries(replacements)) {
     source = source.split(from).join(to);
   }
@@ -14,15 +14,15 @@ async function loadModule(relativePath, replacements = {}) {
   return { module: await import(url), url };
 }
 
-const elementModule = await loadModule('main/ElementReviewModel.ets');
-const draftModule = await loadModule('main/DraftEditSession.ets');
-const gateModule = await loadModule('main/DraftValidationGate.ets');
-const confirmationModule = await loadModule('main/ConfirmationCoordinator.ets');
-const trackerModule = await loadModule('main/GenerationTaskTracker.ets');
-const sessionModule = await loadModule('main/SessionRestorer.ets');
-const viewModule = await loadModule('main/MainFlowViewState.ets');
+const elementModule = await loadModule('../entry/src/main/ets/common/main/ElementReviewModel.ets');
+const draftModule = await loadModule('../entry/src/main/ets/common/main/DraftEditSession.ets');
+const gateModule = await loadModule('../entry/src/main/ets/common/main/DraftValidationGate.ets');
+const confirmationModule = await loadModule('../entry/src/main/ets/common/main/ConfirmationCoordinator.ets');
+const trackerModule = await loadModule('../entry/src/main/ets/common/main/GenerationTaskTracker.ets');
+const sessionModule = await loadModule('../entry/src/main/ets/common/main/SessionRestorer.ets');
+const viewModule = await loadModule('../entry/src/main/ets/common/main/MainFlowViewState.ets');
 
-const contractsModule = await loadModule('main/D01FlowContracts.ets', {
+const contractsModule = await loadModule('../entry/src/main/ets/common/main/D01FlowContracts.ets', {
   "'./ElementReviewModel'": `'${elementModule.url}'`,
   "'./DraftEditSession'": `'${draftModule.url}'`,
   "'./DraftValidationGate'": `'${gateModule.url}'`,
@@ -31,7 +31,7 @@ const contractsModule = await loadModule('main/D01FlowContracts.ets', {
   "'./SessionRestorer'": `'${sessionModule.url}'`
 });
 
-const flowModule = await loadModule('main/D01FlowModel.ets', {
+const flowModule = await loadModule('../entry/src/main/ets/common/main/D01FlowModel.ets', {
   "'./D01FlowContracts'": `'${contractsModule.url}'`,
   "'./DraftEditSession'": `'${draftModule.url}'`,
   "'./DraftValidationGate'": `'${gateModule.url}'`,
@@ -42,7 +42,7 @@ const flowModule = await loadModule('main/D01FlowModel.ets', {
   "'./MainFlowViewState'": `'${viewModule.url}'`
 });
 
-const fakeModule = await loadModule('dev/FakeD01Backend.ets', {
+const fakeModule = await loadModule('./fixtures/FakeD01Backend.ets', {
   "'../main/D01FlowContracts'": `'${contractsModule.url}'`,
   "'../main/ElementReviewModel'": `'${elementModule.url}'`,
   "'../main/DraftEditSession'": `'${draftModule.url}'`,
@@ -55,7 +55,7 @@ const fakeModule = await loadModule('dev/FakeD01Backend.ets', {
 const { D01FlowModel } = flowModule.module;
 const { FakeD01Backend, FakeSessionContext, FakeToken, FakeTokenStorage } = fakeModule.module;
 
-function createFlow(token, backend) {
+function createFlow(token, backend, manualReview) {
   const storage = new FakeTokenStorage(token);
   const context = new FakeSessionContext(token);
   let counter = 0;
@@ -66,6 +66,7 @@ function createFlow(token, backend) {
     validation: backend,
     confirmation: backend,
     generation: backend,
+    manualReview,
     storage: storage,
     sessionContext: context,
     templateVersionId: 'tpl-d01-v1',
@@ -132,6 +133,24 @@ test('extract auto-saves a dirty draft and marks unresolved fields pending', asy
   assert.deepEqual(flow.model.pendingCodes.sort(), ['claim', 'evidence', 'party']);
 });
 
+test('reopening a draft can resume review of its saved elements', async () => {
+  const flow = setup();
+  await loginAndOpen(flow);
+  await flow.model.extract();
+  flow.model.setElement('party', '虚构当事人');
+  await flow.model.saveElements();
+  await flow.model.openDocument('doc-d01-1', 'ver-d01-1');
+
+  flow.model.editText('尚未保存的虚构事实');
+  flow.model.resumeElementReview();
+  assert.equal(flow.model.step, 'draft');
+
+  await flow.model.openDocument('doc-d01-1', 'ver-d01-1');
+  flow.model.resumeElementReview();
+  assert.equal(flow.model.step, 'elements');
+  assert.equal(flow.model.elements.find((element) => element.code === 'party').value, '虚构当事人');
+});
+
 test('validation reports missing fields and blocks confirmation', async () => {
   const flow = setup();
   await loginAndOpen(flow);
@@ -155,6 +174,9 @@ test('filling all elements passes validation and creates a confirmable snapshot'
   await flow.model.confirm();
   assert.match(flow.model.snapshotId, /^snap-d01-/);
   assert.equal(flow.model.reviewers.length, 1);
+  assert.equal(flow.model.selectedReviewerId, '');
+  assert.equal(flow.model.canGenerate, false);
+  flow.model.selectReviewer(flow.model.reviewers[0].reviewerId);
   assert.equal(flow.model.selectedReviewerId, 'reviewer-1');
   assert.equal(flow.model.canGenerate, true);
 });
@@ -174,6 +196,60 @@ test('repeating confirmation reuses the snapshot without a second request', asyn
   assert.equal(flow.backend.confirmCalls, 1);
 });
 
+test('manual form keeps saved values, avoids duplicate writes and reads back an uncertain submission', async () => {
+  const token = new FakeToken();
+  const backend = new FakeD01Backend(token);
+  const loadDocument = backend.loadDocument.bind(backend);
+  const saveElements = backend.saveElements.bind(backend);
+  let writes = 0;
+  let submission;
+  backend.loadDocument = async (...args) => {
+    const draft = await loadDocument(...args);
+    if (submission) return { ...draft, templateVersionId: 'tpl-d01-v1', status: 'PENDING_REVIEW',
+      revision: submission.expectedRevision + 1, reviewTaskId: 'review-task-1' };
+    return { ...draft, templateVersionId: 'tpl-d01-v1',
+      elements: [{ code: 'facts', value: '已保存的虚构事实', source: { kind: 'INPUT' } }] };
+  };
+  backend.saveElements = async (...args) => {
+    writes++;
+    if (writes === 1) throw new Error('write failed');
+    return saveElements(...args);
+  };
+  const review = {
+    async readFormFields() {
+      return { templateVersionId: 'tpl-d01-v1',
+        fields: ['party', 'claim', 'facts', 'evidence'].map(code => ({ code, required: true })) };
+    },
+    async submitForReview(doc, version, request) {
+      assert.deepEqual([doc, version], ['doc-d01-1', 'ver-d01-1']);
+      submission = request;
+      throw new Error('acknowledgement lost');
+    }
+  };
+  const flow = createFlow(token, backend, review);
+  await loginAndOpen(flow);
+  await flow.model.openManualForm();
+  assert.equal(flow.model.elements.find(e => e.code === 'facts').value, '已保存的虚构事实');
+  flow.model.setElement('party', '虚构当事人');
+  flow.model.setElement('claim', '虚构诉请');
+  flow.model.setElement('evidence', '虚构证据');
+  await assert.rejects(flow.model.saveElements(), /write failed/);
+  assert.equal(flow.model.elements.find(e => e.code === 'party').value, '虚构当事人');
+  await flow.model.saveElements();
+  await flow.model.validate();
+  assert.equal(writes, 2);
+  await flow.model.confirm();
+  assert.equal(flow.model.canSubmitReview, false);
+  flow.model.selectReviewer('reviewer-1');
+  assert.equal(flow.model.canSubmitReview, true);
+  await assert.rejects(flow.model.submitReview(), /已进入审核流程/);
+  assert.equal(submission.reviewerId, 'reviewer-1');
+  assert.ok(submission.snapshotId.startsWith('snap-d01-'));
+  assert.equal(flow.model.step, 'done');
+  assert.equal(flow.model.reviewTaskId, 'review-task-1');
+  assert.equal(flow.model.canSubmitReview, false);
+});
+
 test('generation succeeds after two status polls', async () => {
   const flow = setup();
   await loginAndOpen(flow);
@@ -183,6 +259,7 @@ test('generation succeeds after two status polls', async () => {
   flow.model.setElement('evidence', '合同与转账记录');
   await flow.model.validate();
   await flow.model.confirm();
+  flow.model.selectReviewer(flow.model.reviewers[0].reviewerId);
   await flow.model.generate();
   assert.equal(flow.model.step, 'generating');
   assert.equal(flow.model.generationState, 'queued');
@@ -202,6 +279,7 @@ test('a failed generation can be retried and then succeeds', async () => {
   flow.model.setElement('evidence', '合同与转账记录');
   await flow.model.validate();
   await flow.model.confirm();
+  flow.model.selectReviewer(flow.model.reviewers[0].reviewerId);
   await flow.model.generate();
   flow.backend.failNextGeneration();
   await flow.model.pollGeneration();

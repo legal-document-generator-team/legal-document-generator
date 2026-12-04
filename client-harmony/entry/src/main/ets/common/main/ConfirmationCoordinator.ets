@@ -32,6 +32,7 @@ export class ConfirmationCoordinator {
   private isDraftSaved: () => boolean;
   private isValidationPassing: () => boolean;
   private snapshotIdValue: string = '';
+  private sourceRevision: number = -1;
   private confirmedRevision: number = -1;
 
   constructor(gateway: ConfirmationGateway, documentId: string, versionId: string,
@@ -49,7 +50,9 @@ export class ConfirmationCoordinator {
   }
 
   canReuseSnapshot(): boolean {
-    return this.snapshotIdValue !== '' && this.confirmedRevision === this.getRevision();
+    const revision = this.getRevision();
+    return this.snapshotIdValue !== '' && this.isDraftSaved() &&
+      (revision === this.sourceRevision || revision === this.confirmedRevision);
   }
 
   async confirm(): Promise<ConfirmationResult> {
@@ -65,7 +68,8 @@ export class ConfirmationCoordinator {
     const revision: number = this.getRevision();
     const result: ConfirmationResult = await this.gateway.confirm(this.documentId, this.versionId, revision);
     this.snapshotIdValue = result.snapshotId;
-    this.confirmedRevision = revision;
+    this.sourceRevision = revision;
+    this.confirmedRevision = result.revision;
     return result;
   }
 }

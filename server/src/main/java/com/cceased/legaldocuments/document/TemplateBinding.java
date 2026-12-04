@@ -1,6 +1,10 @@
 package com.cceased.legaldocuments.document;
 
+import com.cceased.legaldocuments.template.TemplateConfiguration;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -17,4 +21,17 @@ public interface TemplateBinding {
 
     /** Returns safe issue codes for missing or conflicting fields; empty means acceptable. */
     List<String> validateContent(UUID templateVersionId, DraftPatchMerger.DraftContent content);
+
+    default Optional<TemplateConfiguration> find(Connection connection, UUID templateVersionId) throws SQLException {
+        return Optional.empty();
+    }
+
+    default boolean isPublishedAndApplicable(Connection connection, UUID templateVersionId) throws SQLException {
+        return isPublishedAndApplicable(templateVersionId);
+    }
+
+    default List<String> validateContent(Connection connection, UUID templateVersionId,
+                                          DraftPatchMerger.DraftContent content) throws SQLException {
+        return validateContent(templateVersionId, content);
+    }
 }

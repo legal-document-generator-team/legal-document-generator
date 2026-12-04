@@ -9,7 +9,7 @@ import test from 'node:test';
 
 async function loadModule(relativePath, replacements = {}) {
   let source = await readFile(
-    new URL(`../entry/src/main/ets/common/${relativePath}`, import.meta.url), 'utf8');
+    new URL(relativePath, import.meta.url), 'utf8');
   for (const [from, to] of Object.entries(replacements)) {
     source = source.split(from).join(to);
   }
@@ -18,16 +18,16 @@ async function loadModule(relativePath, replacements = {}) {
   return { module: await import(url), url };
 }
 
-const elementModule = await loadModule('main/ElementReviewModel.ets');
-const draftModule = await loadModule('main/DraftEditSession.ets');
-const gateModule = await loadModule('main/DraftValidationGate.ets');
-const confirmationModule = await loadModule('main/ConfirmationCoordinator.ets');
-const trackerModule = await loadModule('main/GenerationTaskTracker.ets');
-const sessionModule = await loadModule('main/SessionRestorer.ets');
-const viewModule = await loadModule('main/MainFlowViewState.ets');
-const exportModule = await loadModule('main/ExportDownload.ets');
+const elementModule = await loadModule('../entry/src/main/ets/common/main/ElementReviewModel.ets');
+const draftModule = await loadModule('../entry/src/main/ets/common/main/DraftEditSession.ets');
+const gateModule = await loadModule('../entry/src/main/ets/common/main/DraftValidationGate.ets');
+const confirmationModule = await loadModule('../entry/src/main/ets/common/main/ConfirmationCoordinator.ets');
+const trackerModule = await loadModule('../entry/src/main/ets/common/main/GenerationTaskTracker.ets');
+const sessionModule = await loadModule('../entry/src/main/ets/common/main/SessionRestorer.ets');
+const viewModule = await loadModule('../entry/src/main/ets/common/main/MainFlowViewState.ets');
+const exportModule = await loadModule('../entry/src/main/ets/common/main/ExportDownload.ets');
 
-const contractsModule = await loadModule('main/D01FlowContracts.ets', {
+const contractsModule = await loadModule('../entry/src/main/ets/common/main/D01FlowContracts.ets', {
   "'./ElementReviewModel'": `'${elementModule.url}'`,
   "'./DraftEditSession'": `'${draftModule.url}'`,
   "'./DraftValidationGate'": `'${gateModule.url}'`,
@@ -36,7 +36,7 @@ const contractsModule = await loadModule('main/D01FlowContracts.ets', {
   "'./SessionRestorer'": `'${sessionModule.url}'`
 });
 
-const flowModule = await loadModule('main/D01FlowModel.ets', {
+const flowModule = await loadModule('../entry/src/main/ets/common/main/D01FlowModel.ets', {
   "'./D01FlowContracts'": `'${contractsModule.url}'`,
   "'./DraftEditSession'": `'${draftModule.url}'`,
   "'./DraftValidationGate'": `'${gateModule.url}'`,
@@ -47,7 +47,7 @@ const flowModule = await loadModule('main/D01FlowModel.ets', {
   "'./MainFlowViewState'": `'${viewModule.url}'`
 });
 
-const fakeModule = await loadModule('dev/FakeD01Backend.ets', {
+const fakeModule = await loadModule('./fixtures/FakeD01Backend.ets', {
   "'../main/D01FlowContracts'": `'${contractsModule.url}'`,
   "'../main/ElementReviewModel'": `'${elementModule.url}'`,
   "'../main/DraftEditSession'": `'${draftModule.url}'`,
@@ -116,6 +116,7 @@ test('fictional D01 case covers login, save, extract, confirm, generate, downloa
   assert.notEqual(model.snapshotId, '');
 
   // 6. 提交生成任务并轮询（虚构模型可能先返回 running）
+  model.selectReviewer(model.reviewers[0].reviewerId);
   await model.generate();
   for (let i = 0; i < 5 && model.generationState !== 'succeeded'; i += 1) {
     await model.pollGeneration();

@@ -1,33 +1,33 @@
+import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 import { D01FlowModel } from '../../common/main/D01FlowModel';
+import { D01CourtFormEditor } from './D01CourtFormEditor';
 import type { DocumentSummary, ReviewerSummary } from '../../common/main/D01FlowContracts';
 import type { ReviewedElement } from '../../common/main/ElementReviewModel';
 import type { ValidationIssue } from '../../common/main/DraftValidationGate';
 import type { SessionContext } from '../../common/main/SessionRestorer';
 import { ApiClient, MemorySession } from '../../common/network/ApiClient';
-import { HarmonyHttpTransport } from '../../common/network/HarmonyHttpTransport';
-import { DocumentApi } from '../../common/main/DocumentApi';
+import { HarmonyHttpTransport, TransportFailure } from '../../common/network/HarmonyHttpTransport';
+import { ApiFailure, DocumentApi } from '../../common/main/DocumentApi';
+import type { PublishedTemplateChoice, ReviewTask } from '../../common/main/DocumentApi';
 import { HarmonyAssetSessionStorage } from '../../common/storage/HarmonyAssetSessionStorage';
 import {
-  D01ApiAuthGateway,
-  D01ApiConfirmationGateway,
-  D01ApiDocumentGateway,
-  D01ApiDraftGateway,
-  D01ApiExportGateway,
-  D01ApiGenerationGateway,
-  D01ApiValidationGateway
+  D01ApiAuthGateway, D01ApiConfirmationGateway, D01ApiDocumentGateway, D01ApiDraftGateway,
+  D01ApiExportGateway, D01ApiGenerationGateway, D01ApiValidationGateway
 } from '../../common/main/D01ApiAdapters';
 import { ExportDownload } from '../../common/main/ExportDownload';
 import { HarmonyFileStore } from '../../common/storage/HarmonyFileStore';
-import { common } from '@kit.AbilityKit';
 import {
-  FakeD01Backend,
-  FakeSessionContext,
-  FakeToken,
-  FakeTokenStorage
-} from '../../common/dev/FakeD01Backend';
+  D01_NAME, displayTime, documentName, documentState, draftStateLabel, elementLabel, errorLabel,
+  generationLabel, issueLabel, sourceLabel, versionLabel
+} from '../../common/main/D01Display';
+import { D01DocumentGrantPage } from '../admin/D01DocumentGrantPage';
 
-// Demo mode is an explicit, local-only fixture backend. Production mode never falls
-// back to it: a missing or invalid origin is reported as a configuration error.
+const PAPER = '#F5F4EF';
+const INK = '#192D25';
+const MUTED = '#40554E';
+const GREEN = '#214F40';
+const ERROR = '#A52E29';
 
 class ApiSessionContext implements SessionContext {
   private session: MemorySession;
@@ -51,664 +51,810 @@ class ApiSessionContext implements SessionContext {
   }
 }
 
-function createDemoFlow(): D01FlowModel {
-  const token: FakeToken = new FakeToken();
-  const backend: FakeD01Backend = new FakeD01Backend(token);
-  const storage: FakeTokenStorage = new FakeTokenStorage(token);
-  const context: FakeSessionContext = new FakeSessionContext(token);
-  let counter: number = 0;
-  const nextKey: () => string = (): string => {
-    counter = counter + 1;
-    return 'd01-demo-' + Date.now().toString() + '-' + counter.toString();
-  };
-  return new D01FlowModel({
-    auth: backend,
-    documents: backend,
-    draft: backend,
-    validation: backend,
-    confirmation: backend,
-    generation: backend,
-    storage: storage,
-    sessionContext: context,
-    templateVersionId: 'tpl-d01-v1',
-    idempotencyKey: nextKey
-  });
-}
-
-interface LiveWiring {
-  model: D01FlowModel;
-  api: DocumentApi;
-}
-
-function createLiveFlow(origin: string): LiveWiring {
-  const session = new MemorySession();
-  const client = new ApiClient(origin, new HarmonyHttpTransport(), session);
-  const api = new DocumentApi(client, session, origin);
-  const drafts = new D01ApiDraftGateway(api);
-  const documents = new D01ApiDocumentGateway(api, drafts);
-  let counter: number = 0;
-  const nextKey: () => string = (): string => {
-    counter = counter + 1;
-    return 'd01-' + Date.now().toString() + '-' + counter.toString();
-  };
-  const model = new D01FlowModel({
-    auth: new D01ApiAuthGateway(api),
-    documents: documents,
-    draft: drafts,
-    validation: new D01ApiValidationGateway(api),
-    confirmation: new D01ApiConfirmationGateway(api),
-    generation: new D01ApiGenerationGateway(api),
-    storage: new HarmonyAssetSessionStorage(),
-    sessionContext: new ApiSessionContext(session, origin),
-    templateVersionId: 'tpl-d01-v1',
-    idempotencyKey: nextKey
-  });
-  return { model: model, api: api };
-}
-
 @Component
 export struct D01MainPage {
-  mode: string = 'demo';
   origin: string = '';
-  private model: D01FlowModel = createDemoFlow();
+  onServiceSettings: () => void = () => {};
+  registerBack: (handler: (() => boolean) | null) => void = () => {};
+  private grantBusy: boolean = false;
+  private model: D01FlowModel | null = null;
+  private api: DocumentApi | null = null;
+  private download: ExportDownload | null = null;
+  private fileStore: HarmonyFileStore | null = null;
+  @State private sessionState: string = 'anonymous';
   @State private step: string = 'login';
-  @State private sessionState: string = 'unknown';
+  @State private page: string = 'documents';
+  @State private busy: boolean = false;
+  @State private restoring: boolean = false;
+  @State private errorText: string = '';
+  @State private loginName: string = '';
+  @State private password: string = '';
   @State private documents: DocumentSummary[] = [];
-  @State private currentLabel: string = '';
+  @State private current: DocumentSummary | null = null;
+  @State private templates: PublishedTemplateChoice[] = [];
+  @State private canManage: boolean = false;
+  @State private templateIndex: number = 0;
+  @State private title: string = '';
+  @State private documentQuery: string = '';
   @State private draftText: string = '';
   @State private draftState: string = 'saved';
-  @State private draftError: string = '';
   @State private elements: ReviewedElement[] = [];
-  @State private pendingCodes: string[] = [];
-  @State private validationState: string = 'unchecked';
   @State private issues: ValidationIssue[] = [];
-  @State private validationError: string = '';
-  @State private snapshotId: string = '';
+  @State private elementsDirty: boolean = false;
+  @State private elementsSaved: boolean = false;
+  @State private confirmed: boolean = false;
   @State private reviewers: ReviewerSummary[] = [];
-  @State private selectedReviewerId: string = '';
+  @State private selectedReviewer: string = '';
   @State private generationState: string = 'idle';
-  @State private failureCode: string = '';
-  @State private statusText: string = '';
-  @State private tone: string = 'normal';
-  @State private errorText: string = '';
-  @State private configError: string = '';
   @State private downloadStage: string = 'idle';
-  @State private downloadFilename: string = '';
-  @State private downloadBytes: number = 0;
-  @State private downloadError: string = '';
-  private api: DocumentApi | null = null;
-  @State private busy: boolean = false;
-  @State private loginName: string = '';
-  @State private loginPassword: string = '';
+  @State private downloadMessage: string = '';
+  @State private tasks: ReviewTask[] = [];
+  @State private taskCursor: string = '';
+  @State private reviewLoaded: boolean = false;
+  @State private selectedTask: ReviewTask | null = null;
+  @State private reviewBody: string = '';
+  @State private reviewRevision: number = 0;
+  @State private reviewOpinion: string = '';
+  @State private reviewResult: string = '';
+  private courtCopyKeys: Map<string, string> = new Map<string, string>();
 
   aboutToAppear(): void {
-    if (this.mode === 'production') {
-      if (this.origin === '') {
-        this.configError = '未配置服务地址，无法进入真实环境；演示模式不会替代真实登录。';
-        return;
-      }
-      const wiring = createLiveFlow(this.origin);
-      this.model = wiring.model;
-      this.api = wiring.api;
-    } else {
-      this.loginName = 'demo';
-      this.loginPassword = 'demo123';
-    }
-    this.restoreSession();
-  }
-
-  private async restoreSession(): Promise<void> {
-    await this.perform(async () => {
-      await this.model.restore();
+    this.registerBack((): boolean => this.goBack());
+    if (this.origin === '') return;
+    const session = new MemorySession();
+    const client = new ApiClient(this.origin, new HarmonyHttpTransport(), session);
+    const api = new DocumentApi(client, session, this.origin);
+    const drafts = new D01ApiDraftGateway(api);
+    const documents = new D01ApiDocumentGateway(api, drafts);
+    this.api = api;
+    this.model = new D01FlowModel({
+      auth: new D01ApiAuthGateway(api),
+      documents: documents,
+      manualReview: documents,
+      draft: drafts,
+      validation: new D01ApiValidationGateway(api),
+      confirmation: new D01ApiConfirmationGateway(api),
+      generation: new D01ApiGenerationGateway(api),
+      storage: new HarmonyAssetSessionStorage(this.origin),
+      sessionContext: new ApiSessionContext(session, this.origin),
+      templateVersionId: '',
+      idempotencyKey: (): string => util.generateRandomUUID(true)
     });
+    this.restore();
   }
 
-  private async perform(action: () => Promise<void>): Promise<void> {
-    if (this.busy) {
-      return;
-    }
+  aboutToDisappear(): void {
+    this.registerBack(null);
+  }
+
+  private async restore(): Promise<void> {
+    this.restoring = true;
+    await this.perform(async () => {
+      const model = this.flow();
+      await model.restore();
+      if (model.sessionState === 'authenticated') await this.loadWorkspaceOptions();
+      if (model.sessionState === 'unknown') this.errorText = '暂时无法验证登录状态，可以重新登录。';
+    }, '暂时无法打开文书，请稍后重试。');
+    this.restoring = false;
+  }
+
+  private flow(): D01FlowModel {
+    if (this.model === null) throw new Error('服务尚未配置');
+    return this.model;
+  }
+
+  private async perform(action: () => Promise<void>, fallback: string, login: boolean = false): Promise<void> {
+    if (this.busy) return;
     this.busy = true;
     this.errorText = '';
     try {
       await action();
     } catch (error) {
-      this.errorText = error instanceof Error ? error.message : '操作失败';
+      if (error instanceof ApiFailure) {
+        this.errorText = login && error.status === 401 ? '登录账号或密码有误，请核对后重试。' :
+          errorLabel(error.status, error.code, fallback);
+      } else if (error instanceof TransportFailure) {
+        this.errorText = error.reason === 'certificate' ? '无法验证服务证书，请联系服务管理员。' :
+          '无法连接服务，请检查网络后重试。';
+      } else {
+        this.errorText = fallback;
+      }
     } finally {
-      this.busy = false;
+      await this.checkSession();
       this.sync();
+      this.busy = false;
+    }
+  }
+
+  private async checkSession(): Promise<void> {
+    try {
+      if (this.model !== null && await this.model.clearExpiredSession()) {
+        this.resetWorkspace();
+        this.errorText = '登录已失效，请重新登录。';
+      }
+    } catch (_) {
+      this.resetWorkspace();
+      this.errorText = '登录已失效。暂时无法清除本机登录记录，请重新登录。';
     }
   }
 
   private sync(): void {
-    const view = this.model.flowView();
-    this.step = this.model.step;
-    this.sessionState = this.model.sessionState;
-    this.documents = this.model.documents;
-    this.currentLabel = this.model.currentDocument === null ? '' : this.model.currentDocument.label;
-    this.draftText = this.model.draftText;
-    this.draftState = this.model.draftState;
-    this.draftError = this.model.draftError;
-    this.elements = this.model.elements;
-    this.pendingCodes = this.model.pendingCodes;
-    this.validationState = this.model.validationState;
-    this.issues = this.model.issues;
-    this.validationError = this.model.validationError;
-    this.snapshotId = this.model.snapshotId;
-    this.reviewers = this.model.reviewers;
-    this.selectedReviewerId = this.model.selectedReviewerId;
-    this.generationState = this.model.generationState;
-    this.failureCode = this.model.generationFailureCode;
-    this.statusText = view.statusText;
-    this.tone = view.tone;
+    const model = this.model;
+    if (model === null) return;
+    this.sessionState = model.sessionState;
+    this.step = model.step;
+    this.documents = model.documents;
+    this.current = model.currentDocument;
+    this.draftText = model.draftText;
+    this.draftState = model.draftState;
+    this.elements = model.elements;
+    this.issues = model.issues;
+    this.confirmed = model.snapshotId !== '';
+    this.reviewers = model.reviewers;
+    this.selectedReviewer = model.selectedReviewerId;
+    this.generationState = model.generationState;
   }
 
-  private toneColor(): ResourceColor {
-    if (this.tone === 'error') {
-      return Color.Red;
+  private async loadWorkspaceOptions(): Promise<void> {
+    const api = this.api;
+    if (api === null) return;
+    const pages = await Promise.allSettled([api.listTemplates(), api.listManagedDocuments()]);
+    const templates = pages[0];
+    const managed = pages[1];
+    this.templates = templates.status === 'fulfilled' ?
+      templates.value.filter((template: PublishedTemplateChoice): boolean => template.documentType === 'D01') : [];
+    this.canManage = managed.status === 'fulfilled' && managed.value.documents.length > 0;
+    if (templates.status === 'rejected' || managed.status === 'rejected') {
+      this.errorText = '部分功能暂时不可用，请刷新文书列表。';
     }
-    if (this.tone === 'warning') {
-      return Color.Orange;
-    }
-    return Color.Green;
   }
 
-  private async doLogin(): Promise<void> {
+  private async login(): Promise<void> {
     await this.perform(async () => {
-      await this.model.login(this.loginName, this.loginPassword);
-    });
+      await this.flow().login(this.loginName, this.password);
+      this.password = '';
+      await this.loadWorkspaceOptions();
+    }, '暂时无法登录，请检查网络和服务设置。', true);
+    this.password = '';
   }
 
-  private async doLogout(): Promise<void> {
-    await this.perform(async () => {
-      await this.model.logout();
-    });
+  private logout(): void {
+    this.perform(async () => {
+      await this.flow().logout();
+      this.resetWorkspace();
+    }, '退出失败，请重试。');
   }
 
-  private async doRefreshDocuments(): Promise<void> {
-    await this.perform(async () => {
-      await this.model.refreshDocuments();
-    });
+  private resetWorkspace(): void {
+    this.page = 'documents';
+    this.templates = [];
+    this.canManage = false;
+    this.documentQuery = '';
+    this.title = '';
+    this.courtCopyKeys.clear();
+    this.password = '';
+    this.tasks = [];
+    this.reviewLoaded = false;
+    this.selectedTask = null;
+    this.reviewBody = '';
+    this.reviewOpinion = '';
+    this.reviewResult = '';
+    this.resetDownload();
   }
 
-  private async doCreateDocument(): Promise<void> {
-    await this.perform(async () => {
-      await this.model.createDocument();
-    });
+  private refreshWorkspace(): void {
+    this.perform(async () => {
+      await this.flow().refreshDocuments();
+      await this.loadWorkspaceOptions();
+    }, '文书列表加载失败，请检查网络后重试。');
   }
 
-  private async doOpenDocument(documentId: string, versionId: string): Promise<void> {
-    await this.perform(async () => {
-      await this.model.openDocument(documentId, versionId);
-    });
-  }
-
-  private async doSaveDraft(): Promise<void> {
-    await this.perform(async () => {
-      await this.model.saveDraft();
-    });
-  }
-
-  private async doExtract(): Promise<void> {
-    await this.perform(async () => {
-      await this.model.extract();
-    });
-  }
-
-  private async doSaveElements(): Promise<void> {
-    await this.perform(async () => {
-      await this.model.saveElements();
-    });
-  }
-
-  private async doValidate(): Promise<void> {
-    await this.perform(async () => {
-      await this.model.validate();
-    });
-  }
-
-  private async doConfirm(): Promise<void> {
-    await this.perform(async () => {
-      await this.model.confirm();
-    });
-  }
-
-  private async doGenerate(): Promise<void> {
-    await this.perform(async () => {
-      await this.model.generate();
-    });
-  }
-
-  private async doRefreshGeneration(): Promise<void> {
-    await this.perform(async () => {
-      await this.model.pollGeneration();
-    });
-  }
-
-  private async doRetryGeneration(): Promise<void> {
-    await this.perform(async () => {
-      await this.model.retryGeneration();
-    });
-  }
-
-  private async doDownload(): Promise<void> {
-    if (this.api === null) {
-      this.downloadError = '当前为演示模式，不提供真实下载';
+  private createDocument(): void {
+    const template = this.templates[this.templateIndex];
+    if (template === undefined) return;
+    const title = this.title.trim();
+    if (Array.from(title).length > 80) {
+      this.errorText = '文书名称最多可填写八十个字符。';
       return;
     }
-    const current = this.model.currentDocument;
-    if (current === null) {
-      this.downloadError = '尚未打开文书';
-      return;
-    }
-    this.downloadStage = 'downloading';
-    this.downloadError = '';
-    this.downloadFilename = '';
-    this.downloadBytes = 0;
-    try {
-      const context = getContext(this) as common.UIAbilityContext;
-      const store: HarmonyFileStore = new HarmonyFileStore(context);
-      const download: ExportDownload =
-        new ExportDownload(new D01ApiExportGateway(this.api), current.documentId, current.versionId);
-      await download.download();
-      if (download.stage === 'downloaded') {
-        await download.save(store);
-      }
-      if (download.stage === 'saved') {
-        await download.open(store);
-      }
-      this.downloadStage = download.stage;
-      this.downloadFilename = download.filename;
-      this.downloadBytes = download.byteLength;
-      if (download.stage === 'failed') {
-        this.downloadError = download.error;
-      }
-    } catch (error) {
-      this.downloadStage = 'failed';
-      this.downloadError = error instanceof Error ? error.message : '下载失败';
-    }
+    this.page = 'documents';
+    this.perform(async () => {
+      await this.flow().createDocument(template.templateVersionId, title);
+      this.title = '';
+      this.resetDownload();
+    }, '暂时无法打开新文书，请刷新列表确认是否已创建。');
   }
 
-  private doBack(): void {
-    this.model.backToDocuments();
+  private shownDocuments(): DocumentSummary[] {
+    const query = this.documentQuery.trim().toLowerCase();
+    return this.documents.filter((doc: DocumentSummary) =>
+      doc.label.toLowerCase().includes(query) || documentState(doc.status).includes(query));
+  }
+
+  private openDocument(doc: DocumentSummary): void {
+    this.perform(async () => {
+      await this.flow().openDocument(doc.documentId, doc.versionId);
+      this.resetDownload();
+      this.elementsDirty = false;
+      this.elementsSaved = false;
+    }, '文书打开失败，请刷新列表后重试。');
+  }
+
+  private copyCourtDraft(): void {
+    const api = this.api;
+    const source = this.current;
+    const template = this.templates.find((item: PublishedTemplateChoice): boolean => item.courtForm === true);
+    if (api === null || source === null || template === undefined) return;
+    this.perform(async () => {
+      const fingerprint = source.versionId + ':' + template.templateVersionId;
+      let key = this.courtCopyKeys.get(fingerprint);
+      if (key === undefined) {
+        key = util.generateRandomUUID(true);
+        this.courtCopyKeys.set(fingerprint, key);
+      }
+      const created = await api.copyToCourtDraft(source.documentId, source.versionId, template.templateVersionId, key);
+      await this.flow().refreshDocuments();
+      await this.flow().openDocument(created.documentId, created.versionId);
+      this.resetDownload();
+      this.courtCopyKeys.delete(fingerprint);
+    }, '暂时无法复制为法院版草稿，请核对旧版审核结果后重试。');
+  }
+
+  private refreshCurrent(): void {
+    this.perform(async () => {
+      const current = this.flow().currentDocument;
+      if (current !== null) {
+        await this.flow().refreshDocuments();
+        await this.flow().openDocument(current.documentId, current.versionId);
+      }
+    }, '暂时无法刷新审核结果。');
+  }
+
+  private goBack(): boolean {
+    if (this.busy || this.grantBusy) return true;
+    this.errorText = '';
+    if (this.page === 'reviews' && this.selectedTask !== null) {
+      this.selectedTask = null;
+      this.reviewBody = '';
+      this.reviewOpinion = '';
+      return true;
+    }
+    if (this.page !== 'documents') {
+      const closedGrants = this.page === 'grants';
+      this.page = 'documents';
+      if (closedGrants) this.refreshWorkspace();
+      return true;
+    }
+    if (this.sessionState === 'authenticated' && this.step !== 'documents') {
+      if ((this.step === 'draft' && this.draftState !== 'saved') || (this.step === 'elements' && this.elementsDirty)) {
+        this.getUIContext().showAlertDialog({
+          title: '草稿还有未保存的修改',
+          message: '返回列表会丢失本次未保存的修改。',
+          primaryButton: { value: '继续填写', action: () => {} },
+          secondaryButton: { value: '返回列表', action: () => { this.returnToDocuments(); } }
+        });
+      } else {
+        this.returnToDocuments();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  private returnToDocuments(): void {
+    this.resetDownload();
+    this.flow().backToDocuments();
+    this.elementsDirty = false;
+    this.elementsSaved = false;
     this.sync();
+    this.refreshWorkspace();
+  }
+
+  private async loadReviewPage(cursor: string): Promise<void> {
+    const api = this.api;
+    if (api === null) return;
+    const response = await api.listReviewTasks(cursor);
+    const next = response.nextCursor ?? '';
+    if (next !== '' && next === cursor) throw new Error('无法继续加载待办');
+    const tasks = cursor === '' ? [] : this.tasks.slice();
+    for (const task of response.tasks) {
+      if (!tasks.some((existing: ReviewTask) => existing.reviewTaskId === task.reviewTaskId)) tasks.push(task);
+    }
+    this.tasks = tasks;
+    this.taskCursor = next;
+    this.reviewLoaded = true;
+  }
+
+  private showReviews(): void {
+    this.page = 'reviews';
+    this.tasks = [];
+    this.taskCursor = '';
+    this.reviewLoaded = false;
+    this.selectedTask = null;
+    this.reviewResult = '';
+    this.perform(async () => { await this.loadReviewPage(''); }, '待办读取失败，请刷新后重试。');
+  }
+
+  private openReview(task: ReviewTask): void {
+    this.perform(async () => {
+      const api = this.api;
+      if (api === null) return;
+      const version = await api.readVersion(task.documentId, task.versionId);
+      if (version.status !== 'PENDING_REVIEW' || version.body === null || version.body.trim() === '') {
+        this.errorText = '这份文书已处理或暂时无法读取，请刷新待办。';
+        return;
+      }
+      this.reviewBody = version.body;
+      this.reviewRevision = version.revision;
+      this.reviewOpinion = '';
+      this.selectedTask = task;
+      this.reviewResult = '';
+    }, '暂时无法打开待审正文，请刷新待办。');
+  }
+
+  private decideReview(decision: string): void {
+    const task = this.selectedTask;
+    const api = this.api;
+    if (task === null || api === null) return;
+    const opinion = this.reviewOpinion.trim();
+    if (decision === 'REJECTED' && opinion === '') return;
+    this.perform(async () => {
+      try {
+        await api.decideReview(task.reviewTaskId, this.reviewRevision, decision, opinion);
+      } catch (error) {
+        if (error instanceof ApiFailure && (error.status === 403 || error.status === 404 || error.status === 409)) {
+          this.selectedTask = null;
+          this.reviewBody = '';
+          this.tasks = [];
+          this.taskCursor = '';
+          this.reviewLoaded = false;
+        }
+        if (error instanceof Error) throw error;
+        throw new Error('审核提交失败');
+      }
+      this.reviewResult = decision === 'APPROVED' ? '已通过审核。' : '已退回修改。';
+      this.selectedTask = null;
+      this.reviewBody = '';
+      this.reviewOpinion = '';
+      this.tasks = [];
+      this.taskCursor = '';
+      this.reviewLoaded = false;
+      await this.loadReviewPage('');
+    }, '请刷新待办，确认审核是否已提交。');
+  }
+
+  private resetDownload(): void {
+    this.download = null;
+    this.fileStore = null;
+    this.downloadStage = 'idle';
+    this.downloadMessage = '';
+  }
+
+  private startDownload(): void {
+    const current = this.current;
+    const api = this.api;
+    if (current === null || api === null || !current.canExport || current.status !== 'APPROVED') return;
+    this.perform(async () => {
+      const download = new ExportDownload(new D01ApiExportGateway(api), current.documentId, current.versionId);
+      this.download = download;
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      this.fileStore = new HarmonyFileStore(context, D01_NAME + '-' + versionLabel(current.versionNo) + '.docx');
+      this.downloadStage = 'downloading';
+      this.downloadMessage = '正在下载文书…';
+      await download.download();
+      this.downloadStage = download.stage;
+      this.downloadMessage = download.stage === 'downloaded' ? '下载完成，请选择保存位置。' :
+        '下载失败，请确认审核和授权状态后重试。';
+    }, '下载失败，请稍后重试。');
+  }
+
+  private saveDownload(): void {
+    const download = this.download;
+    const store = this.fileStore;
+    if (download === null || store === null) return;
+    this.perform(async () => {
+      await download.save(store);
+      this.downloadStage = download.stage;
+      this.downloadMessage = download.stage === 'saved' ? '文件已保存。' :
+        (download.error === '用户取消保存' ? '已取消保存，可以重新选择位置。' : '保存失败，请重新选择位置。');
+    }, '保存文件失败，请重试。');
+  }
+
+  private openDownload(): void {
+    const download = this.download;
+    const store = this.fileStore;
+    if (download === null || store === null) return;
+    this.perform(async () => {
+      await download.open(store);
+      this.downloadStage = download.stage;
+      this.downloadMessage = download.stage === 'opened' ? '已交给文档应用打开。' :
+        '文件已保存，暂时无法打开。请确认设备有可用的文档应用。';
+    }, '文件已保存，打开失败。');
+  }
+
+  @Builder
+  header(title: string, back: boolean) {
+    Row({ space: 12 }) {
+      Text(title).fontSize(26).fontWeight(FontWeight.Bold).fontColor(INK).layoutWeight(1)
+      if (back) {
+        Button('返回', { type: ButtonType.Normal }).fontColor(GREEN).backgroundColor(Color.Transparent)
+          .height(44).enabled(!this.busy).onClick(() => { this.goBack(); })
+      }
+    }.width('100%')
+  }
+
+  @Builder
+  feedback() {
+    if (this.errorText !== '') {
+      Text(this.errorText).fontSize(14).lineHeight(21).fontColor(ERROR).width('100%')
+    }
+  }
+
+  @Builder
+  loginPage() {
+    Column({ space: 16 }) {
+      Text('法律文书').fontSize(38).fontWeight(FontWeight.Bold).fontColor(INK)
+      Text('登录后填写、审核或下载文书。').fontSize(16).fontColor(MUTED)
+      Column({ space: 12 }) {
+        Text('登录账号').fontSize(15).fontColor(INK)
+        TextInput({ placeholder: '请输入登录账号', text: this.loginName })
+          .height(50).enabled(!this.busy).onChange((value: string) => { this.loginName = value; })
+        Text('密码').fontSize(15).fontColor(INK)
+        TextInput({ placeholder: '请输入密码', text: this.password }).type(InputType.Password)
+          .height(50).enabled(!this.busy).onChange((value: string) => { this.password = value; })
+        Button(this.restoring ? '正在恢复登录…' : (this.busy ? '正在登录…' : '登录'))
+          .height(48).width('100%').backgroundColor(GREEN)
+          .enabled(this.origin !== '' && !this.busy && this.loginName.trim() !== '' && this.password !== '')
+          .onClick(() => { this.login(); })
+        this.feedback()
+        if (this.origin === '') {
+          Text('首次使用，请先设置服务地址。').fontSize(14).fontColor(MUTED)
+        }
+      }.width('100%').padding(20).backgroundColor(Color.White).borderRadius(16)
+        .alignItems(HorizontalAlign.Start)
+      Button('服务设置', { type: ButtonType.Normal }).height(44).fontColor(GREEN)
+        .backgroundColor(Color.Transparent).enabled(!this.busy).onClick(() => { this.onServiceSettings(); })
+    }.width('100%').constraintSize({ maxWidth: 480 }).alignItems(HorizontalAlign.Start).padding(24)
+  }
+
+  @Builder
+  documentsPage() {
+    Column({ space: 16 }) {
+      Row({ space: 8 }) {
+        Text('我的文书').fontSize(32).fontWeight(FontWeight.Bold).fontColor(INK).layoutWeight(1)
+        Button('退出登录', { type: ButtonType.Normal }).fontColor(GREEN).backgroundColor(Color.Transparent)
+          .height(44).enabled(!this.busy).onClick(() => { this.logout(); })
+      }.width('100%')
+      if (this.templates.length > 0) {
+        Button('新建文书').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+          .onClick(() => { this.page = 'new'; this.templateIndex = 0; this.errorText = ''; })
+      }
+      Row({ space: 10 }) {
+        Button('审核待办', { type: ButtonType.Normal }).height(46).layoutWeight(1)
+          .fontColor(GREEN).backgroundColor('#E4EBE4').enabled(!this.busy)
+          .onClick(() => { this.showReviews(); })
+        if (this.canManage) {
+          Button('文书授权', { type: ButtonType.Normal }).height(46).layoutWeight(1)
+            .fontColor(GREEN).backgroundColor('#E4EBE4').enabled(!this.busy)
+            .onClick(() => { this.page = 'grants'; })
+        }
+      }.width('100%')
+      Row({ space: 10 }) {
+        TextInput({ placeholder: '查找文书名称或状态', text: this.documentQuery })
+          .height(46).layoutWeight(1).onChange((value: string) => { this.documentQuery = value; })
+        Button('刷新', { type: ButtonType.Normal }).height(44).fontColor(GREEN).backgroundColor(Color.Transparent)
+          .enabled(!this.busy).onClick(() => { this.refreshWorkspace(); })
+      }.width('100%')
+      this.feedback()
+      if (this.busy) {
+        Text('正在加载文书…').fontSize(14).fontColor(MUTED)
+      } else if (this.documents.length === 0 && this.errorText === '') {
+        Text(this.templates.length > 0 ? '暂无文书。点击「新建文书」开始填写。' : '暂无可查看的文书。')
+          .fontSize(15).fontColor(MUTED).padding(16)
+      } else if (this.shownDocuments().length === 0 && this.errorText === '') {
+        Text('没有找到符合条件的文书。').fontSize(15).fontColor(MUTED).padding(16)
+      }
+      ForEach(this.shownDocuments(), (doc: DocumentSummary) => {
+        Button({ type: ButtonType.Normal }) {
+          Row({ space: 10 }) {
+            Column({ space: 6 }) {
+              Text(doc.label).fontSize(17).fontWeight(FontWeight.Medium).fontColor(INK)
+              Text(versionLabel(doc.versionNo) + (!doc.title || displayTime(doc.createdAt) === '' ? '' :
+                ' · ' + displayTime(doc.createdAt))).fontSize(13).fontColor(MUTED)
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+            Text(documentState(doc.status)).fontSize(13).fontColor(GREEN)
+          }.padding(15).width('100%')
+        }.width('100%').constraintSize({ minHeight: 62 }).borderRadius(12).backgroundColor(Color.White)
+          .enabled(!this.busy).onClick(() => { this.openDocument(doc); })
+      }, (doc: DocumentSummary): string => doc.documentId)
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  newPage() {
+    this.header('新建文书', true)
+    Text('文书类型').fontSize(15).fontColor(INK)
+    Select(this.templates.map((_template: PublishedTemplateChoice): SelectOption => ({ value: D01_NAME })))
+      .selected(this.templateIndex).value(D01_NAME).width('100%')
+      .onSelect((index: number) => { this.templateIndex = index; })
+    Text('文书名称（选填）').fontSize(15).fontColor(INK)
+    TextInput({ placeholder: '例如：借款材料整理', text: this.title }).height(50)
+      .onChange((value: string) => { this.title = value; this.errorText = ''; })
+    this.feedback()
+    Button('创建并填写').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+      .onClick(() => { this.createDocument(); })
+  }
+
+  @Builder
+  reviewsPage() {
+    this.header(this.selectedTask === null ? '审核待办' : '审核文书', true)
+    this.feedback()
+    if (this.selectedTask === null) {
+      if (this.reviewResult !== '') Text(this.reviewResult).fontSize(15).fontColor(GREEN)
+      Button('刷新待办', { type: ButtonType.Normal }).height(44).enabled(!this.busy)
+        .backgroundColor('#E4EBE4').fontColor(GREEN)
+        .onClick(() => { this.perform(async () => { await this.loadReviewPage(''); }, '待办读取失败，请重试。'); })
+      if (this.busy) {
+        Text('正在读取待办…').fontSize(14).fontColor(MUTED)
+      } else if (this.reviewLoaded && this.tasks.length === 0) {
+        Text('暂无需要你审核的文书。').fontSize(15).fontColor(MUTED)
+      }
+      ForEach(this.tasks, (task: ReviewTask) => {
+        Button({ type: ButtonType.Normal }) {
+          Column({ space: 6 }) {
+            Text(documentName(task.title, task.createdAt)).fontSize(17).fontColor(INK)
+            Text(versionLabel(task.versionNo) + ' · ' + documentState(task.versionStatus ?? 'PENDING_REVIEW') +
+              (!task.title || displayTime(task.createdAt) === '' ? '' : ' · ' + displayTime(task.createdAt)))
+              .fontSize(13).fontColor(MUTED)
+          }.width('100%').alignItems(HorizontalAlign.Start).padding(14)
+        }.width('100%').constraintSize({ minHeight: 62 }).borderRadius(12).backgroundColor(Color.White)
+          .enabled(!this.busy).onClick(() => { this.openReview(task); })
+      }, (task: ReviewTask): string => task.reviewTaskId)
+      if (this.taskCursor !== '') {
+        Button('加载更多待办').enabled(!this.busy)
+          .onClick(() => { this.perform(async () => { await this.loadReviewPage(this.taskCursor); }, '待办读取失败，请重试。'); })
+      }
+    } else {
+      Text(documentName(this.selectedTask.title, this.selectedTask.createdAt)).fontSize(21).fontColor(INK)
+      Text(versionLabel(this.selectedTask.versionNo)).fontSize(14).fontColor(MUTED)
+      Text(this.reviewBody).fontSize(16).lineHeight(25).width('100%').padding(16)
+        .backgroundColor(Color.White).borderRadius(12)
+      Text('审核意见（退回时必填）').fontSize(15).fontColor(INK)
+      TextArea({ placeholder: '请填写审核意见', text: this.reviewOpinion }).height(96)
+        .enabled(!this.busy).onChange((value: string) => { this.reviewOpinion = value; })
+      Row({ space: 12 }) {
+        Button('通过').height(48).layoutWeight(1).backgroundColor(GREEN).enabled(!this.busy)
+          .onClick(() => { this.decideReview('APPROVED'); })
+        Button('退回修改').height(48).layoutWeight(1).backgroundColor('#E4EBE4').fontColor(GREEN)
+          .enabled(!this.busy && this.reviewOpinion.trim() !== '').onClick(() => { this.decideReview('REJECTED'); })
+      }.width('100%')
+    }
+  }
+
+  @Builder
+  draftPage() {
+    Text('填写事实').fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
+    Text('按时间顺序写明借款经过、金额及还款情况。').fontSize(15).fontColor(MUTED)
+    TextArea({ placeholder: '请输入案件事实', text: this.draftText }).height(220)
+      .enabled(!this.busy && this.current?.canEdit === true)
+      .onChange((value: string) => { this.flow().editText(value); this.sync(); })
+    if (this.current?.canEdit) {
+      Row({ space: 8 }) {
+        Text(draftStateLabel(this.draftState)).fontSize(14).fontColor(MUTED).layoutWeight(1)
+        Button('保存草稿', { type: ButtonType.Normal }).height(44).backgroundColor('#E4EBE4').fontColor(GREEN)
+          .enabled(!this.busy && this.draftState !== 'saved')
+          .onClick(() => { this.perform(async () => { await this.flow().saveDraft(); }, '草稿保存失败，输入已保留。'); })
+      }.width('100%')
+    }
+    if (this.current?.canGenerate) {
+      Button('提取信息并继续').height(48).width('100%').backgroundColor(GREEN)
+        .enabled(!this.busy && this.draftText.trim() !== '' &&
+          (this.current?.canEdit === true || this.draftState === 'saved'))
+        .onClick(() => {
+          this.perform(async () => {
+            await this.flow().extract();
+            this.elementsDirty = false;
+            this.elementsSaved = false;
+          }, '暂时无法提取信息，请稍后重试。');
+        })
+    }
+    if (this.current?.canEdit) {
+      Button('打开手工表单').height(44).width('100%').enabled(!this.busy)
+        .onClick(() => {
+          this.perform(async () => {
+            await this.flow().openManualForm();
+            this.elementsSaved = false;
+          }, '暂时无法打开手工表单。');
+        })
+    }
+    if (this.elements.length > 0) {
+      Button('查看已保存的信息', { type: ButtonType.Normal })
+        .height(44).backgroundColor('#E4EBE4').fontColor(GREEN).enabled(!this.busy && this.draftState === 'saved')
+        .onClick(() => { this.flow().resumeElementReview(); this.sync(); })
+    }
+  }
+
+  @Builder
+  elementsPage() {
+    Text(this.confirmed ? '选择审核人并送审' : '核对信息').fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
+    if (this.confirmed) {
+      if (this.current?.canGenerate) {
+        this.reviewerPicker()
+        Button('生成并送审').height(48).width('100%').backgroundColor(GREEN)
+          .enabled(!this.busy && this.selectedReviewer !== '')
+          .onClick(() => { this.perform(async () => { await this.flow().generate(); }, '暂时无法发起生成，请稍后重试。'); })
+        if (this.current?.canEdit) {
+          Button('人工送审').height(48).width('100%').enabled(!this.busy && this.model?.canSubmitReview === true)
+            .onClick(() => {
+              this.perform(async () => { await this.flow().submitReview(); }, '暂时无法人工送审，请核对审核人。');
+            })
+        }
+      }
+    } else {
+      Text('请逐项核对，补充缺失的信息。').fontSize(15).fontColor(MUTED)
+      ForEach(this.elements, (element: ReviewedElement) => {
+        Column({ space: 8 }) {
+          Text(elementLabel(element.code)).fontSize(16).fontColor(INK)
+          Text(element.pending ? '待核对' : sourceLabel(element.sourceKind)).fontSize(13).fontColor(MUTED)
+          TextArea({ placeholder: '请核对并填写', text: element.value }).height(80)
+            .enabled(!this.busy && this.current?.canEdit === true)
+            .onChange((value: string) => {
+              this.flow().setElement(element.code, value);
+              this.elementsDirty = true;
+              this.elementsSaved = false;
+            })
+        }.width('100%').padding(13).alignItems(HorizontalAlign.Start).backgroundColor(Color.White).borderRadius(10)
+      }, (element: ReviewedElement): string => element.code)
+      if (this.current?.canEdit) {
+        ForEach(this.issues, (issue: ValidationIssue) => {
+          Text(issueLabel(issue.kind) + ' · ' + elementLabel(issue.code)).fontSize(14).fontColor(ERROR)
+        }, (issue: ValidationIssue): string => issue.code + issue.kind)
+        if (this.elementsSaved) Text('核对信息已保存。').fontSize(14).fontColor(GREEN)
+        Button('保存核对信息', { type: ButtonType.Normal }).height(44)
+          .backgroundColor('#E4EBE4').fontColor(GREEN).enabled(!this.busy && this.elements.length > 0)
+          .onClick(() => {
+            this.perform(async () => {
+              await this.flow().saveElements();
+              this.elementsDirty = false;
+              this.elementsSaved = true;
+            }, '暂时无法保存核对信息，输入已保留。');
+          })
+        Button('检查并确认信息').width('100%').height(48).backgroundColor(GREEN).enabled(!this.busy)
+          .onClick(() => {
+            this.perform(async () => {
+              const model = this.flow();
+              await model.validate();
+              this.elementsDirty = false;
+              await model.confirm();
+            }, '请核对下方提示，或稍后重试。');
+          })
+      }
+    }
+  }
+
+  @Builder
+  reviewerPicker() {
+    if (this.reviewers.length === 0) {
+      Text('暂无可选审核人，请联系文书授权管理员后刷新名单。').fontSize(15).fontColor(MUTED)
+    }
+    ForEach(this.reviewers, (user: ReviewerSummary) => {
+      Row({ space: 12 }) {
+        Radio({ value: user.reviewerId, group: 'reviewers' }).checked(this.selectedReviewer === user.reviewerId)
+          .enabled(!this.busy).onChange((checked: boolean) => {
+            if (checked) { this.flow().selectReviewer(user.reviewerId); this.sync(); }
+          })
+        Text(user.displayName).fontSize(16).fontColor(INK).layoutWeight(1)
+      }.width('100%').padding(10).backgroundColor(Color.White).borderRadius(10)
+        .onClick(() => {
+          if (!this.busy) { this.flow().selectReviewer(user.reviewerId); this.sync(); }
+        })
+    }, (user: ReviewerSummary): string => user.reviewerId)
+    Button('刷新审核人名单', { type: ButtonType.Normal }).height(44).enabled(!this.busy)
+      .backgroundColor('#E4EBE4').fontColor(GREEN)
+      .onClick(() => { this.perform(async () => { await this.flow().loadReviewers(); }, '名单读取失败，请重试。'); })
+  }
+
+  @Builder
+  progressPage() {
+    Text('生成进度').fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
+    Text(generationLabel(this.generationState)).fontSize(17).fontColor(MUTED)
+    if (this.model?.canRefreshGeneration) {
+      Button('刷新生成进度').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+        .onClick(() => { this.perform(async () => { await this.flow().pollGeneration(); }, '暂时无法刷新生成进度。'); })
+    }
+    if (this.model?.canRetry && this.current?.canGenerate) {
+      Text('选择审核人后重试').fontSize(16).fontColor(INK)
+      this.reviewerPicker()
+      Button('重试生成').height(48).width('100%').backgroundColor(GREEN)
+        .enabled(!this.busy && this.selectedReviewer !== '')
+        .onClick(() => { this.perform(async () => { await this.flow().retryGeneration(); }, '重试失败，请稍后再试。'); })
+    }
+  }
+
+  @Builder
+  resultPage() {
+    Text(documentState(this.current?.status ?? '')).fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
+    if ((this.model?.reviewTaskId ?? '') !== '') {
+      Text('审核任务 ' + this.flow().reviewTaskId).fontSize(13).fontColor(MUTED)
+    }
+    if (this.current?.status === 'PENDING_REVIEW') {
+      Text('文书已交给指定审核人。').fontSize(15).fontColor(MUTED)
+      Button('刷新审核结果').height(46).enabled(!this.busy).backgroundColor(GREEN)
+        .onClick(() => { this.refreshCurrent(); })
+    }
+    if (this.current?.status === 'APPROVED' && this.current?.courtForm !== true &&
+      this.templates.some((item: PublishedTemplateChoice): boolean => item.courtForm === true)) {
+      Button('复制为法院版草稿').height(48).width('100%').enabled(!this.busy)
+        .onClick(() => { this.copyCourtDraft(); })
+    }
+    if (this.current?.status === 'APPROVED' && this.current?.canExport) {
+      if (this.downloadStage === 'idle' || this.downloadStage === 'failed') {
+        Button('下载文书').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+          .onClick(() => { this.startDownload(); })
+      }
+      if (this.downloadStage === 'downloaded') {
+        Button('保存文件').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+          .onClick(() => { this.saveDownload(); })
+      }
+      if (this.downloadStage === 'saved') {
+        Button('打开文件').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+          .onClick(() => { this.openDownload(); })
+      }
+      if (this.downloadMessage !== '') Text(this.downloadMessage).fontSize(15).fontColor(MUTED)
+    }
+  }
+
+  @Builder
+  documentPage() {
+    this.header(this.current?.label ?? '文书详情', true)
+    if (this.current !== null) {
+      Text(versionLabel(this.current.versionNo) + ' · ' + documentState(this.current.status))
+        .fontSize(14).fontColor(MUTED)
+    }
+    this.feedback()
+    if (this.busy) Text('正在处理…').fontSize(14).fontColor(MUTED)
+    if (this.current !== null && this.current.courtForm === true &&
+      (this.current.status === 'DRAFT' || this.current.status === 'CONFIRMED')) {
+      D01CourtFormEditor({ api: this.api, documentId: this.current.documentId, versionId: this.current.versionId,
+        canEdit: this.current.canEdit === true, canGenerate: this.current.canGenerate === true,
+        submitted: () => { this.refreshCurrent(); },
+        onUnauthorized: () => { this.perform(async () => {}, '请重新登录。'); } })
+    } else if (this.step === 'draft') {
+      this.draftPage()
+    } else if (this.step === 'elements') {
+      this.elementsPage()
+    } else if (this.step === 'generating') {
+      this.progressPage()
+    } else {
+      this.resultPage()
+    }
   }
 
   build() {
     Column() {
-      if (this.configError !== '') {
-        this.configErrorView()
-      } else if (this.sessionState !== 'authenticated') {
-        this.loginView()
-      } else if (this.step === 'documents') {
-        this.documentsView()
+      if (this.sessionState === 'authenticated' && this.page === 'grants') {
+        D01DocumentGrantPage({ api: this.api, onClose: () => { this.goBack(); },
+          onUnauthorized: () => { this.perform(async () => {}, '请重新登录。'); },
+          onBusyChange: (busy: boolean) => { this.grantBusy = busy; } })
       } else {
-        this.documentView()
-      }
-    }
-    .width('100%')
-    .height('100%')
-    .padding(16)
-    .backgroundColor('#F4F5F7')
-  }
-
-  @Builder
-  configErrorView() {
-    Column({ space: 12 }) {
-      Text('配置错误')
-        .fontSize(20)
-        .fontWeight(FontWeight.Bold)
-      Text(this.configError)
-        .fontSize(14)
-        .fontColor(Color.Red)
-      Text('请由项目配置提供 HTTPS 服务地址后重新启动；演示模式不会替代真实登录。')
-        .fontSize(12)
-        .fontColor(Color.Gray)
-    }
-    .width('100%')
-    .padding({ top: 48 })
-  }
-
-  @Builder
-  loginView() {
-    Scroll() {
-      Column({ space: 14 }) {
-        Text('法律文书辅助生成')
-          .fontSize(24)
-          .fontWeight(FontWeight.Bold)
-        Text(this.mode === 'demo' ? 'D01 民事起诉状 · 本地演示模式' : 'D01 民事起诉状 · 真实环境')
-          .fontSize(14)
-          .fontColor(this.mode === 'demo' ? Color.Gray : Color.Blue)
-        TextInput({ placeholder: '登录名', text: this.loginName })
-          .onChange((value: string) => {
-            this.loginName = value;
-          })
-        TextInput({ placeholder: '密码', text: this.loginPassword })
-          .type(InputType.Password)
-          .onChange((value: string) => {
-            this.loginPassword = value;
-          })
-        Button('登录')
-          .width('100%')
-          .enabled(!this.busy)
-          .onClick(() => {
-            this.doLogin();
-          })
-        if (this.busy) {
-          Text('正在登录…').fontSize(13).fontColor(Color.Gray)
-        }
-        if (this.errorText !== '') {
-          Text(this.errorText).fontSize(13).fontColor(Color.Red)
-        }
-        Text(this.mode === 'demo'
-          ? '本地演示模式：使用内置模拟数据，不连接真实服务、数据库或模型。'
-          : '真实环境：请求经 HTTPS 发往 ' + this.origin + '；尚未开放的业务接口会明确提示，不会回退到模拟数据。')
-          .fontSize(12)
-          .fontColor(Color.Gray)
-      }
-      .width('100%')
-      .padding({ top: 48 })
-    }
-    .width('100%')
-    .height('100%')
-  }
-
-  @Builder
-  documentsView() {
-    Column({ space: 12 }) {
-      Row({ space: 8 }) {
-        Text('我的文书')
-          .fontSize(20)
-          .fontWeight(FontWeight.Bold)
-          .layoutWeight(1)
-        Button('刷新').enabled(!this.busy).onClick(() => {
-          this.doRefreshDocuments();
-        })
-        Button('退出').enabled(!this.busy).onClick(() => {
-          this.doLogout();
-        })
-      }
-      .width('100%')
-
-      Button('新建 D01 文书')
-        .width('100%')
-        .enabled(!this.busy)
-        .onClick(() => {
-          this.doCreateDocument();
-        })
-
-      if (this.errorText !== '') {
-        Text(this.errorText).fontSize(13).fontColor(Color.Red)
-      }
-
-      List({ space: 8 }) {
-        ForEach(this.documents, (document: DocumentSummary) => {
-          ListItem() {
-            Column({ space: 4 }) {
-              Text(document.label)
-                .fontSize(16)
-                .fontWeight(FontWeight.Medium)
-              Text('版本 ' + document.versionNo.toString() + ' · ' + document.status)
-                .fontSize(12)
-                .fontColor(Color.Gray)
+        Scroll() {
+          Column({ space: 16 }) {
+            if (this.sessionState !== 'authenticated') {
+              this.loginPage()
+            } else if (this.page === 'new') {
+              this.newPage()
+            } else if (this.page === 'reviews') {
+              this.reviewsPage()
+            } else if (this.step === 'documents') {
+              this.documentsPage()
+            } else {
+              this.documentPage()
             }
-            .alignItems(HorizontalAlign.Start)
-            .padding(12)
-            .width('100%')
-            .backgroundColor(Color.White)
-            .borderRadius(8)
-          }
-          .onClick(() => {
-            this.doOpenDocument(document.documentId, document.versionId);
-          })
-        }, (document: DocumentSummary) => document.documentId)
+          }.width('100%').constraintSize({ maxWidth: 760 }).alignItems(
+            this.sessionState === 'authenticated' ? HorizontalAlign.Start : HorizontalAlign.Center)
+            .padding({ left: 20, right: 20, top: 22, bottom: 28 })
+        }.align(Alignment.Top).width('100%').height('100%')
       }
-      .width('100%')
-      .layoutWeight(1)
-    }
-    .width('100%')
-    .height('100%')
-  }
-
-  @Builder
-  documentView() {
-    Column({ space: 10 }) {
-      Row({ space: 8 }) {
-        Text(this.currentLabel)
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .layoutWeight(1)
-        Button('返回').enabled(!this.busy).onClick(() => {
-          this.doBack();
-        })
-      }
-      .width('100%')
-
-      Text(this.statusText).fontSize(13).fontColor(this.toneColor())
-
-      if (this.errorText !== '') {
-        Text(this.errorText).fontSize(13).fontColor(Color.Red)
-      }
-
-      Scroll() {
-        Column({ space: 10 }) {
-          if (this.step === 'draft') {
-            this.draftView()
-          }
-          if (this.step === 'elements') {
-            this.elementsView()
-          }
-          if (this.step === 'generating') {
-            this.generatingView()
-          }
-          if (this.step === 'done') {
-            this.doneView()
-          }
-        }
-        .width('100%')
-        .padding({ bottom: 32 })
-      }
-      .width('100%')
-      .layoutWeight(1)
-    }
-    .width('100%')
-    .height('100%')
-  }
-
-  @Builder
-  draftView() {
-    Column({ space: 8 }) {
-      Text('事实描述').fontSize(15).fontWeight(FontWeight.Medium)
-      TextArea({ placeholder: '请输入案件事实（仅使用虚构数据）', text: this.draftText })
-        .height(220)
-        .onChange((value: string) => {
-          this.draftText = value;
-          this.model.editText(value);
-        })
-      Row({ space: 8 }) {
-        Text('保存状态：' + this.draftState)
-          .fontSize(12)
-          .fontColor(Color.Gray)
-          .layoutWeight(1)
-        Button('保存').enabled(!this.busy && this.model.canSave).onClick(() => {
-          this.doSaveDraft();
-        })
-      }
-      .width('100%')
-      if (this.draftError !== '') {
-        Text(this.draftError).fontSize(12).fontColor(Color.Red)
-      }
-      Button('保存并提取候选要素')
-        .width('100%')
-        .enabled(!this.busy && this.model.canExtract)
-        .onClick(() => {
-          this.doExtract();
-        })
-      Text('提取结果只是候选，必须人工核对；当前为本地模拟。')
-        .fontSize(12)
-        .fontColor(Color.Gray)
-    }
-    .width('100%')
-  }
-
-  @Builder
-  elementsView() {
-    Column({ space: 10 }) {
-      Text('候选要素核对').fontSize(15).fontWeight(FontWeight.Medium)
-      if (this.pendingCodes.length > 0) {
-        Text('待补充：' + this.pendingCodes.join('、'))
-          .fontSize(12)
-          .fontColor(Color.Orange)
-      }
-      ForEach(this.elements, (element: ReviewedElement) => {
-        Column({ space: 4 }) {
-          Row({ space: 8 }) {
-            Text(element.code)
-              .fontSize(12)
-              .fontColor(Color.Gray)
-              .layoutWeight(1)
-            Text(element.sourceKind + (element.pending ? ' · 待确认' : ''))
-              .fontSize(11)
-              .fontColor(element.pending ? Color.Orange : Color.Green)
-          }
-          .width('100%')
-          TextInput({ placeholder: '请输入或确认', text: element.value })
-            .onChange((value: string) => {
-              this.model.setElement(element.code, value);
-            })
-        }
-        .alignItems(HorizontalAlign.Start)
-        .padding(10)
-        .width('100%')
-        .backgroundColor(Color.White)
-        .borderRadius(8)
-      }, (element: ReviewedElement) => element.code)
-
-      if (this.snapshotId === '') {
-        Row({ space: 8 }) {
-          Button('保存要素').enabled(!this.busy).onClick(() => {
-            this.doSaveElements();
-          })
-          Button('校验').enabled(!this.busy && this.model.canValidate).onClick(() => {
-            this.doValidate();
-          })
-        }
-        .width('100%')
-
-        if (this.validationState === 'valid') {
-          Text('校验通过，可以确认。').fontSize(13).fontColor(Color.Green)
-        }
-        if (this.issues.length > 0) {
-          Column({ space: 4 }) {
-            ForEach(this.issues, (issue: ValidationIssue) => {
-              Text(issue.kind + ' · ' + issue.code + '：' + issue.message)
-                .fontSize(12)
-                .fontColor(Color.Red)
-            }, (issue: ValidationIssue) => issue.code + issue.kind)
-          }
-          .width('100%')
-        }
-        if (this.validationError !== '') {
-          Text(this.validationError).fontSize(12).fontColor(Color.Red)
-        }
-        Button('确认要素快照')
-          .width('100%')
-          .enabled(!this.busy && this.model.canConfirm)
-          .onClick(() => {
-            this.doConfirm();
-          })
-      } else {
-        Text('已确认快照：' + this.snapshotId)
-          .fontSize(12)
-          .fontColor(Color.Green)
-        Text('选择审核人').fontSize(14).fontWeight(FontWeight.Medium)
-        ForEach(this.reviewers, (reviewer: ReviewerSummary) => {
-          Row({ space: 8 }) {
-            Radio({ value: reviewer.reviewerId, group: 'd01-reviewers' })
-              .checked(this.selectedReviewerId === reviewer.reviewerId)
-              .onChange((checked: boolean) => {
-                if (checked) {
-                  this.model.selectReviewer(reviewer.reviewerId);
-                  this.sync();
-                }
-              })
-            Text(reviewer.displayName).fontSize(14)
-          }
-          .width('100%')
-        }, (reviewer: ReviewerSummary) => reviewer.reviewerId)
-        Button('提交生成任务')
-          .width('100%')
-          .enabled(!this.busy && this.model.canGenerate)
-          .onClick(() => {
-            this.doGenerate();
-          })
-        Text('生成成功后会创建待审版本；审核与下载由 T09.2 接入。')
-          .fontSize(12)
-          .fontColor(Color.Gray)
-      }
-    }
-    .width('100%')
-  }
-
-  @Builder
-  generatingView() {
-    Column({ space: 10 }) {
-      Text('生成任务').fontSize(15).fontWeight(FontWeight.Medium)
-      Text('状态：' + this.generationState).fontSize(14)
-      if (this.failureCode !== '') {
-        Text('失败码：' + this.failureCode).fontSize(12).fontColor(Color.Red)
-      }
-      Row({ space: 8 }) {
-        Button('刷新状态')
-          .enabled(!this.busy && this.model.canRefreshGeneration)
-          .onClick(() => {
-            this.doRefreshGeneration();
-          })
-        Button('重试')
-          .enabled(!this.busy && this.model.canRetry)
-          .onClick(() => {
-            this.doRetryGeneration();
-          })
-      }
-      .width('100%')
-      Text('当前为本地模拟任务；真实模型调用与审核由后续任务接入。')
-        .fontSize(12)
-        .fontColor(Color.Gray)
-    }
-    .width('100%')
-  }
-
-  @Builder
-  doneView() {
-    Column({ space: 10 }) {
-      Text('生成完成，等待审核')
-        .fontSize(18)
-        .fontWeight(FontWeight.Bold)
-      Text(this.mode === 'demo'
-        ? '当前为本地模拟流程，不提供真实下载；真实环境需服务端审核通过后导出。'
-        : '审核通过后可导出指定版本 DOCX；下载、保存与打开三个阶段分别记录。')
-        .fontSize(13)
-        .fontColor(Color.Gray)
-      Button('下载 DOCX')
-        .width('100%')
-        .enabled(this.api !== null && this.downloadStage !== 'downloading')
-        .onClick(() => {
-          this.doDownload();
-        })
-      if (this.downloadError !== '') {
-        Text(this.downloadError).fontSize(12).fontColor(Color.Red)
-      }
-      if (this.downloadFilename !== '') {
-        Text('文件：' + this.downloadFilename + '（' + this.downloadBytes.toString()
-          + ' 字节，阶段：' + this.downloadStage + '）')
-          .fontSize(12)
-          .fontColor(Color.Gray)
-      }
-      Button('返回文书列表')
-        .width('100%')
-        .onClick(() => {
-          this.doBack();
-        })
-    }
-    .width('100%')
+    }.width('100%').height('100%').backgroundColor(PAPER)
   }
 }

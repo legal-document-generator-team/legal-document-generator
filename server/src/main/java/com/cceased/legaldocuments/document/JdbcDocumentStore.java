@@ -6,9 +6,13 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Calendar;
+import java.util.Optional;
+import java.util.TimeZone;
 import java.util.UUID;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.node.ArrayNode;
 
 /**
@@ -30,16 +34,19 @@ import tools.jackson.databind.node.ArrayNode;
  * Text columns may be TEXT/LONGTEXT in MySQL; the code treats them as opaque strings.
  */
 public final class JdbcDocumentStore {
-    private static final JsonMapper MAPPER = JsonMapper.builder().build();
+    private static final JsonMapper MAPPER = JsonMapper.builder()
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
-    public UUID insertDocument(Connection connection, UUID documentId, UUID createdBy) throws SQLException {
+    public void insertDocument(Connection connection, UUID documentId, UUID createdBy, String title,
+                               Instant createdAt) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO DOCUMENT (id,created_by) VALUES (?,?)")) {
+                "INSERT INTO DOCUMENT (id,created_by,title,created_at) VALUES (?,?,?,?)")) {
             statement.setString(1, documentId.toString());
             statement.setString(2, createdBy.toString());
+            statement.setString(3, title);
+            statement.setTimestamp(4, Timestamp.from(createdAt), Calendar.getInstance(TimeZone.getTimeZone("UTC")));
             statement.executeUpdate();
         }
-        return documentId;
     }
 
     public void insertFirstVersion(Connection connection, UUID versionId, UUID documentId,
@@ -96,6 +103,60 @@ public final class JdbcDocumentStore {
         }
     }
 
+    /**
+     * Metadata-only projection for export targeting (T14/T16-D01 contract §4). Reads no body
+     * columns, so authorization checks and the second pre-write check never touch content.
+     * An absent exact {@code (documentId, versionId)} row yields empty; a duplicate or
+     * non-positive version number is untrustworthy metadata and fails loudly.
+     */
+    public record ExportVersion(UUID documentId, UUID versionId, int versionNo,
+                                UUID templateVersionId, DocumentVersionStatus status) {
+        public ExportVersion {
+            java.util.Objects.requireNonNull(documentId, "documentId");
+            java.util.Objects.requireNonNull(versionId, "versionId");
+            java.util.Objects.requireNonNull(templateVersionId, "templateVersionId");
+            java.util.Objects.requireNonNull(status, "status");
+            if (versionNo <= 0) {
+                throw new IllegalArgumentException("versionNo must be positive");
+            }
+        }
+
+        @Override
+        public String toString() {
+            return "ExportVersion[documentId=" + documentId + ", versionId=" + versionId
+                    + ", versionNo=" + versionNo + ", status=" + status + "]";
+        }
+    }
+
+    public Optional<ExportVersion> readExportVersion(Connection connection, UUID documentId, UUID versionId)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT document_id,id,version_no,template_version_id,status "
+                        + "FROM DOCUMENT_VERSION WHERE document_id=? AND id=?")) {
+            statement.setString(1, documentId.toString());
+            statement.setString(2, versionId.toString());
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    return Optional.empty();
+                }
+                int versionNo = result.getInt(3);
+                if (versionNo <= 0) {
+                    throw new SQLException("Stored DOCUMENT_VERSION has a non-positive version number");
+                }
+                ExportVersion version = new ExportVersion(
+                        UUID.fromString(result.getString(1)),
+                        UUID.fromString(result.getString(2)),
+                        versionNo,
+                        UUID.fromString(result.getString(4)),
+                        DocumentVersionStatus.valueOf(result.getString(5)));
+                if (result.next()) {
+                    throw new SQLException("DOCUMENT_VERSION metadata is ambiguous for one version key");
+                }
+                return Optional.of(version);
+            }
+        }
+    }
+
     /** Parent lookup scoped to the same document; a parent from another document is not valid. */
     public DocumentVersionStatus parentStatus(Connection connection, UUID documentId, UUID parentVersionId)
             throws SQLException {
@@ -128,6 +189,48 @@ public final class JdbcDocumentStore {
             statement.setString(7, versionId.toString());
             if (statement.executeUpdate() != 1) {
                 throw new SQLException("Version update affected no row");
+            }
+        }
+    }
+
+    /**
+     * Writes the generated result body at the generation handoff. Only the content columns are
+     * changed: status, revision, confirmation pointer and the bound template UUID stay as they
+     * are, so the transition and revision increment remain owned by the review handoff. The
+     * caller must hold the DOCUMENT_VERSION lock and commit this write together with the
+     * REVIEW_TASK and REVIEW_BODY inserts.
+     */
+    public void writeGeneratedContent(Connection connection, UUID versionId, String factText,
+                                      ArrayNode elements, String manualBody) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE DOCUMENT_VERSION SET fact_text=?,elements_json=?,manual_body=? WHERE id=?")) {
+            statement.setString(1, factText);
+            statement.setString(2, elements == null ? null : elements.toString());
+            statement.setString(3, manualBody);
+            statement.setString(4, versionId.toString());
+            if (statement.executeUpdate() != 1) {
+                throw new SQLException("Version update affected no row");
+            }
+        }
+    }
+
+    /** Writes only the generated body. The review handoff owns the state and revision transition. */
+    void writeGeneratedContent(Connection connection, DocumentVersion version, D01ReviewedContent body)
+            throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                UPDATE DOCUMENT_VERSION SET elements_json=?,manual_body=?
+                WHERE document_id=? AND id=? AND status='CONFIRMED' AND revision=?
+                  AND current_snapshot_id=? AND active_generation_task_id=?
+                """)) {
+            statement.setString(1, body.elements().toString());
+            statement.setString(2, body.body());
+            statement.setString(3, version.documentId().toString());
+            statement.setString(4, version.versionId().toString());
+            statement.setLong(5, version.revision());
+            statement.setString(6, version.currentSnapshotId().toString());
+            statement.setString(7, version.activeGenerationTaskId().toString());
+            if (statement.executeUpdate() != 1) {
+                throw new SQLException("Generated content write affected no row");
             }
         }
     }

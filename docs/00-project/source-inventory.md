@@ -2,7 +2,20 @@
 
 状态：原阶段 1 资料索引；2026-11-18 在 SDD 接入 A 阶段刷新目录覆盖和课程证据定位。2026-11-17 的只读审查记录与更早检查按日期保留；本次未重做全部文档解析或视觉检查。12 月 18 日目标、每人每周工时上限和当前审批边界以[决策记录](decisions-pending.md)为准，业务报告中的具体需求仍须评审。
 
-本工作副本按批准清单收录项目 Markdown。下表的外部原件路径相对于资料目录 `D:\Code_Space\Software Engineering`；成员取得获准原件后，可按来源编号、文件名与章节核对。
+下表的原件路径相对于资料目录 `D:\Code_Space\Software Engineering`；成员取得获准原件后，可按来源编号、文件名与章节核对。
+
+## 2026-12-02 GitHub 团队共享资料
+
+以下资料来自团队项目资料目录的「项目报告」，保留原文件名和原有目录结构。报告与图源移除了作者和最近编辑者等元数据。历史报告和图示按原版本归档。现行实现、需求状态及验收口径请查阅[需求规格](../01-requirements/SRS.md)、[总体设计](../03-architecture/high-level-design.md)和[决策记录](decisions-pending.md)。
+
+| 资料 | GitHub 位置与用途 |
+|---|---|
+| 三份 Word 报告 | [立项报告](source-materials/立项报告.docx)、[需求分析与设计说明书](source-materials/需求分析与设计说明书.docx)、[竞品分析报告](source-materials/竞品分析报告.docx)。封面日期分别为 2026-11-06、2026-11-08、2026-11-06。原件索引和章节见下表。 |
+| Wiki 和附件 | [Wiki 目录](source-materials/Wiki/README.md)，包括 7 个 Markdown 页面及 7 张项目图。 |
+| 可编辑图源 | [21 份 Visio 图源](source-materials/Visio图源文件)，包括 [Chen 与 Gane–Sarson 版本](source-materials/Visio图源文件/Chen与Gane-Sarson图)。下方清单可直接打开单个文件。 |
+| 团队协作与开发环境指南 | 将 2026-11-19 指南中仍可复用的鸿蒙工具版本检查与环境回报模板补入[现行开发环境指南](../07-environment/setup-guide.md#10-成员首次依赖准备与独立复核)。职责以[成员职责](../04-collaboration/team-roles.md)为准。 |
+
+课程原件保留原索引，转发许可仍待核实。有课程渠道访问权限的成员可按下表的来源编号和章节定位。下文的文件大小对应本地原件。
 
 ## 读取口径和限制
 
@@ -19,6 +32,15 @@
 | SRC-01 | <a id="src-01"></a>`项目报告/需求分析与设计说明书.docx`（DOCX） | 1642312 | §1–2、§3.5–3.7；FR01–FR10、AC01–AC10、84 场景与专项场景 | 2026-11-13 针对 FR / AC、12 类型与 84 场景复核；图示未逐张视觉核验；需求/测试均为草案 |
 | SRC-02 | <a id="src-02"></a>`项目报告/立项报告.docx`（DOCX） | 666755 | §2、§3.3–3.5、§3.8；范围、角色、指标、容量与预算 | 2026-11-13 修订容量和预算历史口径并渲染检查；评审记录空白；方案待确认 |
 | SRC-17 | <a id="src-17"></a>`项目报告/竞品分析报告.docx`（DOCX） | 329217 | §1–6；产品比较与范围借鉴 | 2026-11-13 复核关键结论和表格；外部竞品现状未重新核实 |
+
+## D01 法院公开模板
+
+采用无锡市梁溪区人民法院 2026-01-09 发布的《67类纠纷要素式诉状范本汇总》第 2 项「民间借贷纠纷民事起诉状」。下载原件封装为旧式 Word DOC，官网附件地址使用 `.docx` 后缀。按实际格式保存在资料根目录下 `资料/法院公开模板/民间借贷纠纷民事起诉状.doc`，原始字节保留。 [法院范本汇总](https://lx.wxfy.gov.cn/article/detail/2026/01/id/9147338.shtml) · [官网附件](https://img1.chinacourt.cn/mup/uploadfile/2026/01/09/14/d3d229ca25f11bacdd77bdf2794dfa35.docx)
+
+- 取件日期 2026-12-02，文件大小 239616 字节，SHA-256 为 `66a857c5e45ea47b9027000844440527e18fc00f9c0cccafcbf0d44aeff0e686`。
+- 原件结构读取确认案由及当事人、诉讼请求、管辖与保全、事实与理由、纠纷解决意愿、签署等区块。用于 D01 表单、生成字段、审核显示和 Word 出件的输入映射。
+- 2026-12-04，吕按 [D-32](decisions-pending.md#已确认事项) 确认该法院版模板在本课程项目非商业范围内直接使用，并批准正式启用及部署切换。D01 后续非商业发布的证据要求见 [D-33](decisions-pending.md#已确认事项)。最高人民法院的联合印发说明可用于定位这一批示范文本。 [最高人民法院发布说明](https://www.court.gov.cn/fabu/xiangqing/468671.html)
+- 2026-12-03 本地 WPS 派生候选版本标识为 `966ef33d-e920-5a41-9518-a65e731066bf`，填充资源 SHA-256 为 `47380b58778fcead896c3b91e667efdf0f5793202dc5316be89bdd44acb2dc2f`。该标识对应已获项目启用授权的候选，配置摘要为 `80b027bde88afd3fdf834d554649813e0fc9b4367a4043bd763107e4e2887197`，按发布服务算法复算。正式登记按 D-33 使用适用的项目批准引用。WPS 打开原件和测试 HTTPS 下载普通件均为 A4 六页、六个表格。长文本、多当事人样例为八页、六个表格。原件与派生文件均由本地受控路径提供。 [制作与复测](../../server/README.md#d01-民间借贷法院版)
 
 ## 资料目录：逐文件清单
 
@@ -66,27 +88,27 @@
 
 | 图源路径 | 字节 | 内容定位 / 用途 |
 |---|---:|---|
-| `项目报告/Visio图源文件/立项报告_NLP处理流程.vsdx` | 14591 | 要素提取、规则和生成流程 |
-| `项目报告/Visio图源文件/立项报告_两轮Sprint甘特图.vsdx` | 14609 | 现有两轮 Sprint 计划，未证实实际执行 |
-| `项目报告/Visio图源文件/立项报告_文书状态及版本流转.vsdx` | 15221 | 版本、审核或任务状态 |
-| `项目报告/Visio图源文件/立项报告_文书起草审核业务泳道.vsdx` | 15579 | 录入、处理、审核分工 |
-| `项目报告/Visio图源文件/立项报告_系统总体架构.vsdx` | 15211 | 拟定架构；不等于已批准技术选择 |
-| `项目报告/Visio图源文件/竞品分析_产品服务形态对比.vsdx` | 14347 | 竞品服务或能力比较 |
-| `项目报告/Visio图源文件/竞品分析_产品能力组织路径.vsdx` | 15370 | 竞品服务或能力比较 |
-| `项目报告/Visio图源文件/需求设计_ER关系图A.vsdx` | 15839 | 实体关系、业务数据边界 |
-| `项目报告/Visio图源文件/需求设计_ER关系图B.vsdx` | 16185 | 实体关系、业务数据边界 |
-| `项目报告/Visio图源文件/需求设计_文书版本审核状态图.vsdx` | 16378 | 版本、审核或任务状态 |
-| `项目报告/Visio图源文件/需求设计_生成任务状态图.vsdx` | 14834 | 版本、审核或任务状态 |
-| `项目报告/Visio图源文件/需求设计_第一层数据流图.vsdx` | 19694 | 业务参与者、处理及数据流 |
-| `项目报告/Visio图源文件/需求设计_第二层数据流图.vsdx` | 17854 | 业务参与者、处理及数据流 |
-| `项目报告/Visio图源文件/需求设计_系统总体架构图.vsdx` | 14854 | 拟定架构；不等于已批准技术选择 |
-| `项目报告/Visio图源文件/需求设计_软件模块结构图.vsdx` | 15568 | 功能模块和职责 |
-| `项目报告/Visio图源文件/需求设计_顶层数据流图.vsdx` | 16991 | 业务参与者、处理及数据流 |
-| `项目报告/Visio图源文件/Chen与Gane-Sarson图/需求设计_顶层数据流图_Gane-Sarson.vsdx` | 17352 | 系统边界与外部实体；另一图形表示 |
-| `项目报告/Visio图源文件/Chen与Gane-Sarson图/需求设计_第一层数据流图_Gane-Sarson.vsdx` | 21245 | 顶层处理的分解；另一图形表示 |
-| `项目报告/Visio图源文件/Chen与Gane-Sarson图/需求设计_第二层数据流图_Gane-Sarson.vsdx` | 19549 | 提取与生成处理的分解；另一图形表示 |
-| `项目报告/Visio图源文件/Chen与Gane-Sarson图/需求设计_Chen_ER关系图A.vsdx` | 20186 | 账户、角色、文书与模板关系 |
-| `项目报告/Visio图源文件/Chen与Gane-Sarson图/需求设计_Chen_ER关系图B.vsdx` | 21713 | 文书版本及过程记录关系 |
+| [立项报告_NLP处理流程.vsdx](source-materials/Visio图源文件/立项报告_NLP处理流程.vsdx) | 14591 | 要素提取、规则和生成流程 |
+| [立项报告_两轮Sprint甘特图.vsdx](source-materials/Visio图源文件/立项报告_两轮Sprint甘特图.vsdx) | 14609 | 现有两轮 Sprint 计划，未证实实际执行 |
+| [立项报告_文书状态及版本流转.vsdx](source-materials/Visio图源文件/立项报告_文书状态及版本流转.vsdx) | 15221 | 版本、审核或任务状态 |
+| [立项报告_文书起草审核业务泳道.vsdx](source-materials/Visio图源文件/立项报告_文书起草审核业务泳道.vsdx) | 15579 | 录入、处理、审核分工 |
+| [立项报告_系统总体架构.vsdx](source-materials/Visio图源文件/立项报告_系统总体架构.vsdx) | 15211 | 拟定架构；不等于已批准技术选择 |
+| [竞品分析_产品服务形态对比.vsdx](source-materials/Visio图源文件/竞品分析_产品服务形态对比.vsdx) | 14347 | 竞品服务或能力比较 |
+| [竞品分析_产品能力组织路径.vsdx](source-materials/Visio图源文件/竞品分析_产品能力组织路径.vsdx) | 15370 | 竞品服务或能力比较 |
+| [需求设计_ER关系图A.vsdx](source-materials/Visio图源文件/需求设计_ER关系图A.vsdx) | 15839 | 实体关系、业务数据边界 |
+| [需求设计_ER关系图B.vsdx](source-materials/Visio图源文件/需求设计_ER关系图B.vsdx) | 16185 | 实体关系、业务数据边界 |
+| [需求设计_文书版本审核状态图.vsdx](source-materials/Visio图源文件/需求设计_文书版本审核状态图.vsdx) | 16378 | 版本、审核或任务状态 |
+| [需求设计_生成任务状态图.vsdx](source-materials/Visio图源文件/需求设计_生成任务状态图.vsdx) | 14834 | 版本、审核或任务状态 |
+| [需求设计_第一层数据流图.vsdx](source-materials/Visio图源文件/需求设计_第一层数据流图.vsdx) | 19694 | 业务参与者、处理及数据流 |
+| [需求设计_第二层数据流图.vsdx](source-materials/Visio图源文件/需求设计_第二层数据流图.vsdx) | 17854 | 业务参与者、处理及数据流 |
+| [需求设计_系统总体架构图.vsdx](source-materials/Visio图源文件/需求设计_系统总体架构图.vsdx) | 14854 | 拟定架构；不等于已批准技术选择 |
+| [需求设计_软件模块结构图.vsdx](source-materials/Visio图源文件/需求设计_软件模块结构图.vsdx) | 15568 | 功能模块和职责 |
+| [需求设计_顶层数据流图.vsdx](source-materials/Visio图源文件/需求设计_顶层数据流图.vsdx) | 16991 | 业务参与者、处理及数据流 |
+| [Chen与Gane-Sarson图/需求设计_顶层数据流图_Gane-Sarson.vsdx](source-materials/Visio图源文件/Chen与Gane-Sarson图/需求设计_顶层数据流图_Gane-Sarson.vsdx) | 17352 | 系统边界与外部实体；另一图形表示 |
+| [Chen与Gane-Sarson图/需求设计_第一层数据流图_Gane-Sarson.vsdx](source-materials/Visio图源文件/Chen与Gane-Sarson图/需求设计_第一层数据流图_Gane-Sarson.vsdx) | 21245 | 顶层处理的分解；另一图形表示 |
+| [Chen与Gane-Sarson图/需求设计_第二层数据流图_Gane-Sarson.vsdx](source-materials/Visio图源文件/Chen与Gane-Sarson图/需求设计_第二层数据流图_Gane-Sarson.vsdx) | 19549 | 提取与生成处理的分解；另一图形表示 |
+| [Chen与Gane-Sarson图/需求设计_Chen_ER关系图A.vsdx](source-materials/Visio图源文件/Chen与Gane-Sarson图/需求设计_Chen_ER关系图A.vsdx) | 20186 | 账户、角色、文书与模板关系 |
+| [Chen与Gane-Sarson图/需求设计_Chen_ER关系图B.vsdx](source-materials/Visio图源文件/Chen与Gane-Sarson图/需求设计_Chen_ER关系图B.vsdx) | 21713 | 文书版本及过程记录关系 |
 
 `项目报告/Wiki/附件/` 有 7 张图片；11-17 抽看架构图及文书状态图，不代表其他图片或其对应报告已完成逐页核验。`.diagram_review/` 的 372 个文件包括渲染图、13 份 PDF、8 个报告 / 图表加工 Python 脚本和历史备份；13 份 PDF 已在 11-17 核对页数与首页身份，11-18 仅复核文件清单，不据此替代当前可编辑报告。早期“8 份 PDF”的检查只代表当时覆盖范围。
 

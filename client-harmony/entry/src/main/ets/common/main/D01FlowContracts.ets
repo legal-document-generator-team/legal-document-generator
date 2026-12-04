@@ -20,12 +20,26 @@ export interface DocumentSummary {
   revision: number;
   status: string;
   label: string;
+  title?: string | null;
+  createdAt?: string | null;
+  canEdit?: boolean;
+  canGenerate?: boolean;
+  canExport?: boolean;
+  canManageGrants?: boolean;
+  courtForm?: boolean;
 }
 
 export interface DocumentDetail {
   factText: string;
   elements: CandidateElement[];
   revision: number;
+  status?: string;
+  versionNo?: number;
+  currentSnapshotId?: string;
+  templateVersionId?: string;
+  reviewTaskId?: string;
+  activeGenerationTaskId?: string;
+  courtForm?: boolean;
 }
 
 export interface ReviewerSummary {
@@ -38,6 +52,33 @@ export interface RevisionResult {
   status: string;
 }
 
+export interface FormField {
+  code: string;
+  required: boolean;
+}
+
+export interface FormFields {
+  templateVersionId: string;
+  fields: FormField[];
+}
+
+export interface ReviewSubmissionRequest {
+  expectedRevision: number;
+  snapshotId: string;
+  reviewerId: string;
+}
+
+export interface ReviewSubmissionResult extends RevisionResult {
+  versionId: string;
+  reviewTaskId: string;
+}
+
+export interface ManualReviewGateway {
+  readFormFields(documentId: string, versionId: string): Promise<FormFields>;
+  submitForReview(documentId: string, versionId: string,
+    request: ReviewSubmissionRequest): Promise<ReviewSubmissionResult>;
+}
+
 // Login/logout/getMe are the only session operations the page needs. The real
 // DocumentApi already provides login and logout; getMe is added when it is wired.
 export interface AuthGateway extends SessionGateway {
@@ -48,9 +89,10 @@ export interface AuthGateway extends SessionGateway {
 // to the documented API; the fake implementation exists only for page development.
 export interface DocumentGateway {
   listDocuments(): Promise<DocumentSummary[]>;
-  createDocument(templateVersionId: string): Promise<DocumentSummary>;
+  createDocument(templateVersionId: string, title?: string): Promise<DocumentSummary>;
   loadDocument(documentId: string, versionId: string): Promise<DocumentDetail>;
-  extractElements(documentId: string, versionId: string): Promise<CandidateElement[]>;
+  extractElements(documentId: string, versionId: string, expectedRevision?: number,
+    idempotencyKey?: string): Promise<CandidateElement[]>;
   listReviewers(documentId: string, versionId: string): Promise<ReviewerSummary[]>;
   saveElements(documentId: string, versionId: string, elements: ReviewedElement[],
     expectedRevision: number): Promise<RevisionResult>;
@@ -63,6 +105,7 @@ export interface D01FlowDeps {
   validation: ValidationGateway;
   confirmation: ConfirmationGateway;
   generation: GenerationGateway;
+  manualReview?: ManualReviewGateway;
   storage: SessionStorage;
   sessionContext: SessionContext;
   templateVersionId: string;

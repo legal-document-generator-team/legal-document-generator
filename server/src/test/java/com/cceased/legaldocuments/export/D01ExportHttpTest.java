@@ -43,6 +43,7 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.h2.tools.RunScript;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -63,6 +64,37 @@ class D01ExportHttpTest {
     @EnableAutoConfiguration
     @Import(D01ExportController.class)
     static class ExportTestApplication { }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "D01_COURT_CANDIDATE", matches = ".+")
+    void downloadsCourtTemplateAndAuditsItsBytesOverHttps() throws Exception {
+        Path folder = Path.of(System.getenv("D01_COURT_CANDIDATE"));
+        TemplateConfiguration config;
+        try (var input = Files.newInputStream(folder.resolve("D01-private-loan-candidate.json"))) {
+            config = new TemplateConfigLoader().load(input);
+        }
+        Path keys = temporary.resolve("court-form-test.p12");
+        String keyPassword = UUID.randomUUID().toString();
+        try (HttpClient client = HttpClient.newBuilder().sslContext(testTls(keys, keyPassword)).build();
+             var fixture = new Fixture(config, folder);
+             var app = start(ExportTestApplication.class, fixture, keys, keyPassword)) {
+            String token = fixture.sessions.login("synthetic-export-user", fixture.password.toCharArray()).accessToken();
+            String base = "https://localhost:" + app.getEnvironment().getProperty("local.server.port");
+            var downloaded = download(client, base, fixture, fixture.v1, token);
+            assertEquals(200, downloaded.statusCode());
+            assertTrue(documentXml(downloaded.body()).contains("虚构原告甲"));
+            assertTrue(documentXml(downloaded.body()).contains("<w:tbl"));
+            var audit = assertObservedWrite(fixture, downloaded);
+            assertEquals(ExportEvent.Status.WRITE_COMPLETED, audit.status());
+            assertEquals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(downloaded.body())),
+                    audit.docxDigest());
+            Files.write(folder.resolve("fictional-https-download.docx"), downloaded.body());
+            fixture.afterFileReady = () -> fixture.setGrants(false, false);
+            assertError(404, "NOT_FOUND", download(client, base, fixture, fixture.v1, token));
+            assertTrue(fixture.events.snapshots().stream().anyMatch(
+                    event -> event.failure() == ExportEvent.Failure.WRITE_DENIED));
+        }
+    }
 
     @Test
     void downloadsTheSelectedVersionOverHttpsAndRechecksTheCurrentGrantBeforeOutput() throws Exception {
@@ -187,6 +219,41 @@ class D01ExportHttpTest {
         }
     }
 
+    @Test
+    void authenticatedOptInOpensOnlyTheApprovedRoutesToTheProductionBackend() throws Exception {
+        Path keys = temporary.resolve("export-wiring-test.p12");
+        String keyPassword = UUID.randomUUID().toString();
+        try (HttpClient client = HttpClient.newBuilder().sslContext(testTls(keys, keyPassword)).build();
+             var app = startProductionWiring(keys, keyPassword)) {
+            String base = "https://localhost:" + app.getEnvironment().getProperty("local.server.port");
+            String token = "A".repeat(43);
+            String path = "/api/v1/documents/" + UUID.randomUUID() + "/versions/" + UUID.randomUUID()
+                    + "/exports";
+            // The formal Backend is present, so the request leaves the filter and reaches the real
+            // adapter; the deliberately absent database makes it a sanitized 500, not a 401/503.
+            assertError(500, "INTERNAL_ERROR", request(client, base + path, token,
+                    HttpRequest.BodyPublishers.noBody()));
+            // The approved create route is opened too; the absent database fails closed as 503.
+            assertError(503, "SERVICE_UNAVAILABLE", request(client, base + "/api/v1/documents", token,
+                    HttpRequest.BodyPublishers.ofString("{}")));
+            // Every other business route stays denied even though authentication is enabled.
+            String unapproved = "/api/v1/documents/" + UUID.randomUUID() + "/versions/" + UUID.randomUUID()
+                    + "/extraction-tasks";
+            assertError(401, "UNAUTHENTICATED", request(client, base + unapproved, token,
+                    HttpRequest.BodyPublishers.ofString("{}")));
+        }
+    }
+
+    private static ConfigurableApplicationContext startProductionWiring(Path keys, String password) {
+        return new SpringApplicationBuilder(LegalDocumentApplication.class)
+                .properties(Map.of("server.port", "0", "server.address", "127.0.0.1",
+                        "spring.main.banner-mode", "off", "legal.auth.enabled", "true",
+                        "LEGAL_DB_URL", "jdbc:mysql://127.0.0.1:1/synthetic?sslMode=VERIFY_IDENTITY",
+                        "LEGAL_DB_USER", "synthetic", "LEGAL_DB_PASSWORD", UUID.randomUUID().toString()))
+                .run("--server.ssl.enabled=true", "--server.ssl.key-store=" + keys.toUri(),
+                        "--server.ssl.key-store-type=PKCS12", "--server.ssl.key-store-password=" + password);
+    }
+
     private static ConfigurableApplicationContext start(Class<?> application, Fixture fixture, Path keys, String password) {
         return new SpringApplicationBuilder(application)
                 .initializers(context -> {
@@ -238,6 +305,7 @@ class D01ExportHttpTest {
     private static HttpResponse<byte[]> request(HttpClient client, String url, String token,
                                                 HttpRequest.BodyPublisher body) throws Exception {
         var request = HttpRequest.newBuilder(URI.create(url)).POST(body)
+                .header("Content-Type", "application/json")
                 .header(D01ExportController.REQUEST_ID_HEADER, "caller-chosen-id");
         if (token != null) {
             request.header("Authorization", "Bearer " + token);
@@ -270,14 +338,14 @@ class D01ExportHttpTest {
         assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
         assertEquals(response.body().length, response.headers().firstValueAsLong("Content-Length").orElseThrow());
         List<String> expected = number == 1
-                ? List.of("虚构样本｜民事起诉状 v1", "民事起诉状", "D01 共用样例 v1",
-                        "当事人信息", "原告样本甲；被告样本乙", "诉讼请求", "样例金额 100 元",
-                        "事实与理由", "样例事项 A", "证据", "虚构凭据 A",
-                        "具状人及日期", "虚构签署甲｜2026-12-01")
-                : List.of("虚构样本｜民事起诉状 v2 <修订>", "民事起诉状", "D01 共用样例 v2",
-                        "当事人信息", "原告样本甲；被告样本乙", "诉讼请求", "样例金额 200 元",
-                        "事实与理由（修订）", "样例事项 B & <仅 v2>", "证据", "",
-                        "具状人及日期", "虚构签署乙｜2026-12-02");
+                ? List.of("虚构样本｜民事起诉状 v1", "", "民事起诉状", "D01 共用样例 v1",
+                        "", "当事人信息", "原告样本甲；被告样本乙", "", "诉讼请求", "样例金额 100 元",
+                        "", "事实与理由", "样例事项 A", "", "证据", "虚构凭据 A",
+                        "", "具状人及日期", "虚构签署甲｜2026-12-01")
+                : List.of("虚构样本｜民事起诉状 v2 <修订>", "", "民事起诉状", "D01 共用样例 v2",
+                        "", "当事人信息", "原告样本甲；被告样本乙", "", "诉讼请求", "样例金额 200 元",
+                        "", "事实与理由（修订）", "样例事项 B & <仅 v2>", "", "证据", "",
+                        "", "具状人及日期", "虚构签署乙｜2026-12-02");
         assertEquals(expected, documentParagraphs(response.body()));
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(response.body()));
         var event = assertObservedWrite(fixture, response);
@@ -383,6 +451,7 @@ class D01ExportHttpTest {
         private final Connection keepAlive;
         private final JdbcSessionService sessions;
         private final D01ExportController.Backend backend;
+        private final TemplateConfiguration courtConfig;
         private volatile boolean v2Approved;
         private volatile boolean v2DecisionMatches = true;
         private volatile ReadyHook afterFileReady;
@@ -391,6 +460,11 @@ class D01ExportHttpTest {
         private volatile InputFault inputFault;
 
         Fixture() throws Exception {
+            this(null, null);
+        }
+
+        Fixture(TemplateConfiguration courtConfig, Path courtDirectory) throws Exception {
+            this.courtConfig = courtConfig;
             keepAlive = open();
             try (var script = new InputStreamReader(getClass().getResourceAsStream("/auth-schema.sql"),
                     StandardCharsets.UTF_8)) {
@@ -424,10 +498,11 @@ class D01ExportHttpTest {
                         v1.applicability(), v1.fields(), v1.sections(),
                         new TemplateConfiguration.Layout("虚构样本｜民事起诉状 v2 <修订>", headings));
                 templates = new ReadOnlyTemplates(Map.of(
-                        templateV1, new Publication(templateV1, v1, actor, clock.instant()),
+                        templateV1, new Publication(templateV1, courtConfig == null ? v1 : courtConfig,
+                                actor, clock.instant()),
                         templateV2, new Publication(templateV2, v2, actor, clock.instant())));
             }
-            backend = new D01ExportController.Backend(this::open, authorization, this, templates, this);
+            backend = new D01ExportController.Backend(this::open, authorization, this, templates, this, courtDirectory);
         }
 
         private Connection open() throws SQLException {
@@ -479,6 +554,15 @@ class D01ExportHttpTest {
             int number = v1.equals(versionId) ? 1 : 2;
             assertTrue(number == 1 || (v2.equals(versionId) && v2Approved));
             bodyReads.incrementAndGet();
+            if (number == 1 && courtConfig != null) {
+                var values = new java.util.LinkedHashMap<String, tools.jackson.databind.JsonNode>();
+                var rendered = new java.util.LinkedHashMap<String, String>();
+                for (var entry : D01CourtDocxTest.fictionalValues(courtConfig).properties()) {
+                    values.put(entry.getKey(), entry.getValue());
+                    rendered.put(entry.getKey(), entry.getValue().toString());
+                }
+                return new Content(documentId, versionId, number, templateV1, rendered, values);
+            }
             var sections = number == 1
                     ? Map.of("title", "D01 共用样例 v1", "parties", "原告样本甲；被告样本乙",
                             "claims", "样例金额 100 元", "facts", "样例事项 A", "evidence", "虚构凭据 A",
@@ -546,7 +630,7 @@ class D01ExportHttpTest {
         }
     }
     @Test
-    void configuredApplicationOpensOnlyTheD01ExportRouteAndStillDefaultsToDenial() throws Exception {
+    void configuredApplicationOpensTheApprovedRoutesAndStillDefaultsToDenial() throws Exception {
         Path keys = temporary.resolve("export-wiring-test.p12");
         String keyPassword = UUID.randomUUID().toString();
         try (HttpClient client = HttpClient.newBuilder().sslContext(testTls(keys, keyPassword)).build();
@@ -573,7 +657,7 @@ class D01ExportHttpTest {
                     .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(401, denied.statusCode());
             assertTrue(denied.headers().firstValue(D01ExportController.REQUEST_ID_HEADER).isEmpty(),
-                    "other business routes stay at the fail-closed filter");
+                    "unauthenticated command routes still fail closed");
         }
     }
 

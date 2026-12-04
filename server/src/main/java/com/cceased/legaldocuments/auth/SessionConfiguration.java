@@ -16,18 +16,29 @@ import java.util.Locale;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "legal.auth.enabled", havingValue = "true")
 public class SessionConfiguration {
+    /**
+     * Single shared connection factory for every business adapter in the application. It is only
+     * created under the explicit {@code legal.auth.enabled} opt-in and after the TLS URL check.
+     */
     @Bean
-    JdbcSessionService jdbcSessionService(Environment environment) {
-        String url = environment.getProperty("LEGAL_DB_URL");
-        String user = environment.getProperty("LEGAL_DB_USER");
-        String password = environment.getProperty("LEGAL_DB_PASSWORD");
+    JdbcSessionService.Connections legalConnections(Environment environment) {
+        return legalConnections(environment.getProperty("LEGAL_DB_URL"),
+                environment.getProperty("LEGAL_DB_USER"), environment.getProperty("LEGAL_DB_PASSWORD"));
+    }
+
+    public static JdbcSessionService.Connections legalConnections(String url, String user, String password) {
         if (!verifiedTlsUrl(url) || user == null || password == null) {
             throw new IllegalStateException("Approved MySQL TLS configuration required for authentication");
         }
         Properties credentials = new Properties();
         credentials.setProperty("user", user);
         credentials.setProperty("password", password);
-        return new JdbcSessionService(() -> DriverManager.getConnection(url, credentials), Clock.systemUTC());
+        return () -> DriverManager.getConnection(url, credentials);
+    }
+
+    @Bean
+    JdbcSessionService jdbcSessionService(JdbcSessionService.Connections connections) {
+        return new JdbcSessionService(connections, Clock.systemUTC());
     }
 
     static boolean verifiedTlsUrl(String url) {

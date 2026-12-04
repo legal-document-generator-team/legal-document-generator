@@ -42,7 +42,22 @@ public final class JdbcAccountLocks {
      */
     public static UUID lockSessionParticipants(Connection connection, String token, UUID other)
             throws SQLException {
-        Objects.requireNonNull(connection); Objects.requireNonNull(other);
+        Objects.requireNonNull(other);
+        UUID actor = sessionOwner(connection, token);
+        lock(connection, java.util.List.of(actor, other));
+        return actor;
+    }
+
+    /** Locks both accounts only for the configured creator. The caller must still authenticate. */
+    public static void lockConfiguredPair(Connection connection, String token, UUID creator, UUID reviewer)
+            throws SQLException {
+        if (creator.equals(sessionOwner(connection, token))) {
+            lock(connection, java.util.List.of(creator, reviewer));
+        }
+    }
+
+    private static UUID sessionOwner(Connection connection, String token) throws SQLException {
+        Objects.requireNonNull(connection);
         if (connection.getAutoCommit()) throw new IllegalStateException("Caller-owned transaction required");
         if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) throw new JdbcSessionService.Rejected();
         UUID actor;
@@ -54,7 +69,6 @@ public final class JdbcAccountLocks {
                 actor = UUID.fromString(rows.getString(1));
             }
         }
-        lock(connection, java.util.List.of(actor, other));
         return actor;
     }
 

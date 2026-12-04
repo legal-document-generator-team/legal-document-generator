@@ -25,6 +25,7 @@ export interface TransportResponse {
   contentType?: string;
   contentDisposition?: string;
   contentLength?: number;
+  requestId?: string;
 }
 
 // Implementations must preserve TLS verification, reject redirects and never log request contents.

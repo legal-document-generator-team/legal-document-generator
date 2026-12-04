@@ -3,7 +3,10 @@ package com.cceased.legaldocuments.review;
 import com.cceased.legaldocuments.document.DocumentCommandException;
 import com.cceased.legaldocuments.document.DocumentVersionStatus;
 import com.cceased.legaldocuments.document.DraftPatchParser;
+import com.cceased.legaldocuments.document.JdbcDocumentStore;
 import com.cceased.legaldocuments.document.SyntheticDatabase;
+import com.cceased.legaldocuments.export.JdbcD01ExportVersions;
+import com.cceased.legaldocuments.template.JdbcTemplatePublicationStore;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -18,10 +21,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class JdbcReviewServiceTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     @Test
     void assignedEligibleReviewerApprovesAndRecordsDecisionStateAndAudit() throws Exception {
         try (var db = new SyntheticDatabase()) {
@@ -445,6 +451,97 @@ class JdbcReviewServiceTest {
                 connection.rollback();
             }
             assertEquals(1, count(db, "REVIEW_TASK"));
+        }
+    }
+
+    @Test
+    void generationHandoffFreezesTheSameVersionBodyUsedByReviewAndExport() throws Exception {
+        try (var db = new SyntheticDatabase()) {
+            db.createPublicationSchema();
+            UUID template = db.insertTemplateVersion("PUBLISHED", "D01", db.user);
+            UUID document = db.newDocument();
+            UUID snapshot = UUID.randomUUID();
+            UUID attempt = UUID.randomUUID();
+            UUID version = db.insertVersion(new SyntheticDatabase.VersionSpec(document, 1,
+                    DocumentVersionStatus.CONFIRMED, 4, template, null, snapshot, attempt,
+                    "fictional input facts", null, null));
+            UUID reviewer = eligibleReviewer(db, document);
+            String reviewerToken = db.loginAs("synthetic-reviewer");
+            var mapper = new D01ReviewBodyMapper(new JdbcTemplatePublicationStore());
+            var review = new JdbcReviewService(db::open, db.sessions, db.roles,
+                    new CapturingAudit(), db.clock, mapper);
+
+            ArrayNode generated = (ArrayNode) JSON.readTree("["
+                    + "{\"code\":\"plaintiffName\",\"value\":\"虚构原告张三\","
+                    + "\"source\":{\"kind\":\"MANUAL\"}},"
+                    + "{\"code\":\"defendantName\",\"value\":\"虚构被告李四\","
+                    + "\"source\":{\"kind\":\"MANUAL\"}},"
+                    + "{\"code\":\"claimAmount\",\"value\":\"100 元\",\"source\":{\"kind\":\"MANUAL\"}},"
+                    + "{\"code\":\"facts\",\"value\":\"虚构生成事实\","
+                    + "\"source\":{\"kind\":\"INPUT\",\"startUtf16\":0,\"endUtf16\":6}},"
+                    + "{\"code\":\"evidence\",\"value\":\"虚构借条一份\","
+                    + "\"source\":{\"kind\":\"UNKNOWN\"}}]");
+
+            JdbcReviewService.OpenedReviewTask opened;
+            try (Connection connection = db.open()) {
+                connection.setAutoCommit(false);
+                // 陈's transaction: fix the generated body without changing status/revision/snapshot.
+                new JdbcDocumentStore().writeGeneratedContent(connection, version,
+                        "虚构生成事实正文", generated, null);
+                opened = review.openReviewTask(connection, new JdbcReviewService.GenerationHandoff(
+                        document, version, snapshot, attempt, 4, reviewer));
+                connection.commit();
+            }
+
+            assertEquals(DocumentVersionStatus.PENDING_REVIEW, opened.status());
+            assertEquals(5, opened.revision());
+            assertEquals(DocumentVersionStatus.PENDING_REVIEW, versionState(db, version).status());
+            assertEquals(5, versionState(db, version).revision());
+            assertNull(activeGenerationTask(db, version));
+
+            JdbcReviewBodyStore.FrozenReviewBody frozen;
+            try (Connection connection = db.open()) {
+                frozen = new JdbcReviewBodyStore().findByVersion(connection, document, version).orElseThrow();
+            }
+            assertEquals(document, frozen.documentId());
+            assertEquals(version, frozen.versionId());
+            assertEquals(template, frozen.templateVersionId());
+            assertEquals(opened.reviewTaskId(), frozen.reviewTaskId());
+            assertEquals(4, frozen.sourceRevision());
+            assertEquals(List.of("title", "parties", "claims", "facts", "evidence", "signature"),
+                    List.copyOf(frozen.sections().keySet()));
+            assertEquals("民事起诉状", frozen.sections().get("title"));
+            assertEquals("虚构原告张三；虚构被告李四", frozen.sections().get("parties"));
+            assertEquals("100 元", frozen.sections().get("claims"));
+            assertEquals("虚构生成事实", frozen.sections().get("facts"));
+            assertEquals("虚构借条一份", frozen.sections().get("evidence"));
+            assertEquals("", frozen.sections().get("signature"));
+
+            // The reviewer preview reads the same frozen row, not a re-assembled version body.
+            assertEquals(frozen.sections(),
+                    review.readReviewBody(reviewerToken, opened.reviewTaskId()).sections());
+
+            var decision = review.decide(reviewerToken, opened.reviewTaskId(), 5,
+                    ReviewDecisionValue.APPROVED, "虚构生成审核通过");
+            assertEquals(DocumentVersionStatus.APPROVED, decision.status());
+            assertEquals(6, decision.revision());
+
+            // DOCX export reads the same (documentId, versionId) row and same template binding.
+            var adapter = new JdbcD01ExportVersions((connection, templateVersionId) ->
+                    new JdbcTemplatePublicationStore().find(connection, templateVersionId)
+                            .map(publication -> new JdbcD01ExportVersions.PublishedTemplate(
+                                    publication.configuration().documentType(),
+                                    publication.configuration().sections())),
+                    new JdbcReviewBodyStore());
+            try (Connection connection = db.open()) {
+                connection.setAutoCommit(false);
+                var content = adapter.readApprovedContent(connection, document, version);
+                connection.rollback();
+                assertEquals(document, content.documentId());
+                assertEquals(version, content.versionId());
+                assertEquals(template, content.templateVersionId());
+                assertEquals(frozen.sections(), content.sections());
+            }
         }
     }
 

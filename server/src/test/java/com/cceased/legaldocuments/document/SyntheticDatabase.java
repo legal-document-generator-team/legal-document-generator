@@ -5,6 +5,7 @@ import com.cceased.legaldocuments.auth.JdbcSessionService;
 import com.cceased.legaldocuments.auth.PasswordHash;
 import com.cceased.legaldocuments.document.DraftPatchMerger.DraftContent;
 import com.cceased.legaldocuments.review.ReviewAudit;
+import com.cceased.legaldocuments.review.ReviewDecisionValue;
 import com.cceased.legaldocuments.review.ReviewTaskStatus;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -13,6 +14,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -55,8 +57,13 @@ public final class SyntheticDatabase implements AutoCloseable {
                 getClass().getResourceAsStream("/auth-schema.sql"), StandardCharsets.UTF_8)) {
             RunScript.execute(keepAlive, input);
         }
+        execute("ALTER TABLE DOCUMENT ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL");
         for (String ddl : BUSINESS_SCHEMA) {
             execute(ddl);
+        }
+        try (var migration = new InputStreamReader(
+                getClass().getResourceAsStream("/db/migration/V7__d01_title_and_court_draft_source.sql"), StandardCharsets.UTF_8)) {
+            RunScript.execute(keepAlive, migration);
         }
         user = newUser("synthetic-user");
         assignRole(user, INPUT_ROLE);
@@ -64,7 +71,12 @@ public final class SyntheticDatabase implements AutoCloseable {
     }
 
     public JdbcDraftService draftService() {
-        return new JdbcDraftService(this::open, sessions, roles, new ControlledTemplateBinding(this), clock);
+        return draftService(null);
+    }
+
+    JdbcDraftService draftService(JdbcDraftService.DefaultReviewer defaultReviewer) {
+        return new JdbcDraftService(this::open, sessions, roles, new ControlledTemplateBinding(this), clock,
+                null, defaultReviewer);
     }
 
     public com.cceased.legaldocuments.review.JdbcReviewService reviewService(ReviewAudit audit) {
@@ -133,7 +145,7 @@ public final class SyntheticDatabase implements AutoCloseable {
 
     public UUID newDocument() throws SQLException {
         UUID documentId = UUID.randomUUID();
-        try (PreparedStatement statement = keepAlive.prepareStatement("INSERT INTO DOCUMENT VALUES (?,?)")) {
+        try (PreparedStatement statement = keepAlive.prepareStatement("INSERT INTO DOCUMENT(id,created_by) VALUES (?,?)")) {
             statement.setString(1, documentId.toString());
             statement.setString(2, user.toString());
             statement.executeUpdate();
@@ -189,6 +201,109 @@ public final class SyntheticDatabase implements AutoCloseable {
         return taskId;
     }
 
+    public UUID insertDecision(UUID versionId, ReviewDecisionValue decision, String opinion, UUID decidedBy)
+            throws SQLException {
+        UUID taskId;
+        try (PreparedStatement task = keepAlive.prepareStatement(
+                "INSERT INTO REVIEW_TASK (id,version_id,reviewer_id,status) VALUES (?,?,?,?)")) {
+            taskId = UUID.randomUUID();
+            task.setString(1, taskId.toString());
+            task.setString(2, versionId.toString());
+            task.setString(3, decidedBy.toString());
+            task.setString(4, ReviewTaskStatus.DECIDED.name());
+            task.executeUpdate();
+        }
+        UUID decisionId = UUID.randomUUID();
+        try (PreparedStatement row = keepAlive.prepareStatement(
+                "INSERT INTO REVIEW_DECISION (id,review_task_id,decision,opinion,decided_by,decided_at) "
+                        + "VALUES (?,?,?,?,?,?)")) {
+            row.setString(1, decisionId.toString());
+            row.setString(2, taskId.toString());
+            row.setString(3, decision.name());
+            row.setString(4, opinion);
+            row.setString(5, decidedBy.toString());
+            row.setTimestamp(6, java.sql.Timestamp.from(NOW));
+            row.executeUpdate();
+        }
+        return taskId;
+    }
+
+    public UUID insertSnapshot(UUID versionId, UUID templateVersionId, long sourceRevision, String factText,
+                               String elementsJson, String manualBody, UUID confirmer) throws SQLException {
+        UUID snapshotId = UUID.randomUUID();
+        try (PreparedStatement statement = keepAlive.prepareStatement(
+                "INSERT INTO CONFIRMED_SNAPSHOT (id,version_id,source_revision,fact_text,elements_json,"
+                        + "manual_body,template_version_id,content_digest,confirmer_id,confirmed_at) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?)")) {
+            statement.setString(1, snapshotId.toString());
+            statement.setString(2, versionId.toString());
+            statement.setLong(3, sourceRevision);
+            statement.setString(4, factText);
+            statement.setString(5, elementsJson);
+            statement.setString(6, manualBody);
+            statement.setString(7, templateVersionId.toString());
+            statement.setString(8, "0".repeat(64));
+            statement.setString(9, confirmer.toString());
+            statement.setTimestamp(10, java.sql.Timestamp.from(NOW));
+            statement.executeUpdate();
+        }
+        return snapshotId;
+    }
+
+    public UUID publishD01Template(UUID publisher) throws SQLException {
+        return insertTemplateVersion("PUBLISHED", "D01", publisher);
+    }
+
+    /** Adds the T14/T16 tables to this isolated fixture; existing tests keep their own schema. */
+    public void createPublicationSchema() throws SQLException {
+        for (String ddl : PUBLICATION_SCHEMA) {
+            execute(ddl);
+        }
+    }
+
+    /** Test-only publication row; the real owner supplies the reviewed configuration. */
+    public UUID insertTemplateVersion(String status, String documentType, UUID publisher) throws SQLException {
+        UUID templateVersionId = UUID.randomUUID();
+        byte[] templateKey = ("synthetic-" + templateVersionId)
+                .getBytes(StandardCharsets.UTF_8);
+        try (PreparedStatement template = keepAlive.prepareStatement(
+                "INSERT INTO TEMPLATE VALUES (?,?)")) {
+            template.setBytes(1, templateKey);
+            template.setString(2, documentType);
+            template.executeUpdate();
+        }
+        try (PreparedStatement version = keepAlive.prepareStatement(
+                "INSERT INTO TEMPLATE_VERSION (id,template_id,version_no,status,source,applicability,"
+                        + "fields_json,sections_json,layout_json,published_by,published_at) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?)")) {
+            version.setString(1, templateVersionId.toString());
+            version.setBytes(2, templateKey);
+            version.setInt(3, 1);
+            version.setString(4, status);
+            version.setString(5, "synthetic fixture");
+            version.setString(6, "D01 synthetic fixture");
+            version.setString(7, FIELDS_JSON);
+            version.setString(8, SECTIONS_JSON);
+            version.setString(9, LAYOUT_JSON);
+            version.setString(10, publisher.toString());
+            version.setTimestamp(11, Timestamp.from(NOW));
+            version.executeUpdate();
+        }
+        return templateVersionId;
+    }
+
+    /** Reads the exact stored elements for assertions without going through the export adapter. */
+    public String readElementsJson(UUID documentId, UUID versionId) throws SQLException {
+        try (PreparedStatement statement = keepAlive.prepareStatement(
+                "SELECT elements_json FROM DOCUMENT_VERSION WHERE document_id=? AND id=?")) {
+            statement.setString(1, documentId.toString());
+            statement.setString(2, versionId.toString());
+            try (var result = statement.executeQuery()) {
+                return result.next() ? result.getString(1) : null;
+            }
+        }
+    }
+
     public void execute(String sql) throws SQLException {
         try (Statement statement = keepAlive.createStatement()) {
             statement.execute(sql);
@@ -208,6 +323,15 @@ public final class SyntheticDatabase implements AutoCloseable {
         keepAlive.close();
     }
 
+    private static final String FIELDS_JSON = "[{\"key\":\"plaintiff\",\"required\":true},"
+            + "{\"key\":\"defendant\",\"required\":true},{\"key\":\"claims\",\"required\":true},"
+            + "{\"key\":\"facts\",\"required\":true},{\"key\":\"evidence\",\"required\":false}]";
+    private static final String SECTIONS_JSON =
+            "[\"title\",\"parties\",\"claims\",\"facts\",\"evidence\",\"signature\"]";
+    private static final String LAYOUT_JSON = "{\"title\":\"民事起诉状\",\"headings\":{"
+            + "\"title\":\"民事起诉状\",\"parties\":\"当事人信息\",\"claims\":\"诉讼请求\","
+            + "\"facts\":\"事实与理由\",\"evidence\":\"证据\",\"signature\":\"具状人及日期\"}}";
+
     private static final String[] BUSINESS_SCHEMA = {
             "CREATE TABLE DOCUMENT_VERSION ("
                     + "id VARCHAR(36) PRIMARY KEY,"
@@ -222,7 +346,9 @@ public final class SyntheticDatabase implements AutoCloseable {
                     + "manual_body CLOB,"
                     + "current_snapshot_id VARCHAR(36),"
                     + "active_generation_task_id VARCHAR(36),"
-                    + "CONSTRAINT uq_document_version_no UNIQUE(document_id, version_no))",
+                    + "CONSTRAINT uq_document_version_no UNIQUE(document_id, version_no),"
+                    + "CONSTRAINT uq_document_version_owner UNIQUE(document_id, id),"
+                    + "CONSTRAINT uq_document_version_template UNIQUE(id, template_version_id))",
             "CREATE TABLE CONFIRMED_SNAPSHOT ("
                     + "id VARCHAR(36) PRIMARY KEY,"
                     + "version_id VARCHAR(36) NOT NULL REFERENCES DOCUMENT_VERSION(id),"
@@ -246,7 +372,70 @@ public final class SyntheticDatabase implements AutoCloseable {
                     + "decision VARCHAR(16) NOT NULL,"
                     + "opinion CLOB,"
                     + "decided_by VARCHAR(36) NOT NULL,"
-                    + "decided_at TIMESTAMP)"
+                    + "decided_at TIMESTAMP)",
+            "CREATE TABLE REVIEW_BODY ("
+                    + "id VARCHAR(36) PRIMARY KEY,"
+                    + "document_id VARCHAR(36) NOT NULL,"
+                    + "version_id VARCHAR(36) NOT NULL,"
+                    + "review_task_id VARCHAR(36) NOT NULL UNIQUE,"
+                    + "template_version_id VARCHAR(36) NOT NULL,"
+                    + "source_revision BIGINT NOT NULL,"
+                    + "sections_json CLOB NOT NULL,"
+                    + "content_digest VARCHAR(64) NOT NULL,"
+                    + "created_at TIMESTAMP NOT NULL)"
+    };
+
+    /** Optional T14/T16 tables for publication, review audit and export tests. */
+    private static final String[] PUBLICATION_SCHEMA = {
+            "CREATE TABLE TEMPLATE ("
+                    + "id VARBINARY(255) PRIMARY KEY,"
+                    + "document_type CHAR(3) NOT NULL)",
+            "CREATE TABLE TEMPLATE_VERSION ("
+                    + "id VARCHAR(36) PRIMARY KEY,"
+                    + "template_id VARBINARY(255) NOT NULL,"
+                    + "version_no INT NOT NULL,"
+                    + "status VARCHAR(16) NOT NULL,"
+                    + "source CLOB NOT NULL,"
+                    + "applicability CLOB NOT NULL,"
+                    + "fields_json CLOB NOT NULL,"
+                    + "sections_json CLOB NOT NULL,"
+                    + "layout_json CLOB NOT NULL,"
+                    + "published_by VARCHAR(36) NOT NULL,"
+                    + "published_at TIMESTAMP NOT NULL)",
+            "CREATE TABLE AUDIT_EVENT ("
+                    + "id VARCHAR(36) PRIMARY KEY,"
+                    + "actor_id VARCHAR(36) NOT NULL,"
+                    + "action VARCHAR(32) NOT NULL,"
+                    + "target_type VARCHAR(32) NOT NULL,"
+                    + "target_id VARCHAR(36) NOT NULL,"
+                    + "result VARCHAR(16) NOT NULL,"
+                    + "request_id VARCHAR(36),"
+                    + "occurred_at TIMESTAMP NOT NULL,"
+                    + "document_id VARCHAR(36),"
+                    + "version_id VARCHAR(36),"
+                    + "review_task_id VARCHAR(36),"
+                    + "decision VARCHAR(16),"
+                    + "account_id VARCHAR(36),"
+                    + "grant_action VARCHAR(32),"
+                    + "previous_active BOOLEAN,"
+                    + "new_active BOOLEAN,"
+                    + "template_version_id VARCHAR(36),"
+                    + "export_id VARCHAR(36),"
+                    + "export_status VARCHAR(24),"
+                    + "docx_digest VARCHAR(64),"
+                    + "failure VARCHAR(24),"
+                    + "configuration_digest VARCHAR(64),"
+                    + "evidence_reference VARCHAR(255))",
+            "CREATE TABLE EXPORT_EVENT ("
+                    + "id VARCHAR(36) PRIMARY KEY,"
+                    + "version_id VARCHAR(36) NOT NULL,"
+                    + "actor_id VARCHAR(36) NOT NULL,"
+                    + "request_id VARCHAR(36) NOT NULL UNIQUE,"
+                    + "status VARCHAR(24) NOT NULL,"
+                    + "docx_digest VARCHAR(64),"
+                    + "requested_at TIMESTAMP NOT NULL,"
+                    + "written_at TIMESTAMP,"
+                    + "failure VARCHAR(24))"
     };
 
     /** Controlled template double: no real template is published or legally verified here. */

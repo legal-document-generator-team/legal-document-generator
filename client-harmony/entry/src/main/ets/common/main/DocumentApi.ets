@@ -8,19 +8,168 @@ import { DraftSaveFailure } from './DraftEditSession';
 import type { DraftSaveRequest } from './DraftEditSession';
 import type { ValidationIssue, ValidationResponse } from './DraftValidationGate';
 import type { GenerationSubmitRequest, GenerationSubmitResult, GenerationTaskStatus } from './GenerationTaskTracker';
-import type { ReviewedElement } from './ElementReviewModel';
+import type { CandidateElement, ReviewedElement } from './ElementReviewModel';
 import type { ExportResponse } from './ExportDownload';
+import type { FormFields, ReviewSubmissionRequest, ReviewSubmissionResult } from './D01FlowContracts';
+
+export type DocumentGrantAction = 'VIEW' | 'EDIT' | 'GENERATE' | 'REVIEW' | 'EXPORT' | 'MANAGE_GRANTS';
+
+interface AccountIdentity {
+  userId: string;
+}
+
+interface LoginGrantChange {
+  loginName: string;
+  active: boolean;
+}
+
+interface LoginGrantResult extends DocumentGrantState {
+  changed: boolean;
+}
+
+interface DocumentGrantState {
+  active: boolean;
+}
+
+export interface GrantAuditEvent {
+  eventId: string;
+  actorId: string;
+  documentId: string;
+  accountId: string;
+  grantAction: string;
+  previousActive: boolean | null;
+  newActive: boolean;
+  result: string;
+  occurredAt: string;
+  requestId: string | null;
+  actorLoginName?: string | null;
+  accountLoginName?: string | null;
+}
+
+export interface GrantAuditPage {
+  events: GrantAuditEvent[];
+  nextCursor: string | null;
+}
+
+export function isUuid(value: string): boolean {
+  return value.length === 36 && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
 
 export interface LoginResult {
   accessToken: string;
 }
 
-export interface DocumentContext {
+export interface DocumentMetadata {
   documentId: string;
+  title?: string | null;
+  createdAt?: string | null;
+}
+
+export interface ManagedDocumentPage {
+  documents: DocumentMetadata[];
+  nextCursor: string | null;
+  canReadAudit: boolean;
+}
+
+export interface DocumentContext extends DocumentMetadata {
   versionId: string;
   versionNo: number;
   revision: number;
   status: string;
+  canEdit?: boolean;
+  canGenerate?: boolean;
+  canExport?: boolean;
+  canManageGrants?: boolean;
+}
+
+export interface PublishedTemplateChoice {
+  templateVersionId: string;
+  documentType: string;
+  courtForm?: boolean;
+}
+interface TemplateChoices {
+  templates: PublishedTemplateChoice[];
+}
+
+export interface VersionDetail extends DocumentContext {
+  factText: string | null;
+  elements: ReviewedElement[] | null;
+  body: string | null;
+  currentSnapshotId: string | null;
+  templateVersionId?: string;
+  reviewTaskId?: string | null;
+  activeGenerationTaskId?: string | null;
+  courtForm?: boolean;
+}
+
+export interface CourtField {
+  path: string;
+  label: string;
+  type: string;
+  required: boolean;
+  options: string[];
+  when?: string | null;
+  equalsValue?: string | null;
+}
+
+export interface CourtInput {
+  path: string;
+  value: string;
+}
+
+export interface CourtFields {
+  fields: CourtField[];
+  inputs: CourtInput[];
+}
+
+export interface CourtSource {
+  versionNo: number;
+  body: string;
+}
+
+export interface ReviewTask extends DocumentMetadata {
+  reviewTaskId: string;
+  versionStatus?: string;
+  versionId: string;
+  versionNo: number;
+  revision: number;
+  status: string;
+}
+
+export interface ReviewTaskPage {
+  tasks: ReviewTask[];
+  nextCursor: string | null;
+}
+
+export interface DocumentPage {
+  documents: DocumentContext[];
+  nextCursor: string | null;
+}
+
+export interface ReviewerChoice {
+  reviewerId: string;
+  displayName: string;
+}
+
+export interface ReviewerPage {
+  reviewers: ReviewerChoice[];
+  nextCursor: string | null;
+}
+
+interface DataEnvelope<T> {
+  data?: T;
+}
+
+interface ReviewDecisionBody {
+  expectedRevision: number;
+  decision: string;
+  opinion: string;
+}
+
+interface VersionTaskResult {
+  sourceRevision?: number;
+  elements?: CandidateElement[];
+  versionId?: string;
 }
 
 export interface DraftSaveResult {
@@ -50,6 +199,7 @@ interface LoginBody {
 
 interface CreateDocumentBody {
   templateVersionId: string;
+  title?: string;
 }
 
 interface RevisionBody {
@@ -145,10 +295,7 @@ interface AiTaskData {
   taskId: string;
   status: string;
   failureCode?: string;
-}
-
-interface AiTaskEnvelope {
-  data?: AiTaskData;
+  result?: VersionTaskResult;
 }
 
 function responseText(response: TransportResponse): string {
@@ -175,6 +322,25 @@ function parseFailure(response: TransportResponse): ApiFailure {
     }
   }
   return new ApiFailure(response.status, code, message);
+}
+
+function payload<T>(response: TransportResponse): T {
+  if (!isSuccess(response.status)) {
+    throw parseFailure(response);
+  }
+  const envelope: DataEnvelope<T> = JSON.parse(responseText(response)) as DataEnvelope<T>;
+  if (envelope.data === undefined) {
+    throw new ApiFailure(response.status, 'INVALID_RESPONSE', 'response had no data');
+  }
+  return envelope.data;
+}
+
+function pageQuery(cursor: string): string {
+  return cursor === '' ? '' : '?cursor=' + encodeURIComponent(cursor);
+}
+
+function versionPath(documentId: string, versionId: string): string {
+  return '/api/v1/documents/' + encodeURIComponent(documentId) + '/versions/' + encodeURIComponent(versionId);
 }
 
 export class DocumentApi {
@@ -216,8 +382,9 @@ export class DocumentApi {
     }
   }
 
-  async createDocument(templateVersionId: string): Promise<DocumentContext> {
+  async createDocument(templateVersionId: string, title?: string): Promise<DocumentContext> {
     const payload: CreateDocumentBody = { templateVersionId: templateVersionId };
+    if (title !== undefined && title.trim() !== '') payload.title = title;
     const response: TransportResponse = await this.client.request({
       method: 'POST',
       path: '/api/v1/documents',
@@ -231,6 +398,107 @@ export class DocumentApi {
       throw new ApiFailure(response.status, 'INVALID_RESPONSE', 'document response had no data');
     }
     return envelope.data;
+  }
+
+  async listTemplates(): Promise<PublishedTemplateChoice[]> {
+    const response = await this.client.request({ method: 'GET', path: '/api/v1/templates' });
+    return payload<TemplateChoices>(response).templates;
+  }
+
+  async readVersion(documentId: string, versionId: string): Promise<VersionDetail> {
+    const response = await this.client.request({ method: 'GET', path: versionPath(documentId, versionId) });
+    return payload<VersionDetail>(response);
+  }
+
+  async readFormFields(documentId: string, versionId: string): Promise<FormFields> {
+    const response = await this.client.request({ method: 'GET', path: versionPath(documentId, versionId) + '/form-fields' });
+    return payload<FormFields>(response);
+  }
+
+  async submitForReview(documentId: string, versionId: string,
+    request: ReviewSubmissionRequest): Promise<ReviewSubmissionResult> {
+    const response = await this.client.request({ method: 'POST',
+      path: versionPath(documentId, versionId) + '/review-submissions', jsonBody: JSON.stringify(request) });
+    const result = payload<ReviewSubmissionResult>(response);
+    if (!isUuid(result.reviewTaskId) || result.versionId !== versionId ||
+      result.status !== 'PENDING_REVIEW' || result.revision !== request.expectedRevision + 1) {
+      throw new ApiFailure(response.status, 'INVALID_RESPONSE', '送审结果与当前文书版本不符');
+    }
+    return result;
+  }
+
+  async copyToCourtDraft(documentId: string, versionId: string, templateVersionId: string,
+    key: string): Promise<DocumentContext> {
+    const request: CreateDocumentBody = { templateVersionId: templateVersionId };
+    const response = await this.client.request({ method: 'POST',
+      path: versionPath(documentId, versionId) + '/court-form-drafts',
+      jsonBody: JSON.stringify(request), idempotencyKey: key });
+    return payload<DocumentContext>(response);
+  }
+
+  async courtFormFields(documentId: string, versionId: string): Promise<CourtFields> {
+    return payload<CourtFields>(await this.client.request({ method: 'GET',
+      path: versionPath(documentId, versionId) + '/court-form-fields' }));
+  }
+
+  async courtFormSource(documentId: string, versionId: string): Promise<CourtSource | null> {
+    const response = await this.client.request({ method: 'GET',
+      path: versionPath(documentId, versionId) + '/court-form-source' });
+    return response.status === 404 ? null : payload<CourtSource>(response);
+  }
+
+  async saveCourtFields(documentId: string, versionId: string, revision: number,
+    elementsJson: string): Promise<DraftSaveResult> {
+    return payload<DraftSaveResult>(await this.client.request({ method: 'PATCH',
+      path: versionPath(documentId, versionId) + '/draft',
+      jsonBody: '{"expectedRevision":' + revision.toString() + ',"elements":' + elementsJson + '}' }));
+  }
+
+  async readDocumentPage(cursor: string): Promise<DocumentPage> {
+    return payload<DocumentPage>(await this.listDocuments(cursor));
+  }
+
+  async listReviewers(documentId: string, cursor: string): Promise<ReviewerPage> {
+    const response = await this.client.request({ method: 'GET',
+      path: '/api/v1/documents/' + encodeURIComponent(documentId) + '/eligible-reviewers' + pageQuery(cursor) });
+    return payload<ReviewerPage>(response);
+  }
+
+  async listReviewTasks(cursor: string): Promise<ReviewTaskPage> {
+    const response = await this.client.request({ method: 'GET', path: '/api/v1/review-tasks' + pageQuery(cursor) });
+    return payload<ReviewTaskPage>(response);
+  }
+
+  async decideReview(taskId: string, expectedRevision: number, decision: string, opinion: string): Promise<void> {
+    const request: ReviewDecisionBody = {
+      expectedRevision: expectedRevision, decision: decision, opinion: opinion
+    };
+    const response = await this.client.request({ method: 'POST',
+      path: '/api/v1/review-tasks/' + encodeURIComponent(taskId) + '/decisions', jsonBody: JSON.stringify(request) });
+    if (!isSuccess(response.status)) throw parseFailure(response);
+  }
+
+  async createExtractionTask(documentId: string, versionId: string, expectedRevision: number,
+    idempotencyKey: string): Promise<string> {
+    const request: RevisionBody = { expectedRevision: expectedRevision };
+    const response = await this.client.request({ method: 'POST',
+      path: versionPath(documentId, versionId) + '/extraction-tasks', jsonBody: JSON.stringify(request),
+      idempotencyKey: idempotencyKey });
+    return payload<TaskData>(response).taskId;
+  }
+
+  async getExtractionResult(taskId: string, expectedRevision: number): Promise<CandidateElement[] | null> {
+    const task = await this.readTask(taskId);
+    if (task.status === 'QUEUED' || task.status === 'RUNNING') return null;
+    if (task.status !== 'SUCCEEDED') {
+      const code = task.failureCode ?? 'EXTRACTION_FAILED';
+      throw new ApiFailure(200, code, '要素提取失败（' + code + '）');
+    }
+    if (task.result === undefined || task.result.sourceRevision !== expectedRevision ||
+      task.result.elements === undefined) {
+      throw new ApiFailure(200, 'STALE_INPUT', '提取结果与当前草稿版本不一致');
+    }
+    return task.result.elements;
   }
 
   async saveDraft(documentId: string, versionId: string, request: DraftSaveRequest): Promise<DraftSaveResult> {
@@ -304,10 +572,12 @@ export class DocumentApi {
   }
 
   async createGenerationTask(documentId: string, versionId: string, request: GenerationSubmitRequest,
-    idempotencyKey: string): Promise<GenerationSubmitResult> {
+    idempotencyKey: string, previousTaskId?: string): Promise<GenerationSubmitResult> {
+    let path = versionPath(documentId, versionId) + '/generation-tasks';
+    if (previousTaskId !== undefined) path += '/' + encodeURIComponent(previousTaskId) + '/retries';
     const response: TransportResponse = await this.client.request({
       method: 'POST',
-      path: '/api/v1/documents/' + documentId + '/versions/' + versionId + '/generation-tasks',
+      path: path,
       jsonBody: JSON.stringify(request),
       idempotencyKey: idempotencyKey
     });
@@ -321,31 +591,33 @@ export class DocumentApi {
     return { taskId: envelope.data.taskId };
   }
 
-  async getTaskStatus(taskId: string): Promise<GenerationTaskStatus> {
-    const response: TransportResponse = await this.client.request({
-      method: 'GET',
-      path: '/api/v1/ai-tasks/' + taskId
+  private async readTask(taskId: string): Promise<AiTaskData> {
+    const response = await this.client.request({
+      method: 'GET', path: '/api/v1/ai-tasks/' + encodeURIComponent(taskId)
     });
-    if (!isSuccess(response.status)) {
-      throw parseFailure(response);
+    return payload<AiTaskData>(response);
+  }
+
+  async getTaskStatus(taskId: string): Promise<GenerationTaskStatus> {
+    let task: AiTaskData;
+    try {
+      task = await this.readTask(taskId);
+    } catch (error) {
+      if (error instanceof ApiFailure && error.status === 422 && error.code === 'RESULT_VALIDATION_FAILED') {
+        return { status: 'FAILED', failureCode: error.code };
+      }
+      if (error instanceof Error) throw error;
+      throw new Error('无法读取任务状态');
     }
-    const envelope: AiTaskEnvelope = JSON.parse(responseText(response)) as AiTaskEnvelope;
-    if (envelope.data === undefined) {
-      throw new ApiFailure(response.status, 'INVALID_RESPONSE', 'task status response had no data');
-    }
-    const result: GenerationTaskStatus = { status: envelope.data.status };
-    if (envelope.data.failureCode !== undefined) {
-      result.failureCode = envelope.data.failureCode;
-    }
+    const result: GenerationTaskStatus = { status: task.status };
+    if (task.failureCode !== undefined) result.failureCode = task.failureCode;
     return result;
   }
 
-  // The list envelope is still being confirmed during integration; return the raw
-  // response so the page layer can adapt without inventing paging fields.
-  async listDocuments(): Promise<TransportResponse> {
+  async listDocuments(cursor: string = ''): Promise<TransportResponse> {
     const response: TransportResponse = await this.client.request({
       method: 'GET',
-      path: '/api/v1/documents'
+      path: '/api/v1/documents' + pageQuery(cursor)
     });
     if (!isSuccess(response.status)) {
       throw parseFailure(response);
@@ -353,15 +625,78 @@ export class DocumentApi {
     return response;
   }
 
-  // Used by SessionRestorer to verify a restored token; the response body is not needed yet.
+  // The session restorer only needs to verify whether the token is accepted.
   async getMe(): Promise<void> {
-    const response: TransportResponse = await this.client.request({
-      method: 'GET',
-      path: '/api/v1/me'
-    });
+    const response = await this.requestIdentity();
     if (!isSuccess(response.status)) {
       throw parseFailure(response);
     }
+  }
+
+  async currentAccountId(): Promise<string> {
+    const response = await this.requestIdentity();
+    const identity = payload<AccountIdentity>(response);
+    if (typeof identity?.userId !== 'string' || !isUuid(identity.userId)) {
+      throw new ApiFailure(response.status, 'INVALID_RESPONSE', '未收到有效的应用账号 UUID');
+    }
+    return identity.userId;
+  }
+
+  private requestIdentity(): Promise<TransportResponse> {
+    return this.client.request({ method: 'GET', path: '/api/v1/me' });
+  }
+
+  async setDocumentGrant(documentId: string, accountId: string, action: DocumentGrantAction,
+    active: boolean): Promise<void> {
+    if (!isUuid(documentId) || !isUuid(accountId)) {
+      throw new Error('请输入有效的文书和应用账号 UUID');
+    }
+    const change: DocumentGrantState = { active: active };
+    const response = await this.client.request({
+      method: 'PUT',
+      path: '/api/v1/admin/documents/' + documentId + '/grants/' + accountId + '/' + encodeURIComponent(action),
+      jsonBody: JSON.stringify(change)
+    });
+    if (payload<DocumentGrantState>(response)?.active !== active) {
+      throw new ApiFailure(response.status, 'INVALID_RESPONSE', '服务端未确认所请求的授权状态');
+    }
+  }
+
+  async listManagedDocuments(cursor: string = ''): Promise<ManagedDocumentPage> {
+    const response = await this.client.request({ method: 'GET',
+      path: '/api/v1/admin/documents' + pageQuery(cursor) });
+    return payload<ManagedDocumentPage>(response);
+  }
+
+  async setDocumentGrantByLogin(documentId: string, loginName: string, action: DocumentGrantAction,
+    active: boolean): Promise<boolean> {
+    const change: LoginGrantChange = { loginName: loginName, active: active };
+    const response = await this.client.request({ method: 'PUT',
+      path: '/api/v1/admin/documents/' + encodeURIComponent(documentId) + '/grants/by-login/' + action,
+      jsonBody: JSON.stringify(change) });
+    const result = payload<LoginGrantResult>(response);
+    if (result?.active !== active || typeof result?.changed !== 'boolean') {
+      throw new ApiFailure(response.status, 'INVALID_RESPONSE', '未收到有效的授权结果');
+    }
+    return result.changed;
+  }
+
+  async listGrantAudit(documentId: string, cursor: string = ''): Promise<GrantAuditPage> {
+    if (!isUuid(documentId) || (cursor !== '' && !isUuid(cursor))) {
+      throw new Error('请输入有效的文书或游标 UUID');
+    }
+    const response = await this.client.request({
+      method: 'GET',
+      path: '/api/v1/admin/audit-events?documentId=' + documentId + (cursor === '' ? '' : '&cursor=' + cursor)
+    });
+    const page = payload<GrantAuditPage>(response);
+    if (!Array.isArray(page?.events) || (page.nextCursor !== null &&
+      (typeof page.nextCursor !== 'string' || !isUuid(page.nextCursor))) ||
+      page.events.some((event: GrantAuditEvent) => event === null ||
+        typeof event.documentId !== 'string' || event.documentId.toLowerCase() !== documentId.toLowerCase())) {
+      throw new ApiFailure(response.status, 'INVALID_RESPONSE', '未收到这份文书的有效审计记录');
+    }
+    return page;
   }
 
   // Frozen export contract: no body, no query, no idempotency key; only a complete
@@ -377,11 +712,13 @@ export class DocumentApi {
     }
     const body = response.body;
     const bytes: ArrayBuffer = body instanceof ArrayBuffer ? body : new ArrayBuffer(0);
-    return {
+    const result: ExportResponse = {
       bytes: bytes,
       contentType: response.contentType !== undefined ? response.contentType : '',
       contentDisposition: response.contentDisposition !== undefined ? response.contentDisposition : '',
       contentLength: response.contentLength !== undefined ? response.contentLength : 0
     };
+    if (response.requestId !== undefined) result.requestId = response.requestId;
+    return result;
   }
 }

@@ -10,6 +10,7 @@ export interface ExportResponse {
   contentType: string;
   contentDisposition: string;
   contentLength: number;
+  requestId?: string;
 }
 
 export interface ExportGateway {
@@ -55,6 +56,7 @@ export class ExportDownload {
   private versionId: string;
   private stageValue: ExportStage = 'idle';
   private filenameValue: string = '';
+  private requestIdValue: string = '';
   private byteLengthValue: number = 0;
   private errorValue: string = '';
   private bytesValue: ArrayBuffer | null = null;
@@ -68,6 +70,10 @@ export class ExportDownload {
 
   get stage(): ExportStage {
     return this.stageValue;
+  }
+
+  get requestId(): string {
+    return this.requestIdValue;
   }
 
   get filename(): string {
@@ -92,6 +98,7 @@ export class ExportDownload {
     this.errorValue = '下载已取消';
     this.bytesValue = null;
     this.filenameValue = '';
+    this.requestIdValue = '';
     this.byteLengthValue = 0;
   }
 
@@ -120,8 +127,10 @@ export class ExportDownload {
     try {
       await saver.save(this.filenameValue, this.bytesValue);
       this.stageValue = 'saved';
+      this.errorValue = '';
+      this.bytesValue = null;
     } catch (error) {
-      this.recordFailure(error);
+      this.errorValue = error instanceof Error ? error.message : '保存失败';
     }
   }
 
@@ -132,8 +141,9 @@ export class ExportDownload {
     try {
       await opener.open(this.filenameValue);
       this.stageValue = 'opened';
+      this.errorValue = '';
     } catch (error) {
-      this.recordFailure(error);
+      this.errorValue = error instanceof Error ? error.message : '打开失败';
     }
   }
 
@@ -158,6 +168,7 @@ export class ExportDownload {
     }
     this.bytesValue = response.bytes;
     this.filenameValue = filename;
+    this.requestIdValue = response.requestId ?? '';
     this.byteLengthValue = response.bytes.byteLength;
     this.errorValue = '';
   }

@@ -44,7 +44,11 @@ public final class DocxRenderer {
         }
     }
 
-    public record Layout(String title, List<Section> sections) {
+    public record Layout(String title, List<Section> sections, boolean separateSectionsWithBlankLine) {
+        public Layout(String title, List<Section> sections) {
+            this(title, sections, false);
+        }
+
         public Layout {
             validateText(title);
             Objects.requireNonNull(sections, "sections");
@@ -106,6 +110,9 @@ public final class DocxRenderer {
             xml.writeStartElement("w", "body", WORD_NS);
             paragraph(xml, layout.title(), true);
             for (Section section : layout.sections()) {
+                if (layout.separateSectionsWithBlankLine()) {
+                    paragraph(xml, "", false);
+                }
                 paragraph(xml, section.heading(), true);
                 paragraph(xml, version.sections().get(section.key()), false);
             }

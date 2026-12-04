@@ -37,7 +37,13 @@ public final class D01ExportController {
 
     /** Explicit deployment wiring supplied by the responsible modules. */
     public record Backend(JdbcSessionService.Connections connections, JdbcDocumentAuthorization authorization,
-                          D01ExportVersions versions, TemplatePublicationStore templates, ExportEventRecorder recorder) {
+                          D01ExportVersions versions, TemplatePublicationStore templates, ExportEventRecorder recorder,
+                          java.nio.file.Path courtTemplateDirectory) {
+        public Backend(JdbcSessionService.Connections connections, JdbcDocumentAuthorization authorization,
+                       D01ExportVersions versions, TemplatePublicationStore templates, ExportEventRecorder recorder) {
+            this(connections, authorization, versions, templates, recorder, null);
+        }
+
         public Backend {
             Objects.requireNonNull(connections);
             Objects.requireNonNull(authorization);
@@ -99,7 +105,8 @@ public final class D01ExportController {
             }
             var source = new JdbcD01ExportSource(configured.connections(), configured.authorization(),
                     configured.versions(), configured.templates(), token);
-            var export = new SpecifiedVersionExport(source, configured.recorder(), Clock.systemUTC());
+            var export = new SpecifiedVersionExport(source, configured.recorder(), Clock.systemUTC(),
+                    configured.courtTemplateDirectory());
             decision = export.write(document, version, requestId, (number, bytes) -> writeDocx(response, number, bytes));
         } catch (IOException | RuntimeException failure) {
             LOG.warn("D01 export could not finish, requestId={}", requestId);

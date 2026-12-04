@@ -1,0 +1,6 @@
+@{
+    GUID = 'afacfaf4-b94b-4176-8413-fc918a18c897'
+    ModulesToImport = @('MmzProjectOperations')
+    VisibleFunctions = @('Get-MmzProjectStatus', 'Start-MmzProject', 'Restart-MmzProject',
+        'Get-MmzReleaseReceipt', 'Publish-MmzTemplate')
+}

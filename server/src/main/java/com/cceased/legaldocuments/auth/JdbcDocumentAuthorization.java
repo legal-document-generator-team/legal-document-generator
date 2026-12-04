@@ -106,8 +106,24 @@ public final class JdbcDocumentAuthorization {
         sessions.insertInitialCreatorGrants(connection, documentId, token);
     }
 
+    /** For the task executor only. Session and actor IDs are loaded from the persisted task. */
+    public Decision authorizeRecordedGeneration(Connection connection, UUID sessionId, UUID actorId,
+                                                 UUID documentId) throws SQLException {
+        try {
+            var principal = sessions.authenticateRecordedSession(connection, sessionId, actorId);
+            return policy.authorize(currentAccess(connection, principal, documentId),
+                    documentId, Operation.GENERATE, null);
+        } catch (JdbcSessionService.Rejected rejected) {
+            return Decision.UNAUTHENTICATED;
+        }
+    }
+
     private Access currentAccess(Connection connection, String token, UUID documentId) throws SQLException {
-        JdbcSessionService.Principal principal = sessions.authenticate(connection, token);
+        return currentAccess(connection, sessions.authenticate(connection, token), documentId);
+    }
+
+    private Access currentAccess(Connection connection, JdbcSessionService.Principal principal, UUID documentId)
+            throws SQLException {
         if (documentId == null) return null;
         // The common DOCUMENT row coordinates grant changes with protected business writes.
         try (PreparedStatement statement = connection.prepareStatement("SELECT id FROM DOCUMENT WHERE id=? FOR UPDATE")) {
