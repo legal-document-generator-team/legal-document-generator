@@ -6,9 +6,17 @@
 ## 2026-12-04 MVP-3 V3 项目联调
 
 - 按 D-36 冻结 D01、D09、D10 项目范围。关联 [V3-AC01～14](../00-project/requirements-traceability.md#v3-项目验收映射)、T09/T11/T12/T14/T15/T16/T30。注册、三条生成路径、草稿栏目的持久化、显式送审、版本历史、指定版导出使用正式入口。
-- Maven 离线 verify 在配置受控 D01 候选资产后执行，310 项通过、0 项跳过，服务端 JAR 构建通过。鸿蒙 Node 测试 171 项通过，ArkTS 离线构建产出未签名 HAP。三类配置驱动的预览、人工编辑、审批、冻结正文和 DOCX 回读使用虚构数据验证。模拟模型测试单独计入组件验证。
+- Maven 离线 verify 在配置受控 D01 候选资产后执行，311 项通过、0 项跳过，服务端 JAR 构建通过，覆盖 D-37 与 D01 v2 修复。鸿蒙 Node 测试 171 项通过，ArkTS 离线构建产出未签名 HAP。三类配置驱动的预览、人工编辑、审批、冻结正文和 DOCX 回读使用虚构数据验证。模拟模型测试单独计入组件验证。
 - 本机隔离 MySQL 8.4.13 使用独立数据目录和 Windows 共享内存连接执行 V1～V7，写入一条虚构停用账号，备份到独立库恢复，再把源测试库升级到 V8。新增 `draft_sections_json`、两项 CHECK 约束和源库及恢复库的虚构账号均已回读。V7 备份 SHA-256 为 `daaaee1a703bba3122da046e1324ce198f7763df726441a434997eafbcc495a3`。本轮实库演练通过 SQL 客户端验证迁移内容，Mmz 上的 Flyway 验证及部署单独留证。
-- D01 密文包已核对 SHA-256，Issue 附件页面连接超时，收件、可信登记、法院版发布及 8445 切换仍待回执。D09、D10 为工程候选配置，正式 Word 版式和对应专业核验待完成。当前 HDC 未枚举到设备，真实模型调用 0 次。 [D01 运维与材料交接](https://github.com/legal-document-generator-team/legal-document-generator/issues/60)
+- D-37 已登记三类非商业发布的 `projectApprovalReference` 与 `PROJECT_APPROVAL:` 审计形式。发布测试覆盖 D01、D09、D10 放行，D02 仅凭项目批准拒绝、原专业审核路径保留，以及账号或摘要不符拒绝。D09、D10 的正式 Word 版式和各版受控登记仍待完成。当前 HDC 未枚举到设备，真实模型调用 0 次。 [决策记录](../00-project/decisions-pending.md#已确认事项)
+
+## 2026-12-04 D01 法院版式与密文交接
+
+- 受控交付改用私有 Issue 五段密文。v1 已回读重组并核验 SHA-256，交付记录保留。Word 复核发现 v1 前两张表各缺一个未选当事人类型行，正式启用已暂停。 [v1 密文交付](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7401832856) · [v1 暂停记录](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7401880220)
+- v2 五段已回读，重组为 155,375 字节，SHA-256 为 `eec94f6bc8e69a37c292653d18b07a88699c136d74775042cb2ffed80160b51f`。 [第 1 段](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7410540045) · [第 2 段](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7410540837) · [第 3 段](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7410542230) · [第 4 段](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7410543046) · [第 5 段](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7410543949) · [v2 收件与切换清单](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7410584563)
+- v2 模板 UUID 为 `fc5609c3-8eb5-5549-b66e-f3ab46e2b895`，DOCX 资源 SHA-256 为 `015b20831bcbe09bb0ee466ee55076c6fb57470357843960682f1767d0039b39`，Java 规范化配置 SHA-256 为 `047346a6969053c4099603cf74e8bcc746f66c47e78494315e8188735e6ba162`。D01 继续按 D-33 逐版登记。
+- Word 逐页比对法院下载原件和虚构普通件，均为 A4、6 页、6 张表。核对栏目、合并单元格、勾选项、签署区及跨页。长文本多当事人样例为 9 页、6 张表。普通件的本机 HTTPS 下载和直接导出 SHA-256 均为 `ae101ca26b9fd0fef04dc2f692b201e06edd0c644ccc5b6359c5b04415501c60`。修复基于 V7，提交 `07461b5bc819090746f1c352f9ffc0a99d069101`，Maven 离线 verify 309 项通过、0 跳过。 [V7 排版 PR #66](https://github.com/legal-document-generator-team/legal-document-generator/pull/66)
+- Mmz 最近主机预检显示项目 MySQL 13306 和 8445 均未监听，远程运维入口尚未启用。当前机器复测 8445 和 5986 均不可达。Mmz 收件解密、V7 恢复读回、可信登记、发布审计请求 ID、8445 实际运行提交、回退验证及 MatePad/WPS 验收均待主机侧回执。 [主机预检](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7401090894) · [受控回执入口](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7410584563)
 
 ## Mmz 共享运维入口验收
 
