@@ -19,7 +19,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** One deployment-supplied, immutable D01 approval and its exact publication candidate. */
+/** One deployment-supplied immutable approval and its exact publication candidate. */
 public final class D01PublicationRegistration implements ApprovalPolicy {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -35,7 +35,8 @@ public final class D01PublicationRegistration implements ApprovalPolicy {
     private final TemplateConfiguration configuration;
     private final ApprovalEvidence evidence;
 
-    private D01PublicationRegistration(RegistryFile file, UUID selectedVersionId) throws IOException {
+    private D01PublicationRegistration(RegistryFile file, UUID selectedVersionId, boolean projectPublication)
+            throws IOException {
         configuration = new TemplateConfigLoader().load(
                 new ByteArrayInputStream(JSON.writeValueAsBytes(file.configuration())));
         publisherAccountId = file.publisherAccountId();
@@ -43,22 +44,32 @@ public final class D01PublicationRegistration implements ApprovalPolicy {
                 configuration.templateId(), configuration.versionNo(), file.configurationDigest(),
                 file.configurationReference(), file.approvedBy(), Instant.parse(file.approvedAt()),
                 file.professionalReviewReference(), file.projectApprovalReference());
-        if (publisherAccountId == null || !"D01".equals(configuration.documentType())
+        boolean d01 = "D01".equals(configuration.documentType());
+        if (publisherAccountId == null || (!d01 && (!projectPublication || file.professionalReviewReference() == null))
                 || !selectedVersionId.equals(evidence.templateVersionId())
                 || evidence.approvedAt().isAfter(Instant.now())
                 || !evidence.configurationDigest().equals(
                         JdbcTemplatePublicationService.configurationDigest(configuration))
                 || !evidence.auditReference().matches("[\\x21-\\x7E]{1,255}")) {
-            throw new IllegalArgumentException("Invalid D01 publication registration");
+            throw new IllegalArgumentException("Invalid template publication registration");
         }
     }
 
     public static D01PublicationRegistration load(Path path, UUID selectedVersionId) {
+        return load(path, selectedVersionId, false);
+    }
+
+    static D01PublicationRegistration loadForProject(Path path, UUID selectedVersionId) {
+        return load(path, selectedVersionId, true);
+    }
+
+    private static D01PublicationRegistration load(Path path, UUID selectedVersionId, boolean projectPublication) {
         try (var input = Files.newInputStream(path)) {
-            return new D01PublicationRegistration(JSON.readValue(input, RegistryFile.class), selectedVersionId);
+            return new D01PublicationRegistration(JSON.readValue(input, RegistryFile.class), selectedVersionId,
+                    projectPublication);
         } catch (IOException | RuntimeException failure) {
             // Configuration and approval details are kept out of application logs.
-            throw new IllegalStateException("D01 publication registration is missing or invalid");
+            throw new IllegalStateException("Template publication registration is missing or invalid");
         }
     }
 
@@ -81,6 +92,6 @@ public final class D01PublicationRegistration implements ApprovalPolicy {
         return findApproval(connection, publication.templateVersionId())
                 .filter(entry -> publisherAccountId.equals(publication.publishedBy())
                         && configuration.equals(publication.configuration()))
-                .orElseThrow(() -> new SQLException("D01 publication approval does not match"));
+                .orElseThrow(() -> new SQLException("Template publication approval does not match"));
     }
 }
