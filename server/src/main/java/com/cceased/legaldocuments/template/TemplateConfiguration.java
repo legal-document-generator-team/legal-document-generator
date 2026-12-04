@@ -79,7 +79,12 @@ public record TemplateConfiguration(String templateId, String documentType, int 
     }
 
     /** The file is addressed by digest within the deployment's approved template directory. */
-    public record CourtForm(String sha256, List<String> slots, List<CourtField> fields) {
+    public record CourtForm(String sha256, List<String> slots, List<CourtField> fields,
+                            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean preservePartyTypeRows) {
+        public CourtForm(String sha256, List<String> slots, List<CourtField> fields) {
+            this(sha256, slots, fields, null);
+        }
+
         public CourtForm {
             if (sha256 == null || !sha256.matches("[0-9a-f]{64}") || slots == null || slots.isEmpty()
                     || !slots.stream().allMatch(slot -> slot != null && slot.matches(

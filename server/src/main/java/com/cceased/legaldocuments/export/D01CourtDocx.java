@@ -133,7 +133,13 @@ final class D01CourtDocx {
                             case "organization" -> other;
                             default -> throw new IOException("Invalid court party kind");
                         };
-                        insertCopy(row, variant, values, item, labels, filled);
+                        if (Boolean.TRUE.equals(form.preservePartyTypeRows())) {
+                            JsonNode blank = JsonNodeFactory.instance.missingNode();
+                            insertCopy(row, row, values, variant == row ? item : blank, labels, filled);
+                            insertCopy(row, other, values, variant == other ? item : blank, labels, filled);
+                        } else {
+                            insertCopy(row, variant, values, item, labels, filled);
+                        }
                     }
                     if (!people.isEmpty()) {
                         other.getParentNode().removeChild(other);
