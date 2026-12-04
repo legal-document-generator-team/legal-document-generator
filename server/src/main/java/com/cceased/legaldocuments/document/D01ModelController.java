@@ -34,6 +34,14 @@ final class D01ModelController {
                 Kind.EXTRACT, documentId, versionId, expected, null, null, null, key)));
     }
 
+    @PostMapping(VERSION + "/generation-previews")
+    ResponseEntity<?> templatePreview(HttpServletRequest request, @PathVariable UUID documentId,
+                                      @PathVariable UUID versionId) {
+        String token = bearer(request);
+        JsonNode data = body(request, Set.of("expectedRevision", "snapshotId"));
+        return ok(200, tasks.templatePreview(token, documentId, versionId, revision(data), uuid(data, "snapshotId")));
+    }
+
     @PostMapping(VERSION + "/generation-tasks")
     ResponseEntity<?> generate(HttpServletRequest request, @PathVariable UUID documentId, @PathVariable UUID versionId) {
         return generate(request, documentId, versionId, null);
@@ -44,9 +52,12 @@ final class D01ModelController {
                                @PathVariable UUID taskId) {
         String token = bearer(request);
         String key = idempotency(request);
-        JsonNode data = body(request, Set.of("expectedRevision", "snapshotId", "reviewerId"));
-        var result = tasks.submit(token, new D01ModelTasks.Submission(Kind.GENERATE, documentId, versionId,
-                revision(data), uuid(data, "snapshotId"), uuid(data, "reviewerId"), taskId, key));
+        JsonNode data = body(request, Set.of("expectedRevision", "snapshotId", "reviewerId", "mode"));
+        boolean preview = data.has("mode");
+        if (preview && (!"PREVIEW".equals(data.path("mode").asString()) || data.has("reviewerId"))) throw invalid();
+        var result = tasks.submit(token, new D01ModelTasks.Submission(preview ? Kind.PREVIEW : Kind.GENERATE,
+                documentId, versionId, revision(data), uuid(data, "snapshotId"),
+                preview ? null : uuid(data, "reviewerId"), taskId, key));
         return submission(result);
     }
 
@@ -74,7 +85,7 @@ final class D01ModelController {
         data.put("taskId", task.id());
         data.put("kind", task.kind());
         data.put("status", task.status());
-        if (task.kind() == Kind.EXTRACT) data.put("sourceRevision", task.sourceRevision());
+        if (task.kind() != Kind.GENERATE) data.put("sourceRevision", task.sourceRevision());
         return data;
     }
 

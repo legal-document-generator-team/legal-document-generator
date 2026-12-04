@@ -11,7 +11,11 @@ import tools.jackson.databind.json.JsonMapper;
 final class D01ModelTaskStore {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    enum Kind { EXTRACT, GENERATE }
+    enum Kind {
+        EXTRACT, GENERATE, PREVIEW;
+
+        boolean usesSnapshot() { return this != EXTRACT; }
+    }
     enum Status {
         QUEUED, RUNNING, SUCCEEDED, FAILED, TIMED_OUT;
         boolean active() { return this == QUEUED || this == RUNNING; }
@@ -63,7 +67,7 @@ final class D01ModelTaskStore {
                 """, task.id(), task.versionId(), task.actorId(), task.sessionId(), task.reviewerId(),
                 task.snapshotId(), previous, task.kind(), key, task.digest(), task.sourceRevision(), task.input(),
                 task.model(), task.deployment());
-        if (task.kind() == Kind.GENERATE) {
+        if (task.kind().usesSnapshot()) {
             change(connection, """
                     UPDATE DOCUMENT_VERSION SET active_generation_task_id=?
                     WHERE id=? AND active_generation_task_id IS NULL

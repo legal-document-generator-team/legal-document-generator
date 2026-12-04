@@ -35,6 +35,11 @@ public final class SessionController {
         handle(request, response);
     }
 
+    @PostMapping("/api/v1/accounts")
+    public void register(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        handle(request, response);
+    }
+
     @DeleteMapping("/api/v1/sessions/current")
     public void logout(HttpServletRequest request, HttpServletResponse response) throws IOException {
         handle(request, response);
@@ -53,15 +58,16 @@ public final class SessionController {
         JdbcSessionService service = services.getIfAvailable();
         String path = request.getRequestURI();
         boolean login = request.getMethod().equals("POST") && path.equals("/api/v1/sessions");
+        boolean register = request.getMethod().equals("POST") && path.equals("/api/v1/accounts");
         boolean logout = request.getMethod().equals("DELETE") && path.equals("/api/v1/sessions/current");
         boolean me = request.getMethod().equals("GET") && path.equals("/api/v1/me");
         // Do not trust X-Forwarded-Proto or open other routes just because a token is valid.
-        if (service == null || !request.isSecure() || (!login && !logout && !me)) {
+        if (service == null || !request.isSecure() || (!login && !register && !logout && !me)) {
             error(response, requestId, 401, "UNAUTHENTICATED", "Authentication required");
             return;
         }
         try {
-            if (login) {
+            if (login || register) {
                 String contentType = request.getContentType();
                 if (contentType == null || !contentType.split(";", 2)[0].trim().equalsIgnoreCase("application/json")) {
                     error(response, requestId, 400, "INVALID_REQUEST", "JSON credentials required");
@@ -73,14 +79,32 @@ public final class SessionController {
                     error(response, requestId, 400, "INVALID_REQUEST", "Invalid request");
                     return;
                 }
-                var input = json.readTree(body);
-                Arrays.fill(body, (byte) 0);
+                tools.jackson.databind.JsonNode input;
+                try { input = json.readTree(body); }
+                finally { Arrays.fill(body, (byte) 0); }
                 if (input == null || !input.isObject() || !input.path("loginName").isString()
                         || !input.path("password").isString()) {
                     error(response, requestId, 400, "INVALID_REQUEST", "Credentials required");
                     return;
                 }
                 char[] password = input.path("password").asString().toCharArray();
+                if (register) {
+                    try {
+                        if (!input.propertyNames().equals(java.util.Set.of("loginName", "password"))) {
+                            throw new IllegalArgumentException("Invalid registration fields");
+                        }
+                        service.register(input.path("loginName").asString(), password);
+                    } catch (IllegalArgumentException invalid) {
+                        error(response, requestId, 400, "INVALID_REQUEST", "Invalid registration credentials");
+                        return;
+                    } finally {
+                        Arrays.fill(password, '\0');
+                    }
+                    response.setStatus(202);
+                    response.getWriter().write(json.writeValueAsString(Map.of("requestId", requestId,
+                            "data", Map.of("status", "PENDING_ACTIVATION"))));
+                    return;
+                }
                 JdbcSessionService.Login result;
                 try { result = service.login(input.path("loginName").asString(), password); }
                 finally { Arrays.fill(password, '\0'); }

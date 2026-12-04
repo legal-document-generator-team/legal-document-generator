@@ -162,7 +162,8 @@ export class D01ApiDocumentGateway implements DocumentGateway, ManualReviewGatew
       versionNo: item.versionNo,
       revision: item.revision,
       status: item.status,
-      label: documentName(item.title, item.createdAt),
+      label: documentName(item.title, item.createdAt, item.documentType),
+      documentType: item.documentType,
       title: item.title,
       createdAt: item.createdAt,
       canEdit: item.canEdit,
@@ -180,7 +181,7 @@ export class D01ApiDocumentGateway implements DocumentGateway, ManualReviewGatew
         elements.push({ code: saved.code, value: saved.value, source: { kind: saved.sourceKind }, pending: saved.pending });
       }
     }
-    const detail: DocumentDetail = { factText: version.factText ?? '', elements: elements, revision: version.revision, status: version.status,
+    const detail: DocumentDetail = { factText: version.factText ?? '', elements: elements, revision: version.revision, status: version.status, body: version.body,
       versionNo: version.versionNo,
       currentSnapshotId: version.currentSnapshotId ?? undefined,
       activeGenerationTaskId: version.activeGenerationTaskId ?? undefined,

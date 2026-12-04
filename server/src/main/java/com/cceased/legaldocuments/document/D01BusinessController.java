@@ -63,6 +63,20 @@ final class D01BusinessController {
         return ok(200, queries.managedDocuments(bearer(request), cursor(cursor), limit(limit)));
     }
 
+    @GetMapping("/documents/{documentId}/versions")
+    ResponseEntity<?> history(HttpServletRequest request, @PathVariable UUID documentId,
+                              @RequestParam(defaultValue = "0") int beforeVersion) {
+        if (beforeVersion < 0) throw invalid();
+        return ok(200, Map.of("versions", queries.history(bearer(request), documentId, beforeVersion, 20)));
+    }
+
+    @PostMapping(VERSION + "/revisions")
+    ResponseEntity<?> derive(HttpServletRequest request, @PathVariable UUID documentId, @PathVariable UUID versionId) {
+        String token = bearer(request);
+        long expected = revision(body(request, Set.of("expectedRevision")));
+        return ok(200, drafts.derive(token, documentId, versionId, expected));
+    }
+
     @GetMapping(VERSION)
     ResponseEntity<?> read(HttpServletRequest request, @PathVariable UUID documentId, @PathVariable UUID versionId) {
         return ok(200, drafts.readVersion(bearer(request), documentId, versionId));
@@ -98,7 +112,7 @@ final class D01BusinessController {
     @PatchMapping(VERSION + "/draft")
     ResponseEntity<?> save(HttpServletRequest request, @PathVariable UUID documentId, @PathVariable UUID versionId) {
         String token = bearer(request);
-        var patch = DraftPatchParser.parse(body(request, Set.of("expectedRevision", "factText", "elements", "manualBody")));
+        var patch = DraftPatchParser.parse(body(request, Set.of("expectedRevision", "factText", "elements", "manualBody", "draftSections", "draftSnapshotId")));
         var saved = drafts.saveDraft(token, documentId, versionId, patch);
         return ok(200, Map.of("versionId", saved.versionId(), "revision", saved.revision(), "status", saved.status()));
     }

@@ -30,7 +30,7 @@ class D01ModelClientTest {
             var supplied = json.readTree(request.path("messages").path(1).path("content").asString());
             assertEquals("虚构原文", supplied.path("input").asString());
             assertEquals(fields, supplied.path("keys").valueStream().map(field -> field.asString()).toList());
-            assertEquals(4, client.calls());
+            assertEquals(4, client.callsFor("D01"));
         }
     }
 

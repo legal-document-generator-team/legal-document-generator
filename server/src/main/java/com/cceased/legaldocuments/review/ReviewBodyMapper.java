@@ -16,6 +16,12 @@ public interface ReviewBodyMapper {
     Map<String, String> map(Connection connection, UUID templateVersionId, ArrayNode elements)
             throws SQLException;
 
+    default Map<String, JsonNode> withDraftSections(Connection connection, UUID templateVersionId,
+                                                   ArrayNode elements, tools.jackson.databind.node.ObjectNode edits)
+            throws SQLException {
+        throw new SQLException("Draft section mapping is unavailable");
+    }
+
     default Map<String, JsonNode> structured(Connection connection, UUID templateVersionId, ArrayNode elements)
             throws SQLException {
         return Map.of();

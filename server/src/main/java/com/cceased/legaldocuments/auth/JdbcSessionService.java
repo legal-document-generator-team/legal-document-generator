@@ -48,6 +48,28 @@ public final class JdbcSessionService {
         this.clock = Objects.requireNonNull(clock);
     }
 
+    /** Self-registration only creates an account awaiting activation, with no roles or session. */
+    public void register(String loginName, char[] password) {
+        if (loginName.isBlank() || !loginName.equals(loginName.strip()) || loginName.length() > 128
+                || loginName.codePoints().anyMatch(Character::isISOControl)
+                || password.length < 12 || password.length > 256) {
+            throw new IllegalArgumentException("Invalid registration credentials");
+        }
+        String hash = PasswordHash.create(password);
+        try (Connection connection = connections.open();
+             PreparedStatement insert = connection.prepareStatement(
+                     "INSERT INTO USER_ACCOUNT (id,login_name,password_hash,status) VALUES (?,?,?,'DISABLED')")) {
+            insert.setString(1, UUID.randomUUID().toString());
+            insert.setString(2, loginName);
+            insert.setString(3, hash);
+            insert.executeUpdate();
+        } catch (SQLException failure) {
+            // An existing name yields the same outward response and never changes the account.
+            if ("23505".equals(failure.getSQLState()) || failure.getErrorCode() == 1062) return;
+            throw new Unavailable();
+        }
+    }
+
     public Login login(String loginName, char[] password) {
         Account observed;
         try (Connection c = connections.open()) {

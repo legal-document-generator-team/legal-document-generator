@@ -38,7 +38,7 @@ export class ExportFailure extends Error {
 export const DOCX_CONTENT_TYPE: string =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-const FILENAME_PATTERN = /^D01-v[1-9][0-9]*\.docx$/;
+const FILENAME_PATTERN = /^D(?:01|09|10)-v[1-9][0-9]*\.docx$/;
 
 export function parseAttachmentFilename(contentDisposition: string): string {
   const match = /filename="([^"]+)"/.exec(contentDisposition);

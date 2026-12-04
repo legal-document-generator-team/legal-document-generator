@@ -1,0 +1,67 @@
+{
+  "templateId": "urban-home-lease",
+  "documentType": "D10",
+  "versionNo": 1,
+  "source": "国家市场监督管理总局《城镇房屋租赁合同》GF-2025-2614 https://htsfwb.samr.gov.cn/View?id=2340996b-882d-47a4-b74d-c30784628737",
+  "applicability": "城镇居住用途整租工程候选，模板使用、适用范围及条款须经同版本核验后发布。",
+  "fields": [
+    {
+      "key": "lessor",
+      "required": true
+    },
+    {
+      "key": "lessee",
+      "required": true
+    },
+    {
+      "key": "dwelling",
+      "required": true
+    },
+    {
+      "key": "term",
+      "required": true
+    },
+    {
+      "key": "rent",
+      "required": true
+    },
+    {
+      "key": "deposit",
+      "required": false
+    },
+    {
+      "key": "handover",
+      "required": true
+    },
+    {
+      "key": "additionalTerms",
+      "required": false
+    }
+  ],
+  "sections": [
+    "lessor",
+    "lessee",
+    "dwelling",
+    "term",
+    "rent",
+    "deposit",
+    "handover",
+    "additionalTerms",
+    "signature"
+  ],
+  "layout": {
+    "title": "城镇住房租赁合同",
+    "headings": {
+      "lessor": "出租人",
+      "lessee": "承租人",
+      "dwelling": "租赁房屋及居住用途",
+      "term": "租赁起止日期",
+      "rent": "租金与付款方式",
+      "deposit": "押金约定",
+      "handover": "交付及返还约定",
+      "additionalTerms": "已约定的其他事项",
+      "signature": "签署位置"
+    },
+    "narrativeSection": "additionalTerms"
+  }
+}

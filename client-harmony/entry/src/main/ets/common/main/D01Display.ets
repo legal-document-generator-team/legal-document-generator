@@ -1,5 +1,13 @@
 export const D01_NAME: string = '民间借贷纠纷民事起诉状';
 
+export function documentTypeLabel(type: string): string {
+  switch (type) {
+    case 'D09': return '工业品买卖合同';
+    case 'D10': return '城镇住房租赁合同';
+    default: return D01_NAME;
+  }
+}
+
 export function displayTime(value: string | null | undefined): string {
   if (value === undefined || value === null) return '';
   const time = new Date(value);
@@ -12,11 +20,12 @@ function two(value: number): string {
   return value.toString().padStart(2, '0');
 }
 
-export function documentName(title?: string | null, createdAt?: string | null): string {
+export function documentName(title?: string | null, createdAt?: string | null, documentType: string = 'D01'): string {
   const name = title?.trim() ?? '';
   if (name !== '') return name;
   const time = displayTime(createdAt);
-  return time === '' ? D01_NAME : D01_NAME + ' · ' + time;
+  const typeName = documentTypeLabel(documentType);
+  return time === '' ? typeName : typeName + ' · ' + time;
 }
 
 export function versionLabel(versionNo: number): string {
@@ -67,6 +76,20 @@ export function elementLabel(code: string): string {
     case 'claimAmount': return '请求金额';
     case 'facts': return '事实与理由';
     case 'evidence': return '证据';
+    case 'seller': return '出卖人';
+    case 'buyer': return '买受人';
+    case 'goods': return '标的物、规格与数量';
+    case 'price': return '价款及支付约定';
+    case 'delivery': return '交付方式、地点及时间';
+    case 'inspection': return '质量要求及验收';
+    case 'lessor': return '出租人';
+    case 'lessee': return '承租人';
+    case 'dwelling': return '租赁房屋及居住用途';
+    case 'term': return '租赁起止日期';
+    case 'rent': return '租金与付款方式';
+    case 'deposit': return '押金约定';
+    case 'handover': return '交付及返还约定';
+    case 'additionalTerms': return '已约定的其他事项';
     case 'signature': return '具状人及日期';
     case 'preservation.court': return '曾办理诉前保全的法院';
     default: return '补充信息';

@@ -1,6 +1,8 @@
 import { util } from '@kit.ArkTS';
 import { ApiFailure, DocumentApi } from '../../common/main/DocumentApi';
-import type { CourtField, CourtInput, ReviewerChoice } from '../../common/main/DocumentApi';
+import type { CourtField, CourtInput } from '../../common/main/DocumentApi';
+import type { CandidateElement } from '../../common/main/ElementReviewModel';
+import { GenerationPreviewEditor } from './GenerationPreviewEditor';
 import { appliesToCourtField, courtFieldPath, encodeCourtFields } from '../../common/main/CourtFormDraft';
 
 interface CourtGroup {
@@ -51,11 +53,12 @@ export struct D01CourtFormEditor {
   @State private revision: number = 0;
   @State private snapshot: string = '';
   @State private dirty: boolean = false;
-  @State private reviewers: ReviewerChoice[] = [];
-  @State private reviewer: string = '';
   @State private generationTask: string = '';
-  @State private generationStatus: string = '';
-  private generationKey: string = '';
+  @State private previewBusy: boolean = false;
+  @State private factText: string = '';
+  @State private extractionTask: string = '';
+  @State private candidates: CandidateElement[] = [];
+  private extractionKey: string = '';
 
   aboutToAppear(): void {
     this.load();
@@ -84,6 +87,7 @@ export struct D01CourtFormEditor {
         return;
       }
       this.generationTask = version.activeGenerationTaskId ?? '';
+      this.factText = version.factText ?? '';
       const form = await this.api.courtFormFields(this.documentId, this.versionId);
       this.fields = form.fields;
       this.inputs = form.inputs;
@@ -94,11 +98,6 @@ export struct D01CourtFormEditor {
       }
       this.dirty = false;
       this.ready = this.fields.length > 0;
-      if (this.generationTask !== '') {
-        await this.readGenerationStatus();
-      } else if (this.snapshot !== '' && this.canGenerate) {
-        await this.loadReviewers();
-      }
     });
   }
 
@@ -121,17 +120,44 @@ export struct D01CourtFormEditor {
     });
   }
 
-  private async loadReviewers(): Promise<void> {
-    if (this.api === null) return;
-    let cursor = '';
-    const result: ReviewerChoice[] = [];
-    do {
-      const page = await this.api.listReviewers(this.documentId, cursor);
-      for (const reviewer of page.reviewers) result.push(reviewer);
-      if (page.nextCursor !== null && page.nextCursor === cursor) throw new Error('审核人列表无法继续读取');
-      cursor = page.nextCursor ?? '';
-    } while (cursor !== '');
-    this.reviewers = result;
+  private async extract(): Promise<void> {
+    await this.act(async () => {
+      const api = this.api;
+      if (api === null) return;
+      if (this.extractionTask === '') {
+        if (this.extractionKey === '') {
+          const saved = await api.patchDraft(this.documentId, this.versionId, { factText: this.factText }, this.revision);
+          this.revision = saved.revision;
+          this.snapshot = '';
+          this.extractionKey = util.generateRandomUUID(true);
+        }
+        this.extractionTask = await api.createExtractionTask(
+          this.documentId, this.versionId, this.revision, this.extractionKey);
+      }
+      try {
+        const candidates = await api.getExtractionResult(this.extractionTask, this.revision);
+        if (candidates === null) {
+          this.message = '正在提取，请刷新提取结果。';
+          return;
+        }
+        this.candidates = candidates.filter((item: CandidateElement): boolean => item.value.trim() !== '');
+        this.message = this.candidates.length === 0 ? '没有可应用的提取结果，请继续手动填写。' : '请核对提取结果。';
+      } catch (error) {
+        if (error instanceof ApiFailure && error.status === 200) {
+          this.message = '提取未完成，请重试或手动填写。';
+        } else {
+          if (error instanceof Error) throw error;
+          throw new Error('暂时无法读取提取结果');
+        }
+      }
+      this.extractionTask = '';
+      this.extractionKey = '';
+    });
+  }
+
+  private acceptCandidate(candidate: CandidateElement): void {
+    if (this.read(candidate.code) === '') this.change(candidate.code, candidate.value);
+    this.candidates = this.candidates.filter((item: CandidateElement): boolean => item.code !== candidate.code);
   }
 
   private read(path: string): string {
@@ -139,13 +165,10 @@ export struct D01CourtFormEditor {
   }
 
   private change(path: string, value: string): void {
-    if (this.generationTask !== '') return;
+    if (this.previewBusy || this.generationTask !== '') return;
     this.inputs = this.inputs.filter((input: CourtInput) => input.path !== path).concat([{ path, value }]);
     this.dirty = true;
     this.problems = [];
-    this.generationKey = '';
-    this.generationTask = '';
-    this.generationStatus = '';
   }
 
   private toggle(path: string, option: string, checked: boolean): void {
@@ -178,7 +201,7 @@ export struct D01CourtFormEditor {
   }
 
   private deleteRow(path: string, row: number): void {
-    if (this.generationTask !== '') return;
+    if (this.previewBusy || this.generationTask !== '') return;
     const prefix = path + '.';
     const removedId = this.read(prefix + row.toString() + '.id');
     const result: CourtInput[] = [];
@@ -240,44 +263,8 @@ export struct D01CourtFormEditor {
         this.snapshot = confirmed.snapshotId;
         this.revision = confirmed.revision ?? this.revision;
       }
-      if (this.canGenerate) await this.loadReviewers();
       this.message = '表单已确认';
     });
-  }
-
-  private async submit(generate: boolean): Promise<void> {
-    await this.act(async () => {
-      if (this.api === null) return;
-      if (!generate) {
-        await this.api.submitForReview(this.documentId, this.versionId, {
-          expectedRevision: this.revision, snapshotId: this.snapshot, reviewerId: this.reviewer
-        });
-        this.submitted();
-        return;
-      }
-      if (this.generationTask === '') {
-        if (this.generationKey === '') this.generationKey = util.generateRandomUUID(true);
-        const created = await this.api.createGenerationTask(this.documentId, this.versionId, {
-          expectedRevision: this.revision, snapshotId: this.snapshot, reviewerId: this.reviewer
-        }, this.generationKey);
-        this.generationTask = created.taskId;
-      }
-      await this.readGenerationStatus();
-    });
-  }
-
-  private async readGenerationStatus(): Promise<void> {
-    if (this.api === null || this.generationTask === '') return;
-    const task = await this.api.getTaskStatus(this.generationTask);
-    this.generationStatus = task.status;
-    if (task.status === 'SUCCEEDED') {
-      this.submitted();
-    } else if (task.status === 'FAILED' || task.status === 'TIMED_OUT') {
-      this.message = task.failureCode ?? '生成未完成，可以改为人工送审';
-      this.generationTask = '';
-      this.generationKey = '';
-      if (this.canGenerate && this.snapshot !== '') await this.loadReviewers();
-    }
   }
 
   @Builder
@@ -372,40 +359,47 @@ export struct D01CourtFormEditor {
           Text('旧版第 ' + this.sourceVersion.toString() + ' 版').fontWeight(FontWeight.Medium)
           Text(this.source).fontSize(14)
         }
+        if (this.canGenerate && this.canEdit && this.snapshot === '' && this.generationTask === '') {
+          Text('从案件描述提取信息').fontSize(16).fontWeight(FontWeight.Medium)
+          TextArea({ text: this.factText, placeholder: '输入用于联调的虚构或已脱敏案件描述' }).height(96)
+            .enabled(!this.busy && this.extractionTask === '').onChange((value: string) => {
+              this.factText = value;
+              this.candidates = [];
+              this.extractionKey = '';
+            })
+          Button(this.extractionTask === '' ? '提取案件信息' : '刷新提取结果')
+            .enabled(!this.busy && this.factText.trim() !== '').onClick(() => { this.extract(); })
+          ForEach(this.candidates, (candidate: CandidateElement) => {
+            Column({ space: 5 }) {
+              Text(this.fields.find((field: CourtField): boolean => field.path === candidate.code)?.label ?? '案件要素')
+              Text(candidate.value)
+              Button('采用此项').enabled(!this.busy && this.read(candidate.code) === '')
+                .onClick(() => { this.acceptCandidate(candidate); })
+            }.width('100%').alignItems(HorizontalAlign.Start)
+          }, (candidate: CandidateElement): string => candidate.code)
+        }
         ForEach(GROUPS.filter((group: CourtGroup) => group.path !== 'parties.agents' ||
           this.read('parties.agentPresence') === '有'), (group: CourtGroup) => {
           this.groupPanel(group)
         }, (group: CourtGroup) => group.path)
         if (this.canEdit) {
           Row({ space: 8 }) {
-            Button('保存草稿').enabled(!this.busy && this.generationTask === '').onClick(() => { this.save(false); })
-            Button('校验并确认').enabled(!this.busy && this.generationTask === '').onClick(() => { this.save(true); })
+            Button('保存草稿').enabled(!this.busy && this.generationTask === '' && this.extractionTask === '' && !this.previewBusy).onClick(() => { this.save(false); })
+            Button('校验并确认').enabled(!this.busy && this.generationTask === '' && this.extractionTask === '' && !this.previewBusy).onClick(() => { this.save(true); })
           }
         }
         if (this.problems.length > 0) Text('请核对 ' + this.problems.join('、')).fontColor(Color.Red)
-        if (this.generationTask !== '') {
-          Button('刷新生成状态').enabled(!this.busy)
-            .onClick(() => { this.act(async () => { await this.readGenerationStatus(); }); })
-        } else if (this.canGenerate && this.snapshot !== '' && !this.dirty) {
-          Text('选择审核人').fontWeight(FontWeight.Medium)
-          ForEach(this.reviewers, (item: ReviewerChoice) => {
-            Row({ space: 6 }) {
-              Radio({ value: item.reviewerId, group: 'd01-court-reviewers' })
-                .checked(this.reviewer === item.reviewerId)
-                .onChange((selected: boolean) => { if (selected) this.reviewer = item.reviewerId; })
-              Text(item.displayName)
-            }
-          }, (item: ReviewerChoice) => item.reviewerId)
-          Row({ space: 6 }) {
-            if (this.canEdit) {
-              Button('人工送审').enabled(!this.busy && this.reviewer !== '')
-                .onClick(() => { this.submit(false); })
-            }
-            Button('生成并送审')
-              .enabled(!this.busy && this.reviewer !== '').onClick(() => { this.submit(true); })
-          }
+        if (this.canGenerate && this.snapshot !== '' && !this.dirty) {
+          GenerationPreviewEditor({ api: this.api, documentId: this.documentId, versionId: this.versionId,
+            sourceRevision: this.revision, snapshotId: this.snapshot, activeTask: this.generationTask,
+            canEdit: this.canEdit,
+            savedRevision: (revision: number) => { this.revision = revision; },
+            activity: (busy: boolean, pending: boolean) => {
+              this.previewBusy = busy || pending;
+              if (!this.previewBusy) this.generationTask = '';
+            },
+            submitted: this.submitted, unauthorized: this.onUnauthorized })
         }
-        if (this.generationStatus !== '') Text(this.generationStatus).fontSize(13)
       }
       if (this.message !== '') Text(this.message).fontSize(13)
     }

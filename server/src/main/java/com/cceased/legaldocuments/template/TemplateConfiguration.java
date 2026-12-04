@@ -52,6 +52,10 @@ public record TemplateConfiguration(String templateId, String documentType, int 
         sections = List.copyOf(sections);
     }
 
+    public static boolean supportsDocumentType(String documentType) {
+        return Set.of("D01", "D09", "D10").contains(documentType);
+    }
+
     public record Field(String key, boolean required) {
         public Field {
             requireNonBlank(key);
@@ -60,7 +64,11 @@ public record TemplateConfiguration(String templateId, String documentType, int 
 
     /** Headings are resolved by key. Only the configuration's sections list controls output order. */
     public record Layout(String title, Map<String, String> headings,
-                         @JsonInclude(JsonInclude.Include.NON_NULL) CourtForm courtForm) {
+                         @JsonInclude(JsonInclude.Include.NON_NULL) CourtForm courtForm,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) String narrativeSection) {
+        public Layout(String title, Map<String, String> headings, CourtForm courtForm) {
+            this(title, headings, courtForm, null);
+        }
         public Layout(String title, Map<String, String> headings) {
             this(title, headings, null);
         }
@@ -74,6 +82,9 @@ public record TemplateConfiguration(String templateId, String documentType, int 
                 requireKey(key);
                 requireText(heading);
             });
+            if (narrativeSection != null && (courtForm != null || !headings.containsKey(narrativeSection))) {
+                throw invalid();
+            }
             headings = Map.copyOf(headings);
         }
     }

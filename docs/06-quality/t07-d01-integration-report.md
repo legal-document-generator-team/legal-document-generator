@@ -2,6 +2,14 @@
 
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
+
+## 2026-12-04 MVP-3 V3 项目联调
+
+- 按 D-36 冻结 D01、D09、D10 项目范围。关联 [V3-AC01～14](../00-project/requirements-traceability.md#v3-项目验收映射)、T09/T11/T12/T14/T15/T16/T30。注册、三条生成路径、草稿栏目的持久化、显式送审、版本历史、指定版导出使用正式入口。
+- Maven 离线 verify 在配置受控 D01 候选资产后执行，310 项通过、0 项跳过，服务端 JAR 构建通过。鸿蒙 Node 测试 171 项通过，ArkTS 离线构建产出未签名 HAP。三类配置驱动的预览、人工编辑、审批、冻结正文和 DOCX 回读使用虚构数据验证。模拟模型测试单独计入组件验证。
+- 本机隔离 MySQL 8.4.13 使用独立数据目录和 Windows 共享内存连接执行 V1～V7，写入一条虚构停用账号，备份到独立库恢复，再把源测试库升级到 V8。新增 `draft_sections_json`、两项 CHECK 约束和源库及恢复库的虚构账号均已回读。V7 备份 SHA-256 为 `daaaee1a703bba3122da046e1324ce198f7763df726441a434997eafbcc495a3`。本轮实库演练通过 SQL 客户端验证迁移内容，Mmz 上的 Flyway 验证及部署单独留证。
+- D01 密文包已核对 SHA-256，Issue 附件页面连接超时，收件、可信登记、法院版发布及 8445 切换仍待回执。D09、D10 为工程候选配置，正式 Word 版式和对应专业核验待完成。当前 HDC 未枚举到设备，真实模型调用 0 次。 [D01 运维与材料交接](https://github.com/legal-document-generator-team/legal-document-generator/issues/60)
+
 ## Mmz 共享运维入口验收
 
 2026-12-04，项目决定沿用马维护的 Mmz。仓库交付手动启动、固定受控发布和可按请求 ID 对应实际操作者的会话入口。一次性授权和主机配置见[共享部署说明](../07-environment/deployment-plan.md#mmz-项目共享环境)。

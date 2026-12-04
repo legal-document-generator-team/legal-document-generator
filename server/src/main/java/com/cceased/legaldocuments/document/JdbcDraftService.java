@@ -267,7 +267,7 @@ public final class JdbcDraftService {
         var template = templates.find(connection, source.templateVersionId())
                 .orElseThrow(JdbcDraftService::notFound);
         var decision = new JdbcReviewStore().readDecisionForVersion(connection, documentId, versionId);
-        if (source.status() != DocumentVersionStatus.APPROVED || decision.isEmpty()
+        if (!"D01".equals(template.documentType()) || source.status() != DocumentVersionStatus.APPROVED || decision.isEmpty()
                 || decision.get().decision() != ReviewDecisionValue.APPROVED || template.layout().courtForm() != null) {
             throw new DocumentCommandException(Code.ILLEGAL_STATE, "Source is not an approved legacy version");
         }
@@ -291,12 +291,43 @@ public final class JdbcDraftService {
         }
     }
 
+    public record DerivedVersion(UUID versionId, int versionNo, long revision) {}
+
+    public DerivedVersion derive(String token, UUID documentId, UUID sourceId, long expectedRevision) {
+        return inTransaction(connection -> {
+            // The document authorization lock serializes new revisions for this document.
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.EDIT, null));
+            requireAllowed(authorization.authorize(connection, token, documentId, Operation.VIEW, null));
+            var source = store.lockVersion(connection, documentId, sourceId);
+            if (source == null) throw notFound();
+            if (source.revision() != expectedRevision) throw conflict();
+            if (!source.status().terminal()) {
+                throw new DocumentCommandException(Code.ILLEGAL_STATE, "A decided version is required");
+            }
+            UUID latest = store.latestVersion(connection, documentId);
+            if (!sourceId.equals(latest)) {
+                var existing = store.lockVersion(connection, documentId, latest);
+                if (sourceId.equals(existing.parentVersionId()) && existing.status().editable()) {
+                    return new DerivedVersion(existing.versionId(), existing.versionNo(), existing.revision());
+                }
+                throw conflict();
+            }
+            var snapshot = source.currentSnapshotId() == null ? null
+                    : store.readCurrentSnapshot(connection, documentId, sourceId);
+            if (source.currentSnapshotId() != null && snapshot == null) throw conflict();
+            UUID id = UUID.randomUUID();
+            store.insertRevision(connection, id, source, snapshot);
+            return new DerivedVersion(id, source.versionNo() + 1, 0);
+        });
+    }
+
     /** Applies a parsed PATCH. Omitted fields stay unchanged; elements replace the whole set. */
     public SaveResult saveDraft(String token, UUID documentId, UUID versionId,
                                 DraftPatchParser.ParsedPatch parsed) {
         Objects.requireNonNull(parsed, "parsed");
         DraftPatchMerger.DraftPatch patch = parsed.patch();
-        if (!patch.factText().present() && !patch.elements().present() && !patch.manualBody().present()) {
+        if (parsed.draftSections() == null && !patch.factText().present()
+                && !patch.elements().present() && !patch.manualBody().present()) {
             throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
         }
         return inTransaction(connection -> {
@@ -315,6 +346,25 @@ public final class JdbcDraftService {
             if (current.revision() != parsed.expectedRevision()) {
                 throw conflict();
             }
+            if (parsed.draftSections() != null) {
+                if (current.status() != DocumentVersionStatus.CONFIRMED
+                        || !parsed.draftSnapshotId().equals(current.currentSnapshotId())) {
+                    throw new DocumentCommandException(Code.ILLEGAL_STATE, "Current confirmation required");
+                }
+                var template = templates.find(connection, current.templateVersionId()).orElseThrow(JdbcDraftService::notFound);
+                String key = DraftSections.narrativeKey(template);
+                if (key == null || parsed.draftSections().size() != 1
+                        || !DraftSections.validText(parsed.draftSections().path(key))) {
+                    throw new DocumentCommandException(Code.VALIDATION_FAILED, "Draft sections are invalid");
+                }
+                if (template.layout().courtForm() != null) {
+                    DraftSections.apply(template, D01CourtContent.freeze(template, current.elements()), parsed.draftSections());
+                }
+                long revision = current.revision() + 1;
+                store.saveDraftSections(connection, versionId, parsed.draftSections());
+                store.updateState(connection, versionId, current.status(), revision);
+                return new SaveResult(versionId, current.status(), revision, true);
+            }
             requireManualBodyAllowed(connection, current, patch);
 
             DraftPatchMerger.MergeResult merged = merger.merge(current.content(), patch);
@@ -331,6 +381,9 @@ public final class JdbcDraftService {
             long revision = current.revision() + 1;
             store.updateDraft(connection, versionId, merged.draft().factText(), merged.draft().elements(),
                     merged.draft().manualBody(), status, snapshotId, revision);
+            if (merged.contentChanged() && current.draftSections() != null) {
+                store.saveDraftSections(connection, versionId, null);
+            }
             return new SaveResult(versionId, status, revision, merged.contentChanged());
         });
     }

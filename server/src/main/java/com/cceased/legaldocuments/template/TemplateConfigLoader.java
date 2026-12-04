@@ -22,7 +22,7 @@ public final class TemplateConfigLoader {
             .build();
     private static final Set<String> TEMPLATE_PROPERTIES = Set.of(
             "templateId", "documentType", "versionNo", "source", "applicability", "fields", "sections", "layout");
-    private static final Set<String> LAYOUT_PROPERTIES = Set.of("title", "headings", "courtForm");
+    private static final Set<String> LAYOUT_PROPERTIES = Set.of("title", "headings", "courtForm", "narrativeSection");
     private static final Set<String> FIELD_PROPERTIES = Set.of("key", "required");
 
     public TemplateConfiguration load(InputStream input) throws IOException {
@@ -80,7 +80,8 @@ public final class TemplateConfigLoader {
         for (var heading : node.get("headings").properties()) {
             headings.put(heading.getKey(), text(heading.getValue()));
         }
-        return new TemplateConfiguration.Layout(text(node.get("title")), headings, courtForm(node.get("courtForm")));
+        String narrative = node.has("narrativeSection") ? text(node.get("narrativeSection")) : null;
+        return new TemplateConfiguration.Layout(text(node.get("title")), headings, courtForm(node.get("courtForm")), narrative);
     }
 
     private static TemplateConfiguration.CourtForm courtForm(JsonNode node) {

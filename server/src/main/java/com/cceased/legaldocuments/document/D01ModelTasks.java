@@ -76,6 +76,35 @@ final class D01ModelTasks {
         }
     }
 
+    DraftSections.Preview templatePreview(String token, UUID documentId, UUID versionId,
+                                          long revision, UUID snapshotId) {
+        return transaction(connection -> {
+            D01BusinessQueries.requireAllowed(authorization.authorize(connection, token, documentId,
+                    Operation.GENERATE, null));
+            DocumentVersion version = documents.lockVersion(connection, documentId, versionId);
+            if (version == null) throw error(Code.NOT_FOUND, "Not found");
+            if (version.revision() != revision) throw error(Code.REVISION_CONFLICT, "Revision conflict");
+            var snapshot = currentSnapshot(connection, version, snapshotId);
+            var template = templates.find(connection, version.templateVersionId())
+                    .orElseThrow(() -> error(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable"));
+            var body = DraftSections.confirmed(template, snapshot.elements());
+            return DraftSections.preview(template, DraftSections.apply(template, body, version.draftSections()),
+                    snapshotId, revision);
+        });
+    }
+
+    private DocumentVersion.ConfirmedSnapshot currentSnapshot(Connection connection, DocumentVersion version,
+                                                               UUID snapshotId) throws SQLException {
+        if (version.status() != DocumentVersionStatus.CONFIRMED || !snapshotId.equals(version.currentSnapshotId())) {
+            throw error(Code.ILLEGAL_STATE, "Current confirmation required");
+        }
+        var snapshot = documents.readSnapshot(connection, version.documentId(), version.versionId(), snapshotId);
+        if (snapshot == null || !version.templateVersionId().equals(snapshot.templateVersionId())) {
+            throw error(Code.ILLEGAL_STATE, "Current confirmation required");
+        }
+        return snapshot;
+    }
+
     Task submit(String token, Submission request) {
         return transaction(connection -> {
             if (request.reviewerId() != null) {
@@ -105,21 +134,26 @@ final class D01ModelTasks {
                     Operation.GENERATE, null));
             if (version.revision() != request.revision()) throw error(Code.REVISION_CONFLICT, "Revision conflict");
             if (model == null) throw error(Code.SERVICE_UNAVAILABLE, "Model is unavailable");
+            var config = templates.find(connection, version.templateVersionId())
+                    .orElseThrow(() -> error(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable"));
+            String type = config.documentType();
+            if (model.callsFor(type) == 0) throw error(Code.SERVICE_UNAVAILABLE, "Model is disabled for this type");
             String extractInput = null;
-            if (request.kind() == Kind.GENERATE) {
+            if (request.kind().usesSnapshot()) {
                 if (version.hasActiveGeneration()) throw error(Code.ACTIVE_TASK_EXISTS, "An active task exists");
                 if (version.status() != DocumentVersionStatus.CONFIRMED
                         || !request.snapshotId().equals(version.currentSnapshotId())) {
                     throw error(Code.ILLEGAL_STATE, "Current confirmation required");
                 }
-                if (!eligibility.eligibleForAssignment(connection, request.documentId(), request.reviewerId())) {
+                if (request.kind() == Kind.GENERATE
+                        && !eligibility.eligibleForAssignment(connection, request.documentId(), request.reviewerId())) {
                     throw error(Code.REVIEWER_INELIGIBLE, "Reviewer is ineligible");
                 }
                 if (request.previousTaskId() != null) {
                     Task previous = tasks.read(connection, request.previousTaskId(), false);
                     if (previous == null || !previous.versionId().equals(version.versionId())
                             || !previous.actorId().equals(session.principal().userId())
-                            || previous.kind() != Kind.GENERATE
+                            || previous.kind() != request.kind()
                             || !request.snapshotId().equals(previous.snapshotId())) {
                         throw error(Code.NOT_FOUND, "Not found");
                     }
@@ -128,10 +162,6 @@ final class D01ModelTasks {
                     }
                 }
             } else {
-                var configuration = templates.find(connection, version.templateVersionId());
-                if (configuration.isPresent() && configuration.get().layout().courtForm() != null) {
-                    throw error(Code.ILLEGAL_STATE, "Enter court form fields directly");
-                }
                 extractInput = version.factText();
                 if (!version.status().editable() || extractInput == null || extractInput.isBlank()) {
                     throw error(Code.ILLEGAL_STATE, "A saved draft is required");
@@ -139,7 +169,7 @@ final class D01ModelTasks {
             }
             Task created = new Task(UUID.randomUUID(), version.documentId(), version.versionId(),
                     session.principal().userId(), session.sessionId(), request.reviewerId(), request.snapshotId(),
-                    request.kind(), Status.QUEUED, request.revision(), extractInput, model.model(), model.deployment(),
+                    request.kind(), Status.QUEUED, request.revision(), extractInput, model.model(), model.deploymentFor(type),
                     digest, null, false, null, null);
             tasks.insert(connection, created, request.previousTaskId(), request.key());
             return created;
@@ -153,6 +183,13 @@ final class D01ModelTasks {
             if (task == null) throw error(Code.NOT_FOUND, "Not found");
             D01BusinessQueries.requireAllowed(authorization.authorize(connection, token, task.documentId(),
                     Operation.VIEW, null));
+            if (task.kind() == Kind.PREVIEW && task.status() == Status.SUCCEEDED) {
+                var version = documents.readVersion(connection, task.documentId(), task.versionId());
+                if (version == null || task.sourceRevision() != version.revision()
+                        || !task.snapshotId().equals(version.currentSnapshotId())) {
+                    throw error(Code.REVISION_CONFLICT, "Preview is no longer current");
+                }
+            }
             return task;
         });
     }
@@ -161,17 +198,23 @@ final class D01ModelTasks {
     // and a durable attempt commit before network I/O. Expired/uncertain attempts are never replayed.
     @Scheduled(fixedDelay = 1000)
     void runNext() {
-        runNext((extract, template, input) -> model.complete(extract, template, input));
+        runNext((extract, template, input) -> model.complete(extract, template, input), model);
     }
 
     void runNext(ModelCompletion completion) {
+        runNext(completion, null);
+    }
+
+    private void runNext(ModelCompletion completion, D01ModelClient provider) {
         UUID id = transaction(tasks::next);
         if (id == null) return;
         Claim claim = transaction(connection -> claim(connection, id));
         if (claim == null) return;
         JsonNode result;
         try {
-            result = completion.complete(claim.task().kind() == Kind.EXTRACT, claim.template(), claim.input());
+            result = provider != null && claim.task().kind() == Kind.PREVIEW
+                    ? provider.rewrite(DraftSections.narrativeKey(claim.template()), claim.input())
+                    : completion.complete(claim.task().kind() == Kind.EXTRACT, claim.template(), claim.input());
         } catch (D01ModelClient.Failure failure) {
             complete(claim, null, failure.getMessage());
             return;
@@ -200,19 +243,27 @@ final class D01ModelTasks {
             terminate(connection, locked, Status.FAILED, invalid);
             return null;
         }
-        if (model == null || !model.model().equals(task.model()) || !model.deployment().equals(task.deployment())) {
+        var config = templates.find(connection, locked.version().templateVersionId()).orElse(null);
+        if (model == null || config == null || !model.model().equals(task.model())
+                || !model.deploymentFor(config.documentType()).equals(task.deployment())
+                || model.callsFor(config.documentType()) == 0) {
             terminate(connection, locked, Status.FAILED, "PROVIDER_ERROR");
             return null;
         }
-        var config = templates.find(connection, locked.version().templateVersionId()).orElse(null);
         var input = task.input();
-        if (task.kind() == Kind.GENERATE) {
+        if (task.kind().usesSnapshot()) {
             var snapshot = documents.readSnapshot(connection, task.documentId(), task.versionId(), task.snapshotId());
             if (snapshot == null || !locked.version().templateVersionId().equals(snapshot.templateVersionId())) {
                 terminate(connection, locked, Status.FAILED, "STALE_INPUT");
                 return null;
             }
-            if (config != null && config.layout().courtForm() != null) {
+            if (config != null && task.kind() == Kind.PREVIEW) {
+                if (DraftSections.narrativeKey(config) == null) {
+                    terminate(connection, locked, Status.FAILED, "RESULT_VALIDATION_FAILED");
+                    return null;
+                }
+                input = DraftSections.note(config, DraftSections.confirmed(config, snapshot.elements()));
+            } else if (config != null && config.layout().courtForm() != null) {
                 var values = D01CourtContent.freeze(config, snapshot.elements());
                 // Only the note in the court's narrative field goes to the configured model.
                 input = values.get("facts").path("otherMatters").asString("");
@@ -224,7 +275,7 @@ final class D01ModelTasks {
             terminate(connection, locked, Status.FAILED, "RESULT_VALIDATION_FAILED");
             return null;
         }
-        if (!tasks.reserve(connection, model.deployment(), model.calls())) {
+        if (!tasks.reserve(connection, task.deployment(), model.callsFor(config.documentType()))) {
             terminate(connection, locked, Status.FAILED, "MODEL_QUOTA_EXHAUSTED");
             return null;
         }
@@ -263,6 +314,10 @@ final class D01ModelTasks {
             terminate(connection, locked, Status.FAILED, "STALE_INPUT");
             return;
         }
+        if (task.kind() == Kind.PREVIEW) {
+            completePreview(connection, locked, claim, snapshot, output);
+            return;
+        }
         if (claim.template().layout().courtForm() != null) {
             var values = D01CourtContent.freeze(claim.template(), snapshot.elements());
             String narrative = values.get("facts").path("otherMatters").asString("");
@@ -289,6 +344,38 @@ final class D01ModelTasks {
                 task.documentId(), task.versionId(), task.snapshotId(), task.id(), version.revision(), task.reviewerId()),
                 generated.values());
         finishGeneration(connection, task, opened);
+    }
+
+    private void completePreview(Connection connection, Locked locked, Claim claim,
+                                 DocumentVersion.ConfirmedSnapshot snapshot, JsonNode output) throws SQLException {
+        var task = locked.task();
+        var template = claim.template();
+        String key = DraftSections.narrativeKey(template);
+        if (!D01ModelClient.hasExactStringFields(output, List.of(key)) || !DraftSections.validText(output.get(key))
+                || !keepsNumericFacts(claim.input(), output.get(key).stringValue())) {
+            terminate(connection, locked, Status.FAILED, "RESULT_VALIDATION_FAILED");
+            return;
+        }
+        var body = DraftSections.confirmed(template, snapshot.elements());
+        try {
+            body = DraftSections.apply(template, body, (tools.jackson.databind.node.ObjectNode) output);
+        } catch (DocumentCommandException invalid) {
+            terminate(connection, locked, Status.FAILED, "RESULT_VALIDATION_FAILED");
+            return;
+        }
+        var preview = DraftSections.preview(template, body, snapshot.snapshotId(), task.sourceRevision());
+        documents.clearActiveGeneration(connection, task.versionId(), task.id());
+        tasks.finish(connection, task, Status.SUCCEEDED, null, JSON.valueToTree(preview));
+    }
+
+    private static final java.util.regex.Pattern PROTECTED_TEXT =
+            java.util.regex.Pattern.compile("[0-9０-９]+(?:[.,．，][0-9０-９]+)*|《[^》]+》");
+
+    private static boolean keepsNumericFacts(String original, String rewritten) {
+        if (original.isBlank() || rewritten.isBlank()) return original.isBlank() && rewritten.isBlank();
+        var before = PROTECTED_TEXT.matcher(original).results().map(result -> result.group()).sorted().toList();
+        var after = PROTECTED_TEXT.matcher(rewritten).results().map(result -> result.group()).sorted().toList();
+        return before.equals(after);
     }
 
     private void finishGeneration(Connection connection, Task task, JdbcReviewService.OpenedReviewTask opened)
@@ -325,24 +412,27 @@ final class D01ModelTasks {
         if (version.status() != DocumentVersionStatus.CONFIRMED
                 || !task.snapshotId().equals(version.currentSnapshotId())
                 || !task.id().equals(version.activeGenerationTaskId())) return "STALE_INPUT";
-        return eligibility.eligibleForAssignment(connection, task.documentId(), task.reviewerId())
-                ? null : "REVIEWER_INELIGIBLE";
+        return task.kind() == Kind.GENERATE && !eligibility.eligibleForAssignment(
+                connection, task.documentId(), task.reviewerId()) ? "REVIEWER_INELIGIBLE" : null;
     }
 
     private void terminate(Connection connection, Locked locked, Status status, String failure) throws SQLException {
         Task task = locked.task();
-        if (task.kind() == Kind.GENERATE && task.id().equals(locked.version().activeGenerationTaskId())) {
+        if (task.kind().usesSnapshot() && task.id().equals(locked.version().activeGenerationTaskId())) {
             documents.clearActiveGeneration(connection, task.versionId(), task.id());
         }
         tasks.finish(connection, task, status, failure, null);
     }
 
     private static JsonNode extractResult(JsonNode output, String input, long revision, TemplateConfiguration config) {
+        List<String> keys = config.layout().courtForm() != null ? D01CourtContent.extractablePaths(config)
+                : config.fields().stream().map(TemplateConfiguration.Field::key).toList();
+        if (!D01ModelClient.hasExactStringFields(output, keys)) return null;
         var result = JSON.createObjectNode().put("sourceRevision", revision);
         var elements = result.putArray("elements");
-        for (var field : config.fields()) {
-            String value = output.path(field.key()).stringValue();
-            var item = elements.addObject().put("code", field.key()).put("value", value);
+        for (String key : keys) {
+            String value = output.path(key).stringValue();
+            var item = elements.addObject().put("code", key).put("value", value);
             var source = item.putObject("source");
             if (value.isEmpty()) {
                 source.put("kind", "UNKNOWN");

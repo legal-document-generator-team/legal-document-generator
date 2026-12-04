@@ -14,6 +14,7 @@ export interface LoginResult {
 }
 
 export interface DocumentSummary {
+  documentType?: string;
   documentId: string;
   versionId: string;
   versionNo: number;
@@ -30,6 +31,7 @@ export interface DocumentSummary {
 }
 
 export interface DocumentDetail {
+  body?: string | null;
   factText: string;
   elements: CandidateElement[];
   revision: number;

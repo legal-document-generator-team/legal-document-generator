@@ -60,6 +60,40 @@ function jsonResponse(body, status = 200) {
   return { status, body: JSON.stringify(body), contentType: 'application/json' };
 }
 
+test('registration carries no session and does not create one', async () => {
+  const { api, requests, session } = makeApi(async () =>
+    jsonResponse({ data: { status: 'PENDING_ACTIVATION' } }, 202), false);
+  await api.register('pending-test-user', 'synthetic-password');
+  assert.equal(requests[0].url, 'https://example.test/api/v1/accounts');
+  assert.equal(requests[0].token, '');
+  assert.deepEqual(JSON.parse(requests[0].jsonBody),
+    { loginName: 'pending-test-user', password: 'synthetic-password' });
+  assert.equal(session.getToken('https://example.test'), '');
+});
+
+test('template preview, AI preview, and explicit draft save carry the same revision and snapshot', async () => {
+  const expectedRevision = 5;
+  const snapshotId = 'snapshot-1';
+  const preview = { sourceRevision: expectedRevision, snapshotId, sections: [] };
+  const { api, requests } = makeApi(async (request, index) => {
+    if (index === 1) return jsonResponse({ data: preview });
+    if (index === 2) return jsonResponse({ data: { taskId: 'task-1' } }, 202);
+    if (index === 3) return jsonResponse({ data: { kind: 'PREVIEW', status: 'SUCCEEDED', result: preview } });
+    return jsonResponse({ data: { revision: 6, status: 'CONFIRMED' } });
+  });
+  assert.deepEqual(await api.previewTemplate('doc-1', 'version-1', expectedRevision, snapshotId), preview);
+  assert.equal(await api.startDraftPreview('doc-1', 'version-1', expectedRevision, snapshotId, 'preview-key'),
+    'task-1');
+  assert.deepEqual((await api.getDraftPreviewTask('task-1')).result, preview);
+  await api.saveDraftSection('doc-1', 'version-1', expectedRevision, snapshotId, 'facts', '虚构正文');
+  assert.deepEqual(JSON.parse(requests[0].jsonBody), { expectedRevision, snapshotId });
+  assert.deepEqual(JSON.parse(requests[1].jsonBody), { expectedRevision, snapshotId, mode: 'PREVIEW' });
+  assert.equal(requests[1].idempotencyKey, 'preview-key');
+  assert.deepEqual(JSON.parse(requests[3].jsonBody), {
+    expectedRevision, draftSnapshotId: snapshotId, draftSections: { facts: '虚构正文' }
+  });
+});
+
 test('bound form reads and manual review submissions use their exact version routes', async () => {
   const task = '902c4076-1edb-438a-af9e-237c9b82d0e6';
   const form = { templateVersionId: 'template-1', fields: [{ code: 'facts', required: true }] };

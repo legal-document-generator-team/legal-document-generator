@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * A read projection of one DOCUMENT_VERSION row (SPEC-02/08). Content fields are copied
@@ -21,13 +22,27 @@ public record DocumentVersion(
         UUID activeGenerationTaskId,
         String factText,
         ArrayNode elements,
-        String manualBody) {
+        String manualBody,
+        ObjectNode draftSections) {
+
+    public DocumentVersion(UUID documentId, UUID versionId, int versionNo, DocumentVersionStatus status,
+                           long revision, UUID templateVersionId, UUID parentVersionId, UUID currentSnapshotId,
+                           UUID activeGenerationTaskId, String factText, ArrayNode elements, String manualBody) {
+        this(documentId, versionId, versionNo, status, revision, templateVersionId, parentVersionId,
+                currentSnapshotId, activeGenerationTaskId, factText, elements, manualBody, null);
+    }
+
+    @Override
+    public ObjectNode draftSections() {
+        return draftSections == null ? null : draftSections.deepCopy();
+    }
 
     public DocumentVersion {
         Objects.requireNonNull(documentId, "documentId");
         Objects.requireNonNull(versionId, "versionId");
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(templateVersionId, "templateVersionId");
+        draftSections = draftSections == null ? null : draftSections.deepCopy();
         elements = elements == null ? null : elements.deepCopy();
     }
 

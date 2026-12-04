@@ -43,6 +43,7 @@ export class D01FlowModel {
   private reviewersValue: ReviewerSummary[] = [];
   private selectedReviewerIdValue: string = '';
   private snapshotIdValue: string = '';
+  private reviewedBodyValue: string = '';
   private boundTemplateVersion: string = '';
   private formFieldsValue: FormField[] = [];
   private elementsDirty: boolean = false;
@@ -119,6 +120,18 @@ export class D01FlowModel {
 
   get validationError(): string {
     return this.validation === null ? '' : this.validation.lastError;
+  }
+
+  get previewRevision(): number {
+    return this.draft?.revision ?? 0;
+  }
+
+  get reviewedBody(): string {
+    return this.reviewedBodyValue;
+  }
+
+  get previewTaskId(): string {
+    return this.tracker?.taskId ?? '';
   }
 
   get snapshotId(): string {
@@ -253,10 +266,11 @@ export class D01FlowModel {
     const selected: DocumentSummary = {
       documentId: documentId, versionId: versionId, versionNo: detail.versionNo ?? summary.versionNo,
       revision: detail.revision, status: detail.status ?? summary.status, label: summary.label,
-      title: summary.title, createdAt: summary.createdAt, canEdit: summary.canEdit, canGenerate: summary.canGenerate,
+      title: summary.title, createdAt: summary.createdAt, documentType: summary.documentType, canEdit: summary.canEdit, canGenerate: summary.canGenerate,
       canExport: summary.canExport, canManageGrants: summary.canManageGrants, courtForm: detail.courtForm
     };
     this.currentValue = selected;
+    this.reviewedBodyValue = detail.body ?? '';
     this.draft = new DraftEditSession(this.deps.draft, documentId, versionId,
       detail.revision, detail.factText);
     this.elementReview = new ElementReviewModel(detail.elements);

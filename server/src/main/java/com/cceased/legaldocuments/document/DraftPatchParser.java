@@ -18,13 +18,18 @@ import static com.cceased.legaldocuments.document.DraftPatchMerger.FieldUpdate;
  * save transaction so a stale or unauthorized request cannot change stored content.
  */
 public final class DraftPatchParser {
-    private static final Set<String> PROPERTIES = Set.of("expectedRevision", "factText", "elements", "manualBody");
+    private static final Set<String> PROPERTIES = Set.of("expectedRevision", "factText", "elements", "manualBody", "draftSections", "draftSnapshotId");
     private static final JsonMapper MAPPER = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
             .build();
 
-    public record ParsedPatch(long expectedRevision, DraftPatchMerger.DraftPatch patch) {
+    public record ParsedPatch(long expectedRevision, DraftPatchMerger.DraftPatch patch,
+                              java.util.UUID draftSnapshotId, tools.jackson.databind.node.ObjectNode draftSections) {
+        public ParsedPatch(long expectedRevision, DraftPatchMerger.DraftPatch patch) {
+            this(expectedRevision, patch, null, null);
+        }
+
         public ParsedPatch {
             Objects.requireNonNull(patch, "patch");
         }
@@ -84,11 +89,14 @@ public final class DraftPatchParser {
             manualBody = stringUpdate(root.get("manualBody"));
             present = true;
         }
-        if (!present) {
-            throw invalid();
+        if (root.has("draftSections") || root.has("draftSnapshotId")) {
+            if (present || !(root.path("draftSections") instanceof tools.jackson.databind.node.ObjectNode sections)
+                    || sections.isEmpty()) throw invalid();
+            return new ParsedPatch(revision.longValue(), new DraftPatchMerger.DraftPatch(factText, elements, manualBody),
+                    D01Http.uuid(root, "draftSnapshotId"), sections);
         }
-        return new ParsedPatch(revision.longValue(),
-                new DraftPatchMerger.DraftPatch(factText, elements, manualBody));
+        if (!present) throw invalid();
+        return new ParsedPatch(revision.longValue(), new DraftPatchMerger.DraftPatch(factText, elements, manualBody));
     }
 
     private static FieldUpdate<String> stringUpdate(JsonNode node) {

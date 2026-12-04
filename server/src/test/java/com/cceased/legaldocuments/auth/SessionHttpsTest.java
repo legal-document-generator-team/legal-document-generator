@@ -60,6 +60,16 @@ class SessionHttpsTest {
                 "--server.ssl.key-store-type=PKCS12", "--server.ssl.key-store-password=" + keyPassword)) {
             String base = "https://localhost:" + app.getEnvironment().getProperty("local.server.port");
             String credentials = "{\"loginName\":\"synthetic-user\",\"password\":\"" + SessionFixture.PASSWORD + "\"}";
+            String newAccount = "{\"loginName\":\"pending-user\",\"password\":\"synthetic-secret-21\"}";
+            var registration = call(client, base, "POST", "/api/v1/accounts", null, newAccount);
+            assertEquals(202, registration.statusCode());
+            assertEquals("PENDING_ACTIVATION", json.readTree(registration.body()).path("data").path("status").asString());
+            assertFalse(registration.body().contains("accessToken"));
+            assertEquals(202, call(client, base, "POST", "/api/v1/accounts", null, newAccount).statusCode());
+            assertEquals(401, call(client, base, "POST", "/api/v1/sessions", null, newAccount).statusCode());
+            assertEquals(202, call(client, base, "POST", "/api/v1/accounts", null, credentials).statusCode());
+            assertEquals(400, call(client, base, "POST", "/api/v1/accounts", null,
+                    newAccount.replace("synthetic-secret-21", "short")).statusCode());
             var first = call(client, base, "POST", "/api/v1/sessions", null, credentials);
             assertEquals(200, first.statusCode());
             assertEquals("no-store", first.headers().firstValue("Cache-Control").orElseThrow());

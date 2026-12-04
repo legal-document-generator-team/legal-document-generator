@@ -9,6 +9,7 @@ import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
 import com.cceased.legaldocuments.review.JdbcReviewStore;
 import com.cceased.legaldocuments.review.JdbcReviewStore.VersionDecision;
 import com.cceased.legaldocuments.review.ReviewDecisionValue;
+import com.cceased.legaldocuments.template.TemplateConfiguration;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
@@ -81,7 +82,7 @@ public final class JdbcD01ExportVersions implements D01ExportVersions {
         }
         ExportVersion version = found.get();
         Optional<PublishedTemplate> template = templates.find(connection, version.templateVersionId());
-        if (template.isEmpty() || !D01.equals(template.get().documentType())) {
+        if (template.isEmpty() || !TemplateConfiguration.supportsDocumentType(template.get().documentType())) {
             return null;
         }
         Optional<VersionDecision> decision = reviews.readDecisionForVersion(connection, documentId, versionId);
@@ -106,7 +107,7 @@ public final class JdbcD01ExportVersions implements D01ExportVersions {
         }
         ExportVersion version = found.get();
         PublishedTemplate template = templates.find(connection, version.templateVersionId())
-                .filter(value -> D01.equals(value.documentType()))
+                .filter(value -> TemplateConfiguration.supportsDocumentType(value.documentType()))
                 .orElseThrow(() -> new ApprovedContentException(ContentFailure.VERSION_MISMATCH));
 
         Optional<VersionDecision> decision = reviews.readDecisionForVersion(connection, documentId, versionId);

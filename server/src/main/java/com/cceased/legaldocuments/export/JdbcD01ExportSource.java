@@ -5,6 +5,7 @@ import com.cceased.legaldocuments.auth.DocumentAuthorizationPolicy.Grant;
 import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
 import com.cceased.legaldocuments.auth.JdbcSessionService;
 import com.cceased.legaldocuments.document.D01CourtContent;
+import com.cceased.legaldocuments.template.TemplateConfiguration;
 import com.cceased.legaldocuments.export.D01ExportVersions.ApprovedContentException;
 import com.cceased.legaldocuments.export.D01ExportVersions.ContentFailure;
 import com.cceased.legaldocuments.export.D01ExportVersions.Target;
@@ -79,7 +80,7 @@ final class JdbcD01ExportSource implements SpecifiedVersionExport.Source {
                     .orElseThrow(() -> new ApprovedContentException(ContentFailure.VERSION_MISMATCH));
             var template = publication.configuration();
             if (!target.templateVersionId().equals(publication.templateVersionId())
-                    || !"D01".equals(template.documentType())
+                    || !TemplateConfiguration.supportsDocumentType(template.documentType())
                     || !new HashSet<>(template.sections()).equals(content.sections().keySet())) {
                 throw new ApprovedContentException(ContentFailure.VERSION_MISMATCH);
             }
@@ -96,7 +97,7 @@ final class JdbcD01ExportSource implements SpecifiedVersionExport.Source {
             }
             return new SpecifiedVersionExport.RenderInput(content.documentId(), content.versionNo(), layout,
                     new DocxRenderer.VersionContent(content.versionId().toString(), content.sections()),
-                    courtForm, structured);
+                    courtForm, structured, template.documentType());
         } catch (SQLException | ApprovedContentException failure) {
             throw new IOException("Could not read approved export content", failure);
         }
