@@ -1,5 +1,7 @@
 # 数据流、实体和一致性设计（阶段 3 评审草稿）
 
+V3 沿用现有文书、模板、快照、审核和审计模型。V8 允许 PREVIEW 类型的模型任务，绑定确认快照且没有审核人，并在文书版本保存可空 JSON 栏目草稿 `draft_sections_json`。显式送审冻结同版本正文，原审核及历史导出继续按绑定的模板版本读回。 [V8 迁移](../../server/src/main/resources/db/migration/V8__document_generation_preview.sql)
+
 状态：用户已通过阶段 3 总体设计并单独批准 D-17 的审核改派和追踪修订；D-22 / D-23 已经用户和团队确认并同步。建表、迁移和测试待执行。依据 [SPEC-01–10](../02-specs/README.md)、[总体设计](high-level-design.md)和[模块状态](module-design.md)；接口字段以[API 契约](api-contract.md)配套评审。表名、字段名和约束为实现蓝图，不是已经存在的数据库。
 
 ## 1. 业务数据流

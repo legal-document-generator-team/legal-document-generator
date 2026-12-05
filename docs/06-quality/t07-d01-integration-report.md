@@ -3,6 +3,11 @@
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
 
+## 2026-12-05 D01 法院版 v2 隔离发布与设备阶段证据
+
+- Mmz 在 8446 / V8 隔离环境用获准账号登记并发布法院版 v2，模板 UUID 为 `fc5609c3-8eb5-5549-b66e-f3ab46e2b895`，选用版本及摘要已读回。该轮报告记录备份、恢复及旧批准版本读回，真实模型关闭。 [发布回执](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7432748675)
+- MatePad 普通虚构件已完成建稿、录入、确认、预览、提交与独立账号审核，读回 APPROVED。长文本件仍为草稿。切换 PR #67 候选 JAR 后，本机 HTTPS 的旧批准版回归通过。两件的设备版本导出、审计摘要比对、设备 WPS 及桌面 Word 验证仍待执行。 [设备阶段回执](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7433489607) · [PR #67](https://github.com/legal-document-generator-team/legal-document-generator/pull/67)
+
 ## 2026-12-04 MVP-3 V3 项目联调
 
 - 按 D-36 冻结 D01、D09、D10 项目范围。关联 [V3-AC01～14](../00-project/requirements-traceability.md#v3-项目验收映射)、T09/T11/T12/T14/T15/T16/T30。注册、三条生成路径、草稿栏目的持久化、显式送审、版本历史、指定版导出使用正式入口。
