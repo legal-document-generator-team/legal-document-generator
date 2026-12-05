@@ -470,3 +470,13 @@ Windows、Java 21.0.10、Maven 3.9.9。基线离线 `test` 通过 220 项。本�
 - 在桌面 WPS 打开并逐页核对原件、HTTPS 下载普通件及长文本多人件。三份均保留六个表格和 A4 页面，分别为六页、六页和八页。已核对标题、填写说明、选框、换页和落款。 [来源与候选摘要](../00-project/source-inventory.md#d01-法院公开模板)
 - 鸿蒙客户端完成离线 ArkTS 构建并生成未签名调试 HAP。沿用已有 API 24 草稿 PATCH 兼容修复的 Remote Communication Kit 实现，本轮没有安装到真机。V7 仍待获准 MySQL 执行及验证，法院版的许可、同版专业核验、可信发布和 MatePad 闭环仍待完成。 [部署与复测](../../server/README.md#d01-民间借贷法院版)
 - 本轮设置本地 `D01_COURT_CANDIDATE` 后执行离线 Maven verify，298 项测试通过。Node 客户端回归 157 项通过。构建与测试均使用虚构数据，本轮未调用外部模型。
+
+## 2026-12-05 D01 法院版 v2 隔离发布与版式复核
+
+本轮关联 T07-D01、T14–T16-D01 和 SPEC-09／AC09。以下为 Mmz 隔离环境回执；法院版 v2 的鸿蒙设备业务闭环与最终验收仍待完成。 [Issue #60](https://github.com/legal-document-generator-team/legal-document-generator/issues/60)
+
+- **受控收件及发布。** 法院版 v2 模板 UUID 为 `fc5609c3-8eb5-5549-b66e-f3ab46e2b895`，Java 规范化配置 SHA-256 为 `047346a6969053c4099603cf74e8bcc746f66c47e78494315e8188735e6ba162`，DOCX 资源 SHA-256 为 `015b20831bcbe09bb0ee466ee55076c6fb57470357843960682f1767d0039b39`。加密交接包重组、解密和两项摘要核对通过；使用已确认的发布账号按 D-33 可信登记并发布，审计请求 ID 前缀 `a4bb8de6`。发布版本、资源摘要与审计已从数据库读回。
+- **运行环境及旧版回归。** 8446 运行主线 `ec986697ac2b70d341177b9cce60689c6cddeead` 重建 JAR，SHA-256 为 `8a16b4d9a57db92c04806d5fe14baed61638ebbec6dcec11d2b2b735712f9d03`；连接本机 13307 的 V8 隔离库，新建模板选择 v2，模型关闭。切换后原批准版 `e2fe9dad-feea-4412-a26e-ff7e7b2902e8` 仍为 revision 5，原审核任务可读；导出请求 ID 前缀 `c55a5518`，19 段正文与原冻结内容一致，文件 SHA-256 `a4b96a533ce6fe59e426f412ecb48d360ef0fd9fd22fb0a9fd566c09a8647f9b` 与 `WRITE_COMPLETED` 审计一致。该回归由本机 HTTPS 发起。
+- **备份与重启核对。** 发布前 V8 逻辑备份 SHA-256 为 `8e871cde53392ccebc5b106c2dbe19e055317b2edbb6a23e71c9e7364b5ae087`。主机重启后，恢复前另逐文件保全停机数据目录并核对 199 项摘要；从副本启动独立实例检查 19 张表，随后恢复 13307 并再次检查 19 张表。v2 发布审计、两份旧批准版本和 18 条审核任务均已读回。旧 JAR、模板选择和停机快照留在受控目录。
+- **桌面版式与修复候选。** 法院原件 SHA-256 `66a857c5e45ea47b9027000844440527e18fc00f9c0cccafcbf0d44aeff0e686` 已核对。在桌面 Word 中，原件与普通虚构样件均为 A4、6 页、6 张表；长样件为 9 页、6 张表。主线样件的部分填充值受原模板过大右缩进影响而过窄换行。修复候选 [PR #67](https://github.com/legal-document-generator-team/legal-document-generator/pull/67) 已在虚构样件上复核该问题，并保持上述页数与表格数；带实际 v2 候选资产的离线完整验证 312 项通过、0 跳过。该修复尚未部署，当前 8446 仍为上述主线 JAR。
+- **待完成。** 本机重启后 MatePad 暂未识别。需重新连接后，用已确认账号在设备新建普通及长文本法院版文书，核对模板绑定、录入、审核、版本历史导出以及同一文件的写完成审计，并在 MatePad WPS 和桌面 Word 对照版式。此前 [V3 设备回执](https://github.com/legal-document-generator-team/legal-document-generator/issues/60#issuecomment-7419158788)使用的是另一联调模板，不能作为法院版 v2 的设备验收。
