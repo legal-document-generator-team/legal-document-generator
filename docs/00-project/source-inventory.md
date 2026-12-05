@@ -6,11 +6,11 @@
 
 ## 2026-12-02 GitHub 团队共享资料
 
-以下资料来自团队项目资料目录的「项目报告」，保留原文件名和原有目录结构。报告与图源移除了作者和最近编辑者等元数据。历史报告和图示按原版本归档。现行实现、需求状态及验收口径请查阅[需求规格](../01-requirements/SRS.md)、[总体设计](../03-architecture/high-level-design.md)和[决策记录](decisions-pending.md)。
+以下资料来自团队项目资料目录的「项目报告」，保留文件名及目录。三份 Word、项目 Wiki 与两轮冲刺图已按 MVP-3 V3 同步。早期材料可按 Git 历史找回。现行实现、需求状态及验收口径请查阅[需求规格](../01-requirements/SRS.md)、[总体设计](../03-architecture/high-level-design.md)和[决策记录](decisions-pending.md)。
 
 | 资料 | GitHub 位置与用途 |
 |---|---|
-| 三份 Word 报告 | [立项报告](source-materials/立项报告.docx)、[需求分析与设计说明书](source-materials/需求分析与设计说明书.docx)、[竞品分析报告](source-materials/竞品分析报告.docx)。封面日期分别为 2026-11-06、2026-11-08、2026-11-06。原件索引和章节见下表。 |
+| 三份 Word 报告 | [立项报告](source-materials/立项报告.docx)、[需求分析与设计说明书](source-materials/需求分析与设计说明书.docx)、[竞品分析报告](source-materials/竞品分析报告.docx)。课程版已按本次确认在原路径更新。表中的原件尺寸和早期核查结果用于追踪历史来源。 |
 | Wiki 和附件 | [Wiki 目录](source-materials/Wiki/README.md)，包括 7 个 Markdown 页面及 7 张项目图。 |
 | 可编辑图源 | [21 份 Visio 图源](source-materials/Visio图源文件)，包括 [Chen 与 Gane–Sarson 版本](source-materials/Visio图源文件/Chen与Gane-Sarson图)。下方清单可直接打开单个文件。 |
 | 团队协作与开发环境指南 | 将 2026-11-19 指南中仍可复用的鸿蒙工具版本检查与环境回报模板补入[现行开发环境指南](../07-environment/setup-guide.md#10-成员首次依赖准备与独立复核)。职责以[成员职责](../04-collaboration/team-roles.md)为准。 |
