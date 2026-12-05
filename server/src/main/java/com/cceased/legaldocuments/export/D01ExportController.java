@@ -8,6 +8,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
+import java.sql.Connection;
+import java.sql.SQLException;
+import org.springframework.beans.factory.annotation.Value;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -55,6 +58,9 @@ public final class D01ExportController {
 
     private final ObjectProvider<Backend> backend;
     private final ObjectProvider<JdbcSessionService> sessions;
+
+    @Value("${legal.documents.permanent-delete.enabled:false}")
+    private boolean deletionEnabled;
 
     public D01ExportController(ObjectProvider<Backend> backend, ObjectProvider<JdbcSessionService> sessions) {
         this.backend = backend;
@@ -107,9 +113,29 @@ public final class D01ExportController {
                     configured.versions(), configured.templates(), token);
             var export = new SpecifiedVersionExport(source, configured.recorder(), Clock.systemUTC(),
                     configured.courtTemplateDirectory());
-            decision = export.writeTyped(document, version, requestId,
-                    (type, number, bytes) -> writeDocx(response, type, number, bytes));
-        } catch (IOException | RuntimeException failure) {
+            if (deletionEnabled) {
+                var session = sessions.getIfAvailable();
+                if (session == null) {
+                    error(response, requestId, ErrorResponse.SERVICE_UNAVAILABLE);
+                    return;
+                }
+                session.authenticate(token);
+                try (var lease = configured.connections().open()) {
+                    if (!lockExport(lease, document)) {
+                        error(response, requestId, ErrorResponse.SERVICE_UNAVAILABLE);
+                        return;
+                    }
+                    decision = export.writeTyped(document, version, requestId,
+                            (type, number, bytes) -> writeDocx(response, type, number, bytes));
+                }
+            } else {
+                decision = export.writeTyped(document, version, requestId,
+                        (type, number, bytes) -> writeDocx(response, type, number, bytes));
+            }
+        } catch (JdbcSessionService.Rejected rejected) {
+            error(response, requestId, ErrorResponse.UNAUTHENTICATED);
+            return;
+        } catch (IOException | SQLException | RuntimeException failure) {
             LOG.warn("D01 export could not finish, requestId={}", requestId);
             if (!response.isCommitted()) {
                 response.reset();
@@ -120,6 +146,16 @@ public final class D01ExportController {
         if (decision != Decision.ALLOW) {
             LOG.info("D01 export denied, requestId={}, decision={}", requestId, decision);
             error(response, requestId, ErrorResponse.valueOf(decision.name()));
+        }
+    }
+
+    private static boolean lockExport(Connection connection, UUID documentId) throws SQLException {
+        try (var statement = connection.prepareStatement(
+                "SELECT GET_LOCK(CONCAT('ldg-export:',LEFT(SHA2(DATABASE(),256),12),':',?),2)")) {
+            statement.setString(1, documentId.toString());
+            try (var result = statement.executeQuery()) {
+                return result.next() && result.getInt(1) == 1;
+            }
         }
     }
 

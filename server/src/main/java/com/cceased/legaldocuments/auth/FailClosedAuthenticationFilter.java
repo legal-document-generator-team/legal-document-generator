@@ -77,6 +77,8 @@ public final class FailClosedAuthenticationFilter extends OncePerRequestFilter {
                     case "POST" -> (flowEnabled ? FLOW_WRITE : LEGACY_WRITE).matcher(path).matches();
                     case "PATCH" -> FLOW_PATCH.matcher(path).matches();
                     case "PUT" -> flowEnabled && FLOW_PUT.matcher(path).matches();
+                    case "DELETE" -> flowEnabled && path.matches(DOC_PATH)
+                            && environment.getProperty("legal.documents.permanent-delete.enabled", Boolean.class, false);
                     default -> false;
                 };
         if (services.getIfAvailable() != null && request.isSecure() && (sessionEndpoint || exportEndpoint || flowEndpoint)) {

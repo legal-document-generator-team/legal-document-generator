@@ -257,6 +257,11 @@ export class D01FlowModel {
     await this.openDocument(created.documentId, created.versionId);
   }
 
+  removeDeletedDocument(documentId: string): void {
+    this.documentsValue = this.documentsValue.filter((item: DocumentSummary) => item.documentId !== documentId);
+    if (this.currentValue?.documentId === documentId) this.backToDocuments();
+  }
+
   async openDocument(documentId: string, versionId: string): Promise<void> {
     const summary: DocumentSummary | null = this.findDocument(documentId);
     if (summary === null) {
@@ -267,7 +272,7 @@ export class D01FlowModel {
       documentId: documentId, versionId: versionId, versionNo: detail.versionNo ?? summary.versionNo,
       revision: detail.revision, status: detail.status ?? summary.status, label: summary.label,
       title: summary.title, createdAt: summary.createdAt, documentType: summary.documentType, canEdit: summary.canEdit, canGenerate: summary.canGenerate,
-      canExport: summary.canExport, canManageGrants: summary.canManageGrants, courtForm: detail.courtForm
+      canExport: summary.canExport, canManageGrants: summary.canManageGrants, canDelete: summary.canDelete, courtForm: detail.courtForm
     };
     this.currentValue = selected;
     this.reviewedBodyValue = detail.body ?? '';

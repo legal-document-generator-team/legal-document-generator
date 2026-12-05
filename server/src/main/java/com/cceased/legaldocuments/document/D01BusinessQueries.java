@@ -30,17 +30,20 @@ final class D01BusinessQueries {
     private final JdbcDocumentAuthorization.RoleMapping roles;
     private final D01PublishedTemplate template;
     private final String grantAuditRole;
+    private final boolean deletionEnabled;
 
     D01BusinessQueries(JdbcSessionService.Connections connections, JdbcSessionService sessions,
                        JdbcDocumentAuthorization authorization, JdbcDocumentAuthorization.RoleMapping roles,
                        D01PublishedTemplate template,
-                       @Value("${legal.auth.grant-audit-role:}") String grantAuditRole) {
+                       @Value("${legal.auth.grant-audit-role:}") String grantAuditRole,
+                       @Value("${legal.documents.permanent-delete.enabled:false}") boolean deletionEnabled) {
         this.connections = connections;
         this.sessions = sessions;
         this.authorization = authorization;
         this.roles = roles;
         this.template = template;
         this.grantAuditRole = grantAuditRole;
+        this.deletionEnabled = deletionEnabled;
         if (!grantAuditRole.isBlank()
                 && (roles.inputCodes().contains(grantAuditRole) || roles.reviewerCodes().contains(grantAuditRole))) {
             throw new IllegalArgumentException("The grant audit role must be separate from input and reviewer roles");
@@ -52,7 +55,7 @@ final class D01BusinessQueries {
     record DocumentChoice(UUID documentId, UUID versionId, int versionNo, long revision,
                           DocumentVersionStatus status, String title, Instant createdAt,
                           boolean canEdit, boolean canGenerate, boolean canExport, boolean canManageGrants,
-                          String documentType) {}
+                          String documentType, boolean canDelete) {}
     record VersionHistoryItem(UUID versionId, int versionNo, long revision, String status, String opinion) {
         @Override public String toString() { return "VersionHistoryItem[" + versionId + "]"; }
     }
@@ -83,7 +86,7 @@ final class D01BusinessQueries {
         });
     }
 
-    record ManagedDocumentChoice(UUID documentId, String title, Instant createdAt) {}
+    record ManagedDocumentChoice(UUID documentId, String title, Instant createdAt, boolean canDelete) {}
     record ReviewerChoice(UUID reviewerId, String displayName) {}
     record ReviewTaskChoice(UUID reviewTaskId, UUID documentId, UUID versionId, int versionNo,
                             long revision, String status, DocumentVersionStatus versionStatus,
@@ -118,7 +121,7 @@ final class D01BusinessQueries {
                                    AND p.user_id=g.user_id AND p.action='EXPORT' AND p.active),
                            EXISTS (SELECT 1 FROM DOCUMENT_GRANT p WHERE p.document_id=d.id
                                    AND p.user_id=g.user_id AND p.action='MANAGE_GRANTS' AND p.active),
-                           t.document_type
+                           t.document_type, d.created_by=g.user_id
                     FROM DOCUMENT d JOIN DOCUMENT_GRANT g ON g.document_id=d.id
                     JOIN DOCUMENT_VERSION v ON v.document_id=d.id
                     JOIN TEMPLATE_VERSION tv ON tv.id=v.template_version_id
@@ -138,7 +141,8 @@ final class D01BusinessQueries {
                                 UUID.fromString(rows.getString(2)), rows.getInt(3), rows.getLong(4),
                                 DocumentVersionStatus.valueOf(rows.getString(5)), rows.getString(6),
                                 rows.getTimestamp(7, utc()).toInstant(), rows.getBoolean(8), rows.getBoolean(9),
-                                rows.getBoolean(10), rows.getBoolean(11), rows.getString(12)));
+                                rows.getBoolean(10), rows.getBoolean(11), rows.getString(12),
+                                deletionEnabled && (rows.getBoolean(11) || rows.getBoolean(13))));
                     }
                 }
                 return page("documents", choices, limit, DocumentChoice::documentId);
@@ -167,7 +171,7 @@ final class D01BusinessQueries {
                 try (var rows = sql.executeQuery()) {
                     while (rows.next()) {
                         choices.add(new ManagedDocumentChoice(UUID.fromString(rows.getString(1)), rows.getString(2),
-                                rows.getTimestamp(3, utc()).toInstant()));
+                                rows.getTimestamp(3, utc()).toInstant(), deletionEnabled));
                     }
                 }
                 var result = page("documents", choices, limit, ManagedDocumentChoice::documentId);

@@ -121,6 +121,8 @@ export function grantLabel(action: string): string {
 }
 
 export function errorLabel(status: number, code: string, fallback: string): string {
+  if (code === 'DOCUMENT_HAS_DERIVATIVES') return '此文书仍被派生文书引用，请先逐件删除派生文书。';
+  if (code === 'DOCUMENT_BUSY') return '此文书正在生成或导出，请等待完成后重试。';
   if (code === 'ACTIVE_TASK_EXISTS') return '已有生成任务，刷新文书后查看进度。';
   if (code === 'RESULT_VALIDATION_FAILED') return '生成内容未通过检查，请核对填写的信息后重试。';
   if (code === 'TEMPLATE_NOT_APPLICABLE') return '此模板当前不可用，请刷新后重新选择。';

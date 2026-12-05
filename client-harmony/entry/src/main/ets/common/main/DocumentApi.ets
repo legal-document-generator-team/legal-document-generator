@@ -63,6 +63,7 @@ export interface DocumentMetadata {
   documentId: string;
   title?: string | null;
   createdAt?: string | null;
+  canDelete?: boolean;
 }
 
 export interface ManagedDocumentPage {
@@ -764,6 +765,16 @@ export class DocumentApi {
     if (payload<DocumentGrantState>(response)?.active !== active) {
       throw new ApiFailure(response.status, 'INVALID_RESPONSE', '服务端未确认所请求的授权状态');
     }
+  }
+
+  async deleteDocument(documentId: string): Promise<void> {
+    if (!isUuid(documentId)) throw new Error('Invalid document ID');
+    const response = await this.client.request({
+      path: '/api/v1/documents/' + documentId,
+      method: 'DELETE'
+    });
+    if (response.status === 204) return;
+    throw parseFailure(response);
   }
 
   async listManagedDocuments(cursor: string = ''): Promise<ManagedDocumentPage> {

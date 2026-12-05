@@ -13,6 +13,7 @@ export struct D01DocumentGrantPage {
   onClose: () => void = () => {};
   onUnauthorized: () => void = () => {};
   onBusyChange: (busy: boolean) => void = () => {};
+  onDeleted: (documentId: string) => void = () => {};
   @State private documents: DocumentMetadata[] = [];
   @State private documentCursor: string = '';
   @State private documentQuery: string = '';
@@ -146,6 +147,42 @@ export struct D01DocumentGrantPage {
     }
   }
 
+  private confirmDeletion(doc: DocumentMetadata): void {
+    if (this.busy || doc.canDelete !== true) return;
+    this.getUIContext().showAlertDialog({
+      title: '永久删除文书？',
+      message: '将删除「' + documentName(doc.title, doc.createdAt) +
+        '」及全部版本、审核、导出和审计记录。删除后无法恢复。',
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: '永久删除', fontColor: '#A52E29', action: () => { this.deleteDocument(doc); } }
+    });
+  }
+
+  private async deleteDocument(doc: DocumentMetadata): Promise<void> {
+    const api = this.api;
+    if (api === null || this.busy) return;
+    this.setBusy(true);
+    this.failure = '';
+    this.feedback = '';
+    try {
+      await api.deleteDocument(doc.documentId);
+      this.selected = null;
+      this.documents = this.documents.filter((item: DocumentMetadata) => item.documentId !== doc.documentId);
+      this.confirming = false;
+      this.loginName = '';
+      this.actionIndex = -1;
+      this.clearAudit();
+      this.feedback = '文书已永久删除。';
+      this.onDeleted(doc.documentId);
+    } catch (error) {
+      this.handleFailure(error, '暂时无法确认删除结果，请刷新列表后核对。');
+      return;
+    } finally {
+      this.setBusy(false);
+    }
+    await this.loadDocuments('');
+  }
+
   private handleFailure(error: Object, fallback: string): void {
     if (error instanceof ApiFailure) {
       if (error.status === 401) this.onUnauthorized();
@@ -275,6 +312,14 @@ export struct D01DocumentGrantPage {
           this.documentList()
         } else {
           this.grantForm()
+          if (this.selected.canDelete === true && !this.confirming) {
+            Button('永久删除文书', { type: ButtonType.Normal }).height(44).fontColor('#A52E29')
+              .backgroundColor(Color.Transparent).enabled(!this.busy)
+              .onClick(() => {
+                const doc = this.selected;
+                if (doc !== null) this.confirmDeletion(doc);
+              })
+          }
           if (this.canReadAudit && !this.confirming) this.grantHistory()
         }
       }.width('100%').constraintSize({ maxWidth: 760 }).alignItems(HorizontalAlign.Start).padding(22)

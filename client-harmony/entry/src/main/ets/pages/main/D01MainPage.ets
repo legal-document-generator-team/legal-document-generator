@@ -320,6 +320,40 @@ export struct D01MainPage {
     }, '暂时无法建立新草稿，请先刷新文书。');
   }
 
+  private confirmDeletion(doc: DocumentSummary): void {
+    if (this.busy || doc.canDelete !== true) return;
+    this.getUIContext().showAlertDialog({
+      title: '永久删除文书？',
+      message: '将删除「' + doc.label + '」及全部版本、审核、导出和审计记录。删除后无法恢复。',
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: '永久删除', fontColor: '#A52E29', action: () => { this.deleteDocument(doc); } }
+    });
+  }
+
+  private async deleteDocument(doc: DocumentSummary): Promise<void> {
+    const api = this.api;
+    if (api === null) return;
+    await this.perform(async () => {
+      await api.deleteDocument(doc.documentId);
+      this.onDocumentDeleted(doc.documentId);
+      await this.flow().refreshDocuments();
+      await this.loadWorkspaceOptions();
+    }, '暂时无法确认删除结果，请刷新列表后核对。');
+  }
+
+  private onDocumentDeleted(documentId: string): void {
+    this.flow().removeDeletedDocument(documentId);
+    this.tasks = this.tasks.filter((task: ReviewTask) => task.documentId !== documentId);
+    this.reviewLoaded = false;
+    if (this.selectedTask?.documentId === documentId) {
+      this.selectedTask = null;
+      this.reviewBody = '';
+      this.reviewOpinion = '';
+      this.reviewResult = '';
+    }
+    this.sync();
+  }
+
   private openDocument(doc: DocumentSummary): void {
     this.history = [];
     this.historyOpen = false;
@@ -624,17 +658,24 @@ export struct D01MainPage {
         Text('没有找到符合条件的文书。').fontSize(15).fontColor(MUTED).padding(16)
       }
       ForEach(this.shownDocuments(), (doc: DocumentSummary) => {
-        Button({ type: ButtonType.Normal }) {
-          Row({ space: 10 }) {
-            Column({ space: 6 }) {
-              Text(doc.label).fontSize(17).fontWeight(FontWeight.Medium).fontColor(INK)
-              Text(versionLabel(doc.versionNo) + (!doc.title || displayTime(doc.createdAt) === '' ? '' :
-                ' · ' + displayTime(doc.createdAt))).fontSize(13).fontColor(MUTED)
-            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-            Text(documentState(doc.status)).fontSize(13).fontColor(GREEN)
-          }.padding(15).width('100%')
-        }.width('100%').constraintSize({ minHeight: 62 }).borderRadius(12).backgroundColor(Color.White)
-          .enabled(!this.busy).onClick(() => { this.openDocument(doc); })
+        Row({ space: 8 }) {
+          Button({ type: ButtonType.Normal }) {
+            Row({ space: 10 }) {
+              Column({ space: 6 }) {
+                Text(doc.label).fontSize(17).fontWeight(FontWeight.Medium).fontColor(INK)
+                Text(versionLabel(doc.versionNo) + (!doc.title || displayTime(doc.createdAt) === '' ? '' :
+                  ' · ' + displayTime(doc.createdAt))).fontSize(13).fontColor(MUTED)
+              }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+              Text(documentState(doc.status)).fontSize(13).fontColor(GREEN)
+            }.padding(15).width('100%')
+          }.layoutWeight(1).constraintSize({ minHeight: 62 }).borderRadius(12).backgroundColor(Color.White)
+            .enabled(!this.busy).onClick(() => { this.openDocument(doc); })
+          if (doc.canDelete === true) {
+            Button('删除', { type: ButtonType.Normal }).height(44).fontColor('#A52E29')
+              .backgroundColor(Color.Transparent).enabled(!this.busy)
+              .onClick(() => { this.confirmDeletion(doc); })
+          }
+        }.width('100%')
       }, (doc: DocumentSummary): string => doc.documentId)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -882,7 +923,8 @@ export struct D01MainPage {
       if (this.sessionState === 'authenticated' && this.page === 'grants') {
         D01DocumentGrantPage({ api: this.api, onClose: () => { this.goBack(); },
           onUnauthorized: () => { this.perform(async () => {}, '请重新登录。'); },
-          onBusyChange: (busy: boolean) => { this.grantBusy = busy; } })
+          onBusyChange: (busy: boolean) => { this.grantBusy = busy; },
+          onDeleted: (documentId: string) => { this.onDocumentDeleted(documentId); } })
       } else {
         Scroll() {
           Column({ space: 16 }) {
