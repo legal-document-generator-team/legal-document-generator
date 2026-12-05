@@ -33,7 +33,7 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 2. 使用虚构数据验证 `D01CourtDocxTest,D01ExportHttpTest`。将 `D01_COURT_CANDIDATE` 指向候选目录，运行 `mvn -o -B -ntp -f server/pom.xml "-Dtest=D01CourtDocxTest,D01ExportHttpTest" test`。候选目录会生成短件、长件和 HTTPS 下载样例。
 3. 在获准隔离库评审并执行 V7。核对模板来源与适用范围，并按下文准备可信发布登记。按既有发布流程为 `d01-private-loan-court-form` 申请独立版本 UUID。部署设置 `legal.d01.court-template-directory` 指向受控资产目录，并把 `legal.d01.template-version-id` 切到该发布 UUID。将历史已发法院版资产继续保留在此目录。回退时把新建选择切至获准的既有模板。
 - 账号须分别具备已配置的录入角色和审核角色。经现有授权流程取得指定文书管理权的人员通过既有授权 API 为审核人设置该文书的 `VIEW` 与 `REVIEW` 权。创建人继续使用 D-22 的四项初始权。
-- 模型默认关闭。仅在获准部署中通过 `D01_MODEL_ENABLED=true` 启用。D01 profile 默认使用 Gemini 官方兼容端点和 `gemini-3.1-flash-lite`，通过既有秘密注入提供轮换后的 `LEGAL_D01_MODEL_API_KEY`。首轮仅使用虚构材料，先核验项目免费额度，设置独立的 `D01_MODEL_DEPLOYMENT_ID`，`D01_MODEL_MAX_CALLS` 默认为 4。输入字符数、输出 token 与超时分别用 `D01_MODEL_MAX_INPUT_CHARACTERS`、`D01_MODEL_MAX_OUTPUT_TOKENS`、`D01_MODEL_TIMEOUT_SECONDS` 配置。每次调用前持久预留一次额度，超时和不明结果保留预留记录。 [Gemini 兼容接口](https://aistudio.google.com/docs/openai)
+- 真实模型开关与预算沿用 [MVP-3 V3 部署配置](#mvp-3-v3-部署配置)。每次调用前持久预留一次额度，超时和结果未知也计入额度。
 - 鸿蒙首页连接项目 HTTPS，确保当前运行环境支持传输层的 PATCH 实现，并具备系统保存及 DOCX 打开应用。待办通过后，回到该版本刷新状态并下载。 [当前落地与验收状态](../docs/06-quality/t07-d01-integration-report.md#2026-12-02-d01-滚动进度与普通表单)
 
 #鸿蒙包可在发行时为 `default_service_origin` 字符串资源配置项目 HTTPS 地址。保留空值时，首次从登录页的「服务设置」录入部署地址。设备须信任服务端证书。旧版未绑定地址的会话更新后重新登录。授权管理员使用对方实际登录使用的账号名称。部署及联调仍使用虚构或脱敏数据。
@@ -42,7 +42,7 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 部署前由获准的迁移账号在目标隔离库核对 Flyway 历史，按现有历史依序应用 [V5 任务迁移](src/main/resources/db/migration/V5__d01_model_tasks.sql) 和 [V6 审核正文迁移](src/main/resources/db/migration/V6__review_body.sql)，完成后运行 Flyway 校验。先检查 `DOCUMENT_VERSION.active_generation_task_id` 无悬空记录。旧的正文冻结实验分支也曾使用 V5，两个迁移文件有相同编号。部署包使用此处链接的 V5 和 V6，已执行脚本保持原样。迁移账号与应用的 DML 账号分别配置。 [迁移入口](src/main/resources/db/migration/README.md)
 
-获准启用候选服务时可选择 `d01-backend` profile。通过既有受控方式配置 `LEGAL_DB_URL`、`LEGAL_DB_USER`、`LEGAL_DB_PASSWORD`。连接字符串使用 `sslMode=VERIFY_IDENTITY`，JVM 需信任数据库 CA。候选监听地址和端口由 `D01_HTTPS_ADDRESS`、`D01_HTTPS_PORT` 提供。证书 PKCS12 路径与密码分别使用 `D01_HTTPS_KEYSTORE`、`D01_HTTPS_KEYSTORE_PASSWORD`。设置 `D01_TEMPLATE_VERSION_ID` 为确切发布 UUID，并用 `D01_INPUT_ROLES`、`D01_REVIEWER_ROLES` 指定对应的部署角色。该 profile 默认关闭模型和模板发布。
+获准启用候选服务时可选择 `d01-backend` profile。通过既有受控方式配置 `LEGAL_DB_URL`、`LEGAL_DB_USER`、`LEGAL_DB_PASSWORD`。连接字符串使用 `sslMode=VERIFY_IDENTITY`，JVM 需信任数据库 CA。候选监听地址和端口由 `D01_HTTPS_ADDRESS`、`D01_HTTPS_PORT` 提供。证书 PKCS12 路径与密码分别使用 `D01_HTTPS_KEYSTORE`、`D01_HTTPS_KEYSTORE_PASSWORD`。设置 `D01_TEMPLATE_VERSION_ID` 为确切发布 UUID，并用 `D01_INPUT_ROLES`、`D01_REVIEWER_ROLES` 指定对应的部署角色。该 profile 默认关闭模板发布。
 
 D01 授权审计按需设置 `D01_GRANT_AUDIT_ROLE`，例如为隔离测试设置 `D01_GRANT_AUDITOR`。通过已有角色登记给获准账号单独分配该角色。查询同时要求该账号持有目标 D01 文书当前有效的 `MANAGE_GRANTS`，并复用已有 V3 审计表，部署无需变更迁移脚本。
 
@@ -56,4 +56,5 @@ D01 授权审计按需设置 `D01_GRANT_AUDIT_ROLE`，例如为隔离测试设�
 - 在项目专库先备份并演练恢复，验证 V7 至 V8 的 Flyway 迁移。V8 只增加可编辑正文栏目和预览任务类型约束。回退到 V7 兼容服务前，停止 V3 服务接收新模型任务并确认无未终结的预览任务，再按共享维护流程恢复上一版 JAR 和配置。保留备份供获准恢复操作使用。
 - `D09_TEMPLATE_VERSION_ID`、`D10_TEMPLATE_VERSION_ID` 填写各自已发布的模板 UUID。内置候选 JSON 用于工程验证，公开示范文本的正式映射和 Word 版式须按同版本检查后登记发布，非商业发布证据按 D-37。
 - 注册接口只写入停用账号和密码哈希。授权账号维护人核对申请，在一次受控数据库事务中启用账号并绑定现有录入角色。高级角色遵循现有项目权限维护流程。注册请求、响应和日志均无需携带管理凭据。
-- 真实模型默认关闭。D01 初次验收沿用四次及 ¥1 上限，使用专用模型部署标识，实时峰值价格需在开启前重新核对。D09、D10 各自需配置已批准的 `D09_MODEL_MAX_CALLS` / `D09_MODEL_MAX_BUDGET_FEN` 和 `D10_MODEL_MAX_CALLS` / `D10_MODEL_MAX_BUDGET_FEN`，分别消耗各自的数据库调用计数。验收只提交虚构或已脱敏数据。
+- 按 [D-39](../docs/00-project/decisions-pending.md#已确认事项)，`d01-backend` 默认在读取到受控 `LEGAL_D01_DEEPSEEK_API_KEY` 和 `D01_MODEL_DEPLOYMENT_ID` 后启用官方 DeepSeek `deepseek-flash`。默认模式缺少凭据或部署标识时，普通预览、人工审核和导出仍可使用。设置 `D01_MODEL_ENABLED=false` 可显式关闭三类真实调用。输入字符数、输出 token 和超时可用 `D01_MODEL_MAX_INPUT_CHARACTERS`、`D01_MODEL_MAX_OUTPUT_TOKENS`、`D01_MODEL_TIMEOUT_SECONDS` 配置。
+- D01、D09、D10 首轮各最多 4 次、各 ¥1，含重试。三类按各自的数据库部署标识计数，同轮重启时保留标识。D09、D10 默认额度适用于官方 `deepseek-flash`，如需覆盖，分别成对设置 `D09_MODEL_MAX_CALLS` / `D09_MODEL_MAX_BUDGET_FEN`、`D10_MODEL_MAX_CALLS` / `D10_MODEL_MAX_BUDGET_FEN`。一对设置为 0 可关闭该类型。实际调用前核对账户余额及峰值费用，只提交虚构或脱敏数据。 [DeepSeek 定价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)
