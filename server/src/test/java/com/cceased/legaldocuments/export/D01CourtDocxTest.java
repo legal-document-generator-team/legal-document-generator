@@ -84,6 +84,36 @@ class D01CourtDocxTest {
     }
 
     @Test
+    void courtLayoutV2ExpandsOnlyFilledParagraphsWithExcessiveCellIndents() throws Exception {
+        byte[] original = packageWith("""
+                <w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:type="dxa" w:w="7000"/></w:tcPr>
+                <w:p><w:pPr><w:ind w:left="80" w:right="6000"/></w:pPr><w:r><w:t>{{facts.lender}}</w:t></w:r></w:p>
+                <w:p><w:pPr><w:ind w:right="6100"/></w:pPr><w:r><w:t>{{facts.blank}}</w:t></w:r></w:p>
+                <w:p><w:pPr><w:ind w:right="6200"/></w:pPr><w:r><w:t>{{facts.choice=是}}</w:t></w:r></w:p>
+                <w:p><w:pPr><w:ind w:right="1000"/></w:pPr><w:r><w:t>{{facts.borrower}}</w:t></w:r></w:p>
+                </w:tc><w:tc><w:tcPr><w:tcW w:type="pct" w:w="7000"/></w:tcPr>
+                <w:p><w:pPr><w:ind w:right="6300"/></w:pPr><w:r><w:t>{{facts.other}}</w:t></w:r></w:p>
+                </w:tc></w:tr></w:tbl>
+                """);
+        var slots = List.of("{{facts.lender}}", "{{facts.blank}}", "{{facts.choice=是}}",
+                "{{facts.borrower}}", "{{facts.other}}");
+        var data = JSON.readTree("""
+                {"facts":{"lender":"虚构出借人","blank":"","choice":"是",
+                          "borrower":"虚构借款人","other":"虚构其他内容"}}
+                """);
+        var v2 = new CourtForm(sha(original), slots, List.of(), true);
+        String xml = unzip(D01CourtDocx.render(v2, original, data)).get("word/document.xml");
+        assertTrue(xml.contains("虚构出借人") && xml.contains("w:left=\"80\""));
+        assertFalse(xml.contains("w:right=\"6000\""));
+        assertTrue(xml.contains("w:right=\"6100\"") && xml.contains("w:right=\"6200\"")
+                && xml.contains("w:right=\"1000\"") && xml.contains("w:right=\"6300\""));
+
+        var legacy = new CourtForm(sha(original), slots, List.of());
+        String legacyXml = unzip(D01CourtDocx.render(legacy, original, data)).get("word/document.xml");
+        assertTrue(legacyXml.contains("w:right=\"6000\""));
+    }
+
+    @Test
     void rejectsTamperedDigestAndMissingFillLocation() throws Exception {
         byte[] bytes = packageWith("<w:p><w:r><w:t>{{facts.body}}</w:t></w:r></w:p>");
         var data = JSON.readTree("{\"facts\":{\"body\":\"虚构\"}}");

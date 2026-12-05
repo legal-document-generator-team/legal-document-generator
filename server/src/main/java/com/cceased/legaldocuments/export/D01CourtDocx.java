@@ -115,6 +115,8 @@ final class D01CourtDocx {
             }
             var labels = form.fields().stream().collect(Collectors.toMap(
                     field -> field.path(), field -> field.label()));
+            // The v2 layout opts in; historical published court layouts keep their original output.
+            boolean expandFilledParagraphs = Boolean.TRUE.equals(form.preservePartyTypeRows());
             Set<Element> filled = Collections.newSetFromMap(new IdentityHashMap<>());
             List<Element> rows = children(body, "tr");
             for (Element row : rows) {
@@ -135,10 +137,12 @@ final class D01CourtDocx {
                         };
                         if (Boolean.TRUE.equals(form.preservePartyTypeRows())) {
                             JsonNode blank = JsonNodeFactory.instance.missingNode();
-                            insertCopy(row, row, values, variant == row ? item : blank, labels, filled);
-                            insertCopy(row, other, values, variant == other ? item : blank, labels, filled);
+                            insertCopy(row, row, values, variant == row ? item : blank, labels, filled,
+                                    expandFilledParagraphs);
+                            insertCopy(row, other, values, variant == other ? item : blank, labels, filled,
+                                    expandFilledParagraphs);
                         } else {
-                            insertCopy(row, variant, values, item, labels, filled);
+                            insertCopy(row, variant, values, item, labels, filled, expandFilledParagraphs);
                         }
                     }
                     if (!people.isEmpty()) {
@@ -146,16 +150,16 @@ final class D01CourtDocx {
                         row.getParentNode().removeChild(row);
                     }
                 } else if (!group.endsWith(".organization")) {
-                    repeat(row, resolve(values, group), values, labels, filled);
+                    repeat(row, resolve(values, group), values, labels, filled, expandFilledParagraphs);
                 }
             }
             for (Element paragraph : children(body, "p")) {
                 String group = repeatGroup(paragraph);
                 if (group != null) {
-                    repeat(paragraph, resolve(values, group), values, labels, filled);
+                    repeat(paragraph, resolve(values, group), values, labels, filled, expandFilledParagraphs);
                 }
             }
-            fillText(body, values, values, labels, filled);
+            fillText(body, values, values, labels, filled, expandFilledParagraphs);
             var transformer = TransformerFactory.newInstance();
             transformer.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
             transformer.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
@@ -169,16 +173,19 @@ final class D01CourtDocx {
     }
 
     private static void repeat(Element prototype, JsonNode list, JsonNode values, Map<String, String> labels,
-                               Set<Element> filled) throws IOException {
+                               Set<Element> filled, boolean expandFilledParagraphs) throws IOException {
         if (!list.isArray()) return;
-        for (JsonNode item : list) insertCopy(prototype, prototype, values, item, labels, filled);
+        for (JsonNode item : list) {
+            insertCopy(prototype, prototype, values, item, labels, filled, expandFilledParagraphs);
+        }
         if (!list.isEmpty()) prototype.getParentNode().removeChild(prototype);
     }
 
     private static void insertCopy(Element anchor, Element prototype, JsonNode root, JsonNode item,
-                                   Map<String, String> labels, Set<Element> filled) throws IOException {
+                                   Map<String, String> labels, Set<Element> filled,
+                                   boolean expandFilledParagraphs) throws IOException {
         Element clone = (Element) prototype.cloneNode(true);
-        fillText(clone, root, item, labels, filled);
+        fillText(clone, root, item, labels, filled, expandFilledParagraphs);
         filled.addAll(children(clone, "t"));
         anchor.getParentNode().insertBefore(clone, anchor);
     }
@@ -194,12 +201,13 @@ final class D01CourtDocx {
     }
 
     private static void fillText(Element element, JsonNode root, JsonNode item, Map<String, String> labels,
-                                 Set<Element> filled) throws IOException {
+                                 Set<Element> filled, boolean expandFilledParagraphs) throws IOException {
         for (Element text : children(element, "t")) {
             if (filled.contains(text)) continue;
             var matcher = MARKER.matcher(text.getTextContent());
             if (!matcher.find()) continue;
             var replaced = new StringBuilder();
+            boolean hasFilledValue = false;
             do {
                 String key = matcher.group(1);
                 String option = matcher.group(2);
@@ -207,11 +215,50 @@ final class D01CourtDocx {
                 String replacement = key.startsWith("#") ? "" : option != null
                         ? (isSelected(value, option) ? "☑" : "□")
                         : renderValue(value);
+                hasFilledValue |= !key.startsWith("#") && option == null && !replacement.isBlank();
                 matcher.appendReplacement(replaced, java.util.regex.Matcher.quoteReplacement(replacement));
             } while (matcher.find());
             matcher.appendTail(replaced);
+            if (expandFilledParagraphs && hasFilledValue) expandNarrowCellParagraph(text);
             writeText(text, replaced.toString());
         }
+    }
+
+    /** Some converted court cells reserve most of their width with a right indent for blank labels. */
+    private static void expandNarrowCellParagraph(Element text) {
+        Element paragraph = ancestor(text, "p");
+        Element cell = ancestor(text, "tc");
+        if (paragraph == null || cell == null) return;
+        Element paragraphProperties = directChild(paragraph, "pPr");
+        Element cellProperties = directChild(cell, "tcPr");
+        Element indent = paragraphProperties == null ? null : directChild(paragraphProperties, "ind");
+        Element width = cellProperties == null ? null : directChild(cellProperties, "tcW");
+        if (indent == null || width == null || !"dxa".equals(width.getAttributeNS(WORD, "type"))) return;
+        try {
+            long cellWidth = Long.parseLong(width.getAttributeNS(WORD, "w"));
+            long rightIndent = Long.parseLong(indent.getAttributeNS(WORD, "right"));
+            if (cellWidth > 0 && rightIndent > 0 && rightIndent >= cellWidth / 2 + cellWidth % 2) {
+                indent.removeAttributeNS(WORD, "right");
+            }
+        } catch (NumberFormatException ignored) {
+            // Unknown or absent measurements are left exactly as supplied by the template.
+        }
+    }
+
+    private static Element ancestor(Element element, String localName) {
+        for (Node node = element.getParentNode(); node != null; node = node.getParentNode()) {
+            if (node instanceof Element candidate && WORD.equals(candidate.getNamespaceURI())
+                    && localName.equals(candidate.getLocalName())) return candidate;
+        }
+        return null;
+    }
+
+    private static Element directChild(Element element, String localName) {
+        for (Node node = element.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node instanceof Element candidate && WORD.equals(candidate.getNamespaceURI())
+                    && localName.equals(candidate.getLocalName())) return candidate;
+        }
+        return null;
     }
 
     private static JsonNode slotValue(JsonNode root, JsonNode item, String key, Map<String, String> labels)
