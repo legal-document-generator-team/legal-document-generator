@@ -226,3 +226,9 @@ D01 授权审计的 `data` 包含 `events` 和 `nextCursor`。记录含 `eventId
 | `POST …/revisions` | 终态来源的 `expectedRevision` | 从最新通过或退回版派生草稿。重复请求读取已派生的可编辑版本 |
 
 两种预览结果包含 `snapshotId`、`sourceRevision` 以及有序的 `sections`，每项含 `code`、`title`、`text` 和 `editable`。过期预览拒绝读取，草稿写入仍须通过修订号、快照和可编辑栏目的检查。D01 法院版的结构化字段来自确认快照，AI 只改写该版式允许的其他事项。D09、D10 按绑定的发布配置渲染文本栏目。
+
+## 文书永久删除
+
+启用永久删除后，普通文书和授权管理列表返回 canDelete。删除入口为 DELETE /api/v1/documents/{documentId}，无需请求体。服务使用当前会话确认创建人或文书级 MANAGE_GRANTS，当前只有其他权限且可见的调用方返回 403，不可见或不存在返回 404。
+
+成功返回无正文的 204。源文书仍有独立派生件时返回 409 DOCUMENT_HAS_DERIVATIVES；正在执行生成或导出时返回 409 DOCUMENT_BUSY。提交后，目标的全部版本、审核、导出、任务和文书审计均不可读取。删除失败不提交部分业务变更。

@@ -27,6 +27,7 @@ export interface DocumentSummary {
   canGenerate?: boolean;
   canExport?: boolean;
   canManageGrants?: boolean;
+  canDelete?: boolean;
   courtForm?: boolean;
 }
 

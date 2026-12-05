@@ -169,7 +169,8 @@ export class D01ApiDocumentGateway implements DocumentGateway, ManualReviewGatew
       canEdit: item.canEdit,
       canGenerate: item.canGenerate,
       canExport: item.canExport,
-      canManageGrants: item.canManageGrants
+      canManageGrants: item.canManageGrants,
+      canDelete: item.canDelete
     };
   }
 

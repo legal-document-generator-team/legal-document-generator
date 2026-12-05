@@ -12,6 +12,7 @@ import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -28,13 +29,16 @@ final class D01BusinessController {
     private final JdbcReviewService reviews;
     private final D01BusinessQueries queries;
     private final JdbcGrantAdministration grants;
+    private final ObjectProvider<JdbcDocumentPurge> purge;
 
     D01BusinessController(JdbcDraftService drafts, JdbcReviewService reviews,
-                          D01BusinessQueries queries, JdbcGrantAdministration grants) {
+                          D01BusinessQueries queries, JdbcGrantAdministration grants,
+                          ObjectProvider<JdbcDocumentPurge> purge) {
         this.drafts = drafts;
         this.reviews = reviews;
         this.queries = queries;
         this.grants = grants;
+        this.purge = purge;
     }
 
     @GetMapping("/templates")
@@ -55,6 +59,22 @@ final class D01BusinessController {
     ResponseEntity<?> list(HttpServletRequest request, @RequestParam(defaultValue = "") String cursor,
                            @RequestParam(defaultValue = "20") int limit) {
         return ok(200, queries.documents(bearer(request), cursor(cursor), limit(limit)));
+    }
+
+    @DeleteMapping("/documents/{documentId}")
+    ResponseEntity<?> delete(HttpServletRequest request, @PathVariable UUID documentId) {
+        var service = purge.getIfAvailable();
+        if (service == null) return error(404, "NOT_FOUND", "Document unavailable");
+        return switch (service.delete(bearer(request), documentId)) {
+            case "DELETED" -> ResponseEntity.noContent().build();
+            case "UNAUTHENTICATED" -> error(401, "UNAUTHENTICATED", "Authentication required");
+            case "NOT_FOUND" -> error(404, "NOT_FOUND", "Document unavailable");
+            case "ACTION_FORBIDDEN" -> error(403, "ACTION_FORBIDDEN", "Permanent deletion is not permitted");
+            case "DOCUMENT_HAS_DERIVATIVES" -> error(409, "DOCUMENT_HAS_DERIVATIVES",
+                    "Delete the derived documents first");
+            case "DOCUMENT_BUSY" -> error(409, "DOCUMENT_BUSY", "Wait for generation or export to finish");
+            default -> throw new JdbcSessionService.Unavailable();
+        };
     }
 
     @GetMapping("/admin/documents")
