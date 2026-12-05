@@ -16,8 +16,10 @@ import java.util.concurrent.TimeoutException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.core.env.Environment;
+import org.springframework.util.StringUtils;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
@@ -27,6 +29,8 @@ import tools.jackson.databind.json.JsonMapper;
 /** Explicitly configured OpenAI-compatible chat completions. The caller reserves budget before invoking it. */
 public final class D01ModelClient {
     private static final int MAX_RESPONSE_BYTES = 1_048_576;
+    private static final int DEFAULT_DEEPSEEK_CALLS = 4;
+    private static final int DEFAULT_DEEPSEEK_BUDGET_FEN = 100;
     private static final URI GEMINI_CHAT = URI.create(
             "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
     private static final Set<URI> DEEPSEEK_CHAT = Set.of(
@@ -48,15 +52,13 @@ public final class D01ModelClient {
     private final int timeoutSeconds;
     private final Map<String, Integer> contractCallLimits;
 
-    private D01ModelClient(Environment environment) {
-        endpoint = URI.create(environment.getRequiredProperty("legal.d01.model.endpoint"));
+    private D01ModelClient(Environment environment, URI endpoint, String apiKey) {
+        this.endpoint = endpoint;
+        this.apiKey = apiKey;
         if (!"https".equals(endpoint.getScheme()) || endpoint.getHost() == null || endpoint.getRawUserInfo() != null
                 || endpoint.getRawFragment() != null || endpoint.getRawQuery() != null) {
             throw new IllegalStateException("An approved HTTPS model endpoint is required");
         }
-        apiKey = environment.getRequiredProperty(DEEPSEEK_CHAT.contains(endpoint)
-                ? "LEGAL_D01_DEEPSEEK_API_KEY"
-                : "LEGAL_D01_MODEL_API_KEY");
         model = environment.getRequiredProperty("legal.d01.model.id");
         deployment = environment.getRequiredProperty("legal.d01.model.deployment-id");
         if (!apiKey.matches("[!-~]+") || model.isBlank() || model.length() > 255
@@ -67,11 +69,15 @@ public final class D01ModelClient {
         inputCharacters = positive(environment, "max-input-characters");
         tokens = positive(environment, "max-output-tokens");
         timeoutSeconds = positive(environment, "timeout-seconds");
+        boolean deepSeekFlash = DEEPSEEK_CHAT.contains(endpoint) && "deepseek-flash".equals(model);
         var limits = new LinkedHashMap<String, Integer>();
         for (String type : List.of("D09", "D10")) {
             String prefix = "legal." + type.toLowerCase(java.util.Locale.ROOT) + ".model.";
-            int contractCalls = environment.getProperty(prefix + "max-calls", Integer.class, 0);
-            int budgetFen = environment.getProperty(prefix + "max-budget-fen", Integer.class, 0);
+            Integer configuredCalls = environment.getProperty(prefix + "max-calls", Integer.class);
+            Integer configuredBudget = environment.getProperty(prefix + "max-budget-fen", Integer.class);
+            boolean useDefaults = deepSeekFlash && configuredCalls == null && configuredBudget == null;
+            int contractCalls = useDefaults ? DEFAULT_DEEPSEEK_CALLS : Objects.requireNonNullElse(configuredCalls, 0);
+            int budgetFen = useDefaults ? DEFAULT_DEEPSEEK_BUDGET_FEN : Objects.requireNonNullElse(configuredBudget, 0);
             if (contractCalls < 0 || budgetFen < 0 || (contractCalls == 0) != (budgetFen == 0)) {
                 throw new IllegalStateException("Set both the approved call and fee limits for " + type);
             }
@@ -82,15 +88,28 @@ public final class D01ModelClient {
             }
         }
         contractCallLimits = Map.copyOf(limits);
-        if (DEEPSEEK_CHAT.contains(endpoint) && "deepseek-flash".equals(model)) {
-            if (calls > 4) throw new IllegalStateException("D01 model acceptance is limited to four calls");
-            requireFlashBudget(calls, 100);
+        if (deepSeekFlash) {
+            if (calls > DEFAULT_DEEPSEEK_CALLS) {
+                throw new IllegalStateException("D01 model acceptance is limited to four calls");
+            }
+            requireFlashBudget(calls, DEFAULT_DEEPSEEK_BUDGET_FEN);
         }
     }
 
     public static D01ModelClient configured(Environment environment) {
-        return environment.getProperty("legal.d01.model.enabled", Boolean.class, false)
-                ? new D01ModelClient(environment) : null;
+        String enabledProperty = "legal.d01.model.enabled";
+        boolean automatic = "auto".equalsIgnoreCase(environment.getProperty(enabledProperty));
+        if (!automatic && !environment.getProperty(enabledProperty, Boolean.class, false)) return null;
+
+        URI endpoint = URI.create(environment.getRequiredProperty("legal.d01.model.endpoint"));
+        String credentialProperty = DEEPSEEK_CHAT.contains(endpoint)
+                ? "LEGAL_D01_DEEPSEEK_API_KEY"
+                : "LEGAL_D01_MODEL_API_KEY";
+        if (automatic && (!StringUtils.hasText(environment.getProperty(credentialProperty))
+                || !StringUtils.hasText(environment.getProperty("legal.d01.model.deployment-id")))) {
+            return null;
+        }
+        return new D01ModelClient(environment, endpoint, environment.getRequiredProperty(credentialProperty));
     }
 
     public String model() { return model; }

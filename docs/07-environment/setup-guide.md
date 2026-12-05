@@ -1,5 +1,7 @@
 # 开发环境与仓库准备指南
 
+V3 首期环境验证覆盖 D01、D09、D10。签名 HAP、MatePad、MySQL 迁移与真实模型分别记录，模型连接参数仅在服务端配置。
+
 - 原方案日期：2026-11-10；2026-11-29 按当前证据更新。D-29 已授权正式业务开发；本机已有 Java / Maven、DevEco 工具与 SDK，构建证据见第 9 节。历史盘点和候选操作按原日期保留，不能证明其他成员环境或真实业务集成。下载、数据库、凭证、设备和费用仍按各自操作所需授权执行。
 - 输入：[技术选型](../03-architecture/technology-selection.md)、[总体设计](../03-architecture/high-level-design.md)、[Git 工作流](../04-collaboration/git-workflow.md)、[测试计划](../06-quality/test-plan.md)、[待决事项](../00-project/decisions-pending.md)。追踪：客户端服务于 SPEC-01～SPEC-10 的鸿蒙交互，服务端与数据库服务于相应 API、权限和数据一致性检查；具体 AC 仍以已评审 Spec 为准。
 - 已确认：客户端必须为鸿蒙原生 ArkTS / ArkUI、Stage 模型；服务端按方案 A，数据库选型基线为 MySQL 8.4.13 LTS；演示方向为开发电脑运行服务，通过局域网连接。只使用虚构或脱敏数据，费用和实际模型调用另行批准。

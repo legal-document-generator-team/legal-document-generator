@@ -2,14 +2,18 @@ package com.cceased.legaldocuments.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.support.ResourcePropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
 class D01ModelClientTest {
@@ -57,10 +61,80 @@ class D01ModelClientTest {
         assertThrows(IllegalStateException.class, () -> D01ModelClient.configured(environment));
     }
 
+    @Test
+    void backendProfileEnablesEachSupportedTypeWithItsOwnDefaultBudget() throws IOException {
+        var client = D01ModelClient.configured(backendProfile(Map.of(
+                "LEGAL_D01_DEEPSEEK_API_KEY", "fictional-test-value",
+                "D01_MODEL_DEPLOYMENT_ID", "test-consumer")));
+
+        assertNotNull(client);
+        assertEquals(4, client.callsFor("D01"));
+        assertEquals(4, client.callsFor("D09"));
+        assertEquals(4, client.callsFor("D10"));
+        assertEquals(0, client.callsFor("D11"));
+        assertEquals("test-consumer", client.deploymentFor("D01"));
+        assertEquals("test-consumer.D09", client.deploymentFor("D09"));
+        assertEquals("test-consumer.D10", client.deploymentFor("D10"));
+    }
+
+    @Test
+    void backendProfileSupportsManualOperationWithoutModelCredentialsAndHonorsExplicitDisable() throws IOException {
+        assertNull(D01ModelClient.configured(backendProfile(Map.of())));
+        assertNull(D01ModelClient.configured(backendProfile(Map.of("D01_MODEL_DEPLOYMENT_ID", "test-consumer"))));
+        assertNull(D01ModelClient.configured(backendProfile(Map.of(
+                "LEGAL_D01_DEEPSEEK_API_KEY", "fictional-test-value",
+                "D01_MODEL_DEPLOYMENT_ID", "test-consumer",
+                "D01_MODEL_ENABLED", "false"))));
+    }
+
+    @Test
+    void backendProfileHonorsExplicitPerTypeLimits() throws IOException {
+        var client = D01ModelClient.configured(backendProfile(Map.of(
+                "LEGAL_D01_DEEPSEEK_API_KEY", "fictional-test-value",
+                "D01_MODEL_DEPLOYMENT_ID", "test-consumer",
+                "D09_MODEL_MAX_CALLS", "0",
+                "D10_MODEL_MAX_CALLS", "2",
+                "D10_MODEL_MAX_BUDGET_FEN", "100")));
+
+        assertNotNull(client);
+        assertEquals(4, client.callsFor("D01"));
+        assertEquals(0, client.callsFor("D09"));
+        assertEquals(2, client.callsFor("D10"));
+    }
+
+    @Test
+    void backendProfileRejectsAFeeLimitThatCannotCoverTheConfiguredCalls() throws IOException {
+        var environment = backendProfile(Map.of(
+                "LEGAL_D01_DEEPSEEK_API_KEY", "fictional-test-value",
+                "D01_MODEL_DEPLOYMENT_ID", "test-consumer",
+                "D09_MODEL_MAX_CALLS", "4",
+                "D09_MODEL_MAX_BUDGET_FEN", "1"));
+
+        assertThrows(IllegalStateException.class, () -> D01ModelClient.configured(environment));
+    }
+
+    @Test
+    void backendProfileDoesNotUseDeepSeekBudgetDefaultsForAnotherProvider() throws IOException {
+        var client = D01ModelClient.configured(backendProfile(Map.of(
+                "LEGAL_D01_MODEL_API_KEY", "fictional-test-value",
+                "D01_MODEL_DEPLOYMENT_ID", "test-consumer",
+                "D01_MODEL_ENDPOINT", "https://example.invalid/chat/completions")));
+
+        assertNotNull(client);
+        assertEquals(4, client.callsFor("D01"));
+        assertEquals(0, client.callsFor("D09"));
+        assertEquals(0, client.callsFor("D10"));
+    }
+
+    private static StandardEnvironment backendProfile(Map<String, Object> overrides) throws IOException {
+        var environment = isolatedEnvironment();
+        environment.getPropertySources().addFirst(new ResourcePropertySource("classpath:application-d01-backend.properties"));
+        environment.getPropertySources().addFirst(new MapPropertySource("profile-test", overrides));
+        return environment;
+    }
+
     private static StandardEnvironment environment(String url, String keyName) {
-        var environment = new StandardEnvironment();
-        environment.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
-        environment.getPropertySources().remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+        var environment = isolatedEnvironment();
         environment.getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                 "legal.d01.model.enabled", "true",
                 "legal.d01.model.endpoint", url,
@@ -71,6 +145,13 @@ class D01ModelClientTest {
                 "legal.d01.model.max-input-characters", "12000",
                 "legal.d01.model.max-output-tokens", "1024",
                 "legal.d01.model.timeout-seconds", "45")));
+        return environment;
+    }
+
+    private static StandardEnvironment isolatedEnvironment() {
+        var environment = new StandardEnvironment();
+        environment.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+        environment.getPropertySources().remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
         return environment;
     }
 
