@@ -47,6 +47,8 @@ public record TemplateConfiguration(String templateId, String documentType, int 
                 throw invalid();
             }
             if (layout.courtForm() != null && !"D01".equals(documentType)) throw invalid();
+            if (layout.contractDocxSha256() != null && (!Set.of("D09", "D10").contains(documentType)
+                    || fields.stream().anyMatch(field -> !sectionKeys.contains(field.key())))) throw invalid();
         }
         fields = List.copyOf(fields);
         sections = List.copyOf(sections);
@@ -56,16 +58,26 @@ public record TemplateConfiguration(String templateId, String documentType, int 
         return Set.of("D01", "D09", "D10").contains(documentType);
     }
 
-    public record Field(String key, boolean required) {
+    public record Field(String key, boolean required, @JsonInclude(JsonInclude.Include.NON_NULL) String hint) {
+        public Field(String key, boolean required) {
+            this(key, required, null);
+        }
+
         public Field {
             requireNonBlank(key);
+            if (hint != null) requireText(hint);
         }
     }
 
     /** Headings are resolved by key. Only the configuration's sections list controls output order. */
     public record Layout(String title, Map<String, String> headings,
                          @JsonInclude(JsonInclude.Include.NON_NULL) CourtForm courtForm,
-                         @JsonInclude(JsonInclude.Include.NON_NULL) String narrativeSection) {
+                         @JsonInclude(JsonInclude.Include.NON_NULL) String narrativeSection,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) String contractDocxSha256) {
+        public Layout(String title, Map<String, String> headings, CourtForm courtForm, String narrativeSection) {
+            this(title, headings, courtForm, narrativeSection, null);
+        }
+
         public Layout(String title, Map<String, String> headings, CourtForm courtForm) {
             this(title, headings, courtForm, null);
         }
@@ -85,6 +97,8 @@ public record TemplateConfiguration(String templateId, String documentType, int 
             if (narrativeSection != null && (courtForm != null || !headings.containsKey(narrativeSection))) {
                 throw invalid();
             }
+            if (contractDocxSha256 != null
+                    && (courtForm != null || !contractDocxSha256.matches("[0-9a-f]{64}"))) throw invalid();
             headings = Map.copyOf(headings);
         }
     }

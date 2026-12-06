@@ -100,7 +100,7 @@ final class D01BusinessQueries {
             if (!authorization.mayCreate(connection, token)) return List.of();
             var choices = new ArrayList<TemplateChoice>();
             for (UUID versionId : template.selectedVersionIds()) {
-                template.find(connection, versionId).ifPresent(config -> choices.add(new TemplateChoice(
+                template.findSelected(connection, versionId).ifPresent(config -> choices.add(new TemplateChoice(
                         versionId, config.templateId(), config.documentType(), config.versionNo(),
                         config.applicability(), config.layout().courtForm() != null)));
             }

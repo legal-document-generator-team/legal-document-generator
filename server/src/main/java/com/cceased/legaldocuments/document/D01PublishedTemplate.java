@@ -6,6 +6,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,19 +16,24 @@ import tools.jackson.databind.JsonNode;
 /** Uses the deployment-selected publication for new documents, and the bound publication for existing ones. */
 public final class D01PublishedTemplate implements TemplateBinding {
     private final TemplatePublicationStore publications;
-    private final List<UUID> selectedVersionIds;
+    private final Map<String, UUID> selectedVersions;
 
     D01PublishedTemplate(TemplatePublicationStore publications, UUID selectedVersionId) {
-        this(publications, List.of(selectedVersionId));
+        this(publications, Map.of("D01", selectedVersionId));
     }
 
-    D01PublishedTemplate(TemplatePublicationStore publications, List<UUID> selectedVersionIds) {
+    D01PublishedTemplate(TemplatePublicationStore publications, Map<String, UUID> selectedVersions) {
         this.publications = publications;
-        this.selectedVersionIds = List.copyOf(selectedVersionIds);
+        this.selectedVersions = new LinkedHashMap<>(selectedVersions);
     }
 
     List<UUID> selectedVersionIds() {
-        return selectedVersionIds;
+        return selectedVersions.values().stream().distinct().toList();
+    }
+
+    Optional<TemplateConfiguration> findSelected(Connection connection, UUID versionId) throws SQLException {
+        return find(connection, versionId)
+                .filter(configuration -> versionId.equals(selectedVersions.get(configuration.documentType())));
     }
 
     @Override
@@ -49,7 +55,7 @@ public final class D01PublishedTemplate implements TemplateBinding {
 
     @Override
     public boolean isPublishedAndApplicable(Connection connection, UUID versionId) throws SQLException {
-        return selectedVersionIds.contains(versionId) && find(connection, versionId).isPresent();
+        return findSelected(connection, versionId).isPresent();
     }
 
     @Override

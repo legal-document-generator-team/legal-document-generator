@@ -1,11 +1,19 @@
 package com.cceased.legaldocuments.document;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.cceased.legaldocuments.auth.FailClosedAuthenticationFilter;
 import com.cceased.legaldocuments.auth.JdbcSessionService;
+import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
+import com.cceased.legaldocuments.model.D01ModelClient;
+import com.cceased.legaldocuments.template.JdbcTemplatePublicationService;
+import com.cceased.legaldocuments.template.JdbcTemplatePublicationStore;
+import com.cceased.legaldocuments.template.TemplateConfigLoader;
+import com.cceased.legaldocuments.template.TemplateConfiguration;
+import com.cceased.legaldocuments.template.TemplatePublications.Publication;
 import com.cceased.legaldocuments.export.D01ExportConfiguration;
 import com.cceased.legaldocuments.export.D01ExportController;
 import com.cceased.legaldocuments.review.JdbcReviewService;
@@ -19,8 +27,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
+import java.security.MessageDigest;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +49,9 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
+import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -492,6 +507,320 @@ class DocumentCommandHttpTest {
         }
     }
 
+    @ParameterizedTest(name = "{0} 正式模板三路径和 N/M/C/F/R/P/E")
+    @ValueSource(strings = {"D09", "D10"})
+    void formalContractsUseTheirOwnTemplateAndExportOnlyTheFrozenApprovedVersion(String type) throws Exception {
+        var fixture = contract(type);
+        var other = contract(type.equals("D09") ? "D10" : "D09");
+        Path keys = temporary.resolve(type + ".p12");
+        String keyPassword = UUID.randomUUID().toString();
+        try (var database = new SyntheticDatabase()) {
+            database.createPublicationSchema();
+            database.createModelSchema();
+            UUID defaultTemplate = database.publishD01Template(database.user);
+            try (var connection = database.open()) {
+                connection.setAutoCommit(false);
+                var store = new JdbcTemplatePublicationStore();
+                for (var candidate : List.of(fixture, other)) {
+                    store.append(connection, new Publication(candidate.id(), candidate.config(),
+                            database.user, Instant.now()), UUID.randomUUID());
+                }
+                connection.commit();
+            }
+
+            try (var client = HttpClient.newBuilder().sslContext(testTls(keys, keyPassword)).build();
+                 var app = start(database, keys, keyPassword, "legal.d01.flow.enabled=true",
+                         "legal.d01.template-version-id=" + defaultTemplate,
+                         "legal." + type.toLowerCase(java.util.Locale.ROOT) + ".template-version-id=" + fixture.id())) {
+                String base = "https://localhost:" + app.getEnvironment().getProperty("local.server.port");
+                String root = base + "/api/v1";
+                String owner = database.login();
+                UUID reviewer = newReviewer(database);
+                String reviewerToken = database.loginAs("synthetic-reviewer");
+                var reviews = app.getBean(JdbcReviewService.class);
+                var tasks = new D01ModelTasks(database::open, app.getBean(JdbcSessionService.class),
+                        app.getBean(JdbcDocumentAuthorization.class), database.roles, reviews,
+                        app.getBean(D01PublishedTemplate.class), simulatedContractModel());
+                var contractChoices = data(send(client, root + "/templates", "GET", owner, null)).path("templates");
+                assertEquals(List.of(defaultTemplate.toString(), fixture.id().toString()),
+                        contractChoices.valueStream().map(choice -> choice.path("templateVersionId").asString()).toList());
+                assertError(send(client, root + "/documents", "POST", owner,
+                        JSON.createObjectNode().put("templateVersionId", other.id().toString()).toString()),
+                        422, "TEMPLATE_NOT_APPLICABLE");
+                try (var connection = database.open()) {
+                    connection.setAutoCommit(false);
+                    var swapped = new D01PublishedTemplate(new JdbcTemplatePublicationStore(), Map.of(type, other.id()));
+                    assertFalse(swapped.isPublishedAndApplicable(connection, other.id()));
+                }
+
+                for (String path : List.of("extraction-ai", "manual-ai", "manual-template")) {
+                    var created = create(client, base, owner, fixture.id());
+                    UUID document = UUID.fromString(created.path("documentId").asString());
+                    UUID version = UUID.fromString(created.path("versionId").asString());
+                    String docUrl = root + "/documents/" + document;
+                    String versionUrl = docUrl + "/versions/" + version;
+                    var form = data(send(client, versionUrl + "/form-fields", "GET", owner, null));
+                    assertEquals(fixture.id().toString(), form.path("templateVersionId").asString());
+                    assertEquals(fixture.config().fields().stream().map(TemplateConfiguration.Field::key).toList(),
+                            form.path("fields").valueStream().map(field -> field.path("code").asString()).toList());
+                    assertTrue(form.path("fields").valueStream().allMatch(
+                            field -> field.path("label").isString() && field.path("hint").isString()));
+                    database.grant(document, reviewer, "VIEW");
+                    database.grant(document, reviewer, "REVIEW");
+                    assertExportError(export(client, base, owner, document, version), 409, "ILLEGAL_STATE");
+                    assertError(send(client, versionUrl + "/form-fields", "GET", reviewerToken, null),
+                            403, "ACTION_FORBIDDEN");
+
+                    ObjectNode values = fixture.shortValues().deepCopy();
+                    long revision = 0;
+                    var elements = contractElements(values);
+                    if (path.equals("extraction-ai")) {
+                        String factText = String.join("\n", values.valueStream().map(JsonNode::asString).toList());
+                        revision = contractSave(client, versionUrl, owner,
+                                JSON.createObjectNode().put("expectedRevision", 0).put("factText", factText));
+                        var extraction = tasks.submit(owner, new D01ModelTasks.Submission(D01ModelTaskStore.Kind.EXTRACT,
+                                document, version, revision, null, null, null, UUID.randomUUID().toString()));
+                        tasks.runNext((extract, bound, input) -> {
+                            assertTrue(extract);
+                            assertEquals(fixture.config(), bound);
+                            assertEquals(factText, input);
+                            var quotations = JSON.createObjectNode();
+                            bound.fields().forEach(field -> quotations.put(field.key(), values.path(field.key()).asString("")));
+                            return quotations;
+                        });
+                        var extracted = tasks.read(owner, extraction.id());
+                        assertEquals(D01ModelTaskStore.Status.SUCCEEDED, extracted.status());
+                        elements = JSON.createArrayNode();
+                        for (var item : extracted.result().path("elements")) {
+                            if (item.path("value").asString().isBlank()) continue;
+                            assertEquals("INPUT", item.path("source").path("kind").asString());
+                            elements.addObject().put("code", item.path("code").asString())
+                                    .put("value", item.path("value").asString()).put("sourceKind", "INPUT")
+                                    .put("pending", false);
+                        }
+                    }
+                    if (path.equals("manual-template")) {
+                        String required = fixture.config().fields().stream().filter(TemplateConfiguration.Field::required)
+                                .findFirst().orElseThrow().key();
+                        var incomplete = values.deepCopy();
+                        incomplete.remove(required);
+                        revision = contractSave(client, versionUrl, owner, contractPatch(revision, contractElements(incomplete)));
+                        assertContractIssue(client, versionUrl, owner, revision, required);
+                        var unresolved = contractElements(values);
+                        for (var element : unresolved) {
+                            if (required.equals(element.path("code").asString())) ((ObjectNode) element).put("pending", true);
+                        }
+                        revision = contractSave(client, versionUrl, owner, contractPatch(revision, unresolved));
+                        assertContractIssue(client, versionUrl, owner, revision, required);
+                    }
+                    revision = contractSave(client, versionUrl, owner, contractPatch(revision, elements));
+                    var confirmed = confirm(client, base, owner, document, version, revision);
+                    revision = confirmed.path("revision").asLong();
+                    UUID snapshot = UUID.fromString(confirmed.path("snapshotId").asString());
+                    if (path.equals("manual-ai")) {
+                        UUID failedId = contractPreview(tasks, owner, document, version, revision, snapshot);
+                        tasks.runNext((extract, bound, input) -> { throw new D01ModelClient.Failure("MODEL_TIMEOUT"); });
+                        assertEquals(D01ModelTaskStore.Status.TIMED_OUT, tasks.read(owner, failedId).status());
+                        var preserved = data(send(client, versionUrl, "GET", owner, null));
+                        assertEquals(snapshot.toString(), preserved.path("currentSnapshotId").asString());
+                        assertEquals(revision, preserved.path("revision").asLong());
+                        assertEquals(values.size(), preserved.path("elements").size());
+                    }
+                    int callsBefore = database.count("AI_TASK");
+                    if (path.endsWith("-ai")) {
+                        UUID previewId = contractPreview(tasks, owner, document, version, revision, snapshot);
+                        tasks.runNext((extract, bound, input) -> {
+                            assertFalse(extract);
+                            assertEquals(fixture.config(), bound);
+                            assertEquals(values.path("additionalTerms").asString(), input);
+                            return JSON.createObjectNode().put("additionalTerms", "经双方核对，" + input);
+                        });
+                        var preview = tasks.read(owner, previewId);
+                        assertEquals(D01ModelTaskStore.Status.SUCCEEDED, preview.status());
+                        String text = preview.result().path("sections").valueStream()
+                                .filter(section -> section.path("editable").asBoolean()).findFirst().orElseThrow()
+                                .path("text").asString();
+                        assertEquals("经双方核对，" + values.path("additionalTerms").asString(), text);
+                        var edit = JSON.createObjectNode().put("expectedRevision", revision)
+                                .put("draftSnapshotId", snapshot.toString());
+                        edit.putObject("draftSections").put("additionalTerms", text);
+                        revision = contractSave(client, versionUrl, owner, edit);
+                        values.put("additionalTerms", text);
+                    } else {
+                        assertEquals(fixture.config().sections(), tasks.templatePreview(owner, document, version, revision,
+                                snapshot).sections().stream().map(DraftSections.Section::code).toList());
+                        assertEquals(callsBefore, database.count("AI_TASK"));
+                    }
+                    int decisionsBefore = database.count("REVIEW_TASK");
+                    assertEquals("CONFIRMED", data(send(client, versionUrl, "GET", owner, null)).path("status").asString());
+                    var pending = contractReview(client, versionUrl, owner, revision, snapshot, reviewer);
+                    assertEquals(decisionsBefore + 1, database.count("REVIEW_TASK"));
+                    assertExportError(export(client, base, owner, document, version), 409, "ILLEGAL_STATE");
+                    int versionNo = 1;
+                    if (path.equals("manual-template")) {
+                        UUID rejectedVersion = version;
+                        var rejected = contractDecide(client, root, reviewerToken, pending, "REJECTED");
+                        assertExportError(export(client, base, owner, document, rejectedVersion), 409, "ILLEGAL_STATE");
+                        var derived = data(send(client, versionUrl + "/revisions", "POST", owner,
+                                JSON.createObjectNode().put("expectedRevision", rejected.path("revision").asLong()).toString()));
+                        version = UUID.fromString(derived.path("versionId").asString());
+                        versionNo = 2;
+                        assertEquals(versionNo, derived.path("versionNo").asInt());
+                        versionUrl = docUrl + "/versions/" + version;
+                        values.setAll(fixture.longOverrides());
+                        revision = contractSave(client, versionUrl, owner,
+                                contractPatch(derived.path("revision").asLong(), contractElements(values)));
+                        confirmed = confirm(client, base, owner, document, version, revision);
+                        pending = contractReview(client, versionUrl, owner, confirmed.path("revision").asLong(),
+                                UUID.fromString(confirmed.path("snapshotId").asString()), reviewer);
+                        var history = data(send(client, docUrl + "/versions", "GET", owner, null)).path("versions");
+                        assertEquals(List.of("PENDING_REVIEW", "REJECTED"),
+                                history.valueStream().map(row -> row.path("status").asString()).toList());
+                    }
+                    UUID reviewTask = UUID.fromString(pending.path("reviewTaskId").asString());
+                    assertError(send(client, root + "/review-tasks/" + reviewTask + "/decisions", "POST", owner,
+                            contractDecision(pending, "APPROVED").toString()), 403, "ACTION_FORBIDDEN");
+                    assertEquals("APPROVED", contractDecide(client, root, reviewerToken, pending, "APPROVED")
+                            .path("status").asString());
+                    assertExportError(export(client, base, reviewerToken, document, version), 403, "ACTION_FORBIDDEN");
+                    assertExportError(export(client, base, owner, document, UUID.randomUUID()), 404, "NOT_FOUND");
+                    var frozen = reviews.readReviewBody(reviewerToken, reviewTask);
+                    assertEquals(fixture.config().sections(), List.copyOf(frozen.sections().keySet()));
+                    var exported = export(client, base, owner, document, version);
+                    assertEquals(200, exported.statusCode());
+                    assertTrue(exported.headers().firstValue("Content-Disposition").orElseThrow()
+                            .contains(type + "-v" + versionNo + ".docx"));
+                    var paras = documentParagraphs(exported.body());
+                    for (String key : fixture.config().sections()) {
+                        String text = frozen.sections().get(key);
+                        assertEquals(values.path(key).asString(""), text, key);
+                        int heading = paras.indexOf(fixture.config().layout().headings().get(key));
+                        assertTrue(heading >= 0, key);
+                        assertEquals(text, paras.get(heading + 1), key);
+                    }
+                    assertTrue(paras.contains(fixture.config().layout().title()));
+                    assertFalse(paras.contains(other.config().layout().title()));
+                    assertExportAudit(database, exported, version);
+                    if (!path.equals("extraction-ai")) {
+                        Path evidence = Files.createDirectories(Path.of("target", "contract-evidence"));
+                        Files.write(evidence.resolve(type + (versionNo == 1 ? "-short.docx" : "-long.docx")),
+                                exported.body());
+                    }
+                }
+            }
+        }
+    }
+
+    private record ContractFixture(UUID id, TemplateConfiguration config,
+                                   ObjectNode shortValues, ObjectNode longOverrides) {}
+
+    private static ContractFixture contract(String type) throws Exception {
+        try (var data = DocumentCommandHttpTest.class.getResourceAsStream("/contract-samples/" + type + ".json");
+             var input = DocumentCommandHttpTest.class.getResourceAsStream("/templates/" + type + "-formal-v2.json")) {
+            var json = JSON.readTree(data);
+            var config = new TemplateConfigLoader().load(input);
+            assertEquals(type, config.documentType());
+            assertEquals(json.path("configurationDigest").asString(),
+                    JdbcTemplatePublicationService.configurationDigest(config));
+            assertEquals(json.path("resourceSha256").asString(), config.layout().contractDocxSha256());
+            return new ContractFixture(UUID.fromString(json.path("templateVersionId").asString()), config,
+                    (ObjectNode) json.path("short"), (ObjectNode) json.path("longOverrides"));
+        }
+    }
+
+    private static StandardEnvironment simulatedContractModel() {
+        var environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(new MapPropertySource("offline-stub", Map.ofEntries(
+                Map.entry("legal.d01.model.enabled", true), Map.entry("legal.d01.model.endpoint", "https://example.invalid"),
+                Map.entry("legal.d01.model.id", "synthetic"), Map.entry("legal.d01.model.deployment-id", "synthetic"),
+                Map.entry("legal.d01.model.max-calls", 4), Map.entry("legal.d01.model.max-input-characters", 2048),
+                Map.entry("legal.d01.model.max-output-tokens", 2048), Map.entry("legal.d01.model.timeout-seconds", 60),
+                Map.entry("LEGAL_D01_MODEL_API_KEY", UUID.randomUUID().toString()),
+                Map.entry("legal.d09.model.max-calls", 4), Map.entry("legal.d09.model.max-budget-fen", 100),
+                Map.entry("legal.d10.model.max-calls", 4), Map.entry("legal.d10.model.max-budget-fen", 100))));
+        return environment;
+    }
+
+    private static tools.jackson.databind.node.ArrayNode contractElements(ObjectNode values) {
+        var elements = JSON.createArrayNode();
+        values.properties().forEach(field -> elements.addObject().put("code", field.getKey())
+                .put("value", field.getValue().asString()).put("sourceKind", "MANUAL").put("pending", false));
+        return elements;
+    }
+
+    private static ObjectNode contractPatch(long revision, JsonNode elements) {
+        ObjectNode patch = JSON.createObjectNode().put("expectedRevision", revision);
+        patch.set("elements", elements);
+        return patch;
+    }
+
+    private static long contractSave(HttpClient client, String url, String token, ObjectNode patch) throws Exception {
+        var response = send(client, url + "/draft", "PATCH", token, patch.toString());
+        assertEquals(200, response.statusCode(), response.body());
+        return data(response).path("revision").asLong();
+    }
+
+    private static void assertContractIssue(HttpClient client, String url, String token, long revision, String key)
+            throws Exception {
+        String expected = JSON.createObjectNode().put("expectedRevision", revision).toString();
+        var issues = data(send(client, url + "/validations", "POST", token, expected));
+        assertFalse(issues.path("valid").asBoolean(true));
+        assertTrue(issues.path("issues").valueStream().anyMatch(issue -> key.equals(issue.path("code").asString())));
+        assertError(send(client, url + "/confirmations", "POST", token, expected), 422, "VALIDATION_FAILED");
+    }
+
+    private static UUID contractPreview(D01ModelTasks tasks, String token, UUID document, UUID version,
+                                        long revision, UUID snapshot) {
+        return tasks.submit(token, new D01ModelTasks.Submission(D01ModelTaskStore.Kind.PREVIEW, document, version,
+                revision, snapshot, null, null, UUID.randomUUID().toString())).id();
+    }
+
+    private static JsonNode contractReview(HttpClient client, String url, String token, long revision,
+                                           UUID snapshot, UUID reviewer) throws Exception {
+        var body = JSON.createObjectNode().put("expectedRevision", revision).put("snapshotId", snapshot.toString())
+                .put("reviewerId", reviewer.toString());
+        var response = send(client, url + "/review-submissions", "POST", token, body.toString());
+        assertEquals(200, response.statusCode(), response.body());
+        return data(response);
+    }
+
+    private static ObjectNode contractDecision(JsonNode pending, String status) {
+        return JSON.createObjectNode().put("expectedRevision", pending.path("revision").asLong())
+                .put("decision", status).put("opinion", "虚构审查意见");
+    }
+
+    private static JsonNode contractDecide(HttpClient client, String root, String token, JsonNode pending, String status)
+            throws Exception {
+        var response = send(client, root + "/review-tasks/" + pending.path("reviewTaskId").asString() + "/decisions",
+                "POST", token, contractDecision(pending, status).toString());
+        assertEquals(200, response.statusCode(), response.body());
+        return data(response);
+    }
+
+    private static void assertExportAudit(SyntheticDatabase database, HttpResponse<byte[]> export, UUID version)
+            throws Exception {
+        var requestId = export.headers().firstValue("X-Request-Id").orElseThrow();
+        var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(export.body()));
+        try (var connection = database.open();
+             var query = connection.prepareStatement("""
+                     SELECT e.docx_digest, e.status, e.version_id, a.docx_digest, a.export_status
+                     FROM EXPORT_EVENT e JOIN AUDIT_EVENT a ON a.export_id=e.id AND a.request_id=e.request_id
+                           AND a.export_status='WRITE_COMPLETED'
+                     WHERE e.request_id=?
+                     """)) {
+            query.setString(1, requestId);
+            try (var row = query.executeQuery()) {
+                assertTrue(row.next());
+                assertEquals(digest, row.getString(1));
+                assertEquals("WRITE_COMPLETED", row.getString(2));
+                assertEquals(version.toString(), row.getString(3));
+                assertEquals(digest, row.getString(4));
+                assertEquals("WRITE_COMPLETED", row.getString(5));
+                assertFalse(row.next());
+            }
+        }
+    }
+
     private static String flowElements() {
         var elements = JSON.createArrayNode();
         for (JsonNode field : JSON.readTree(LOAN_FORM)) {
@@ -628,9 +957,22 @@ class DocumentCommandHttpTest {
                 "http://schemas.openxmlformats.org/wordprocessingml/2006/main", "p");
         List<String> text = new ArrayList<>();
         for (int i = 0; i < paragraphs.getLength(); i++) {
-            text.add(paragraphs.item(i).getTextContent());
+            var contents = new StringBuilder();
+            appendWordText(paragraphs.item(i), contents);
+            text.add(contents.toString());
         }
         return text;
+    }
+
+    private static void appendWordText(org.w3c.dom.Node node, StringBuilder text) {
+        if ("br".equals(node.getLocalName())) text.append('\n');
+        else if ("tab".equals(node.getLocalName())) text.append('\t');
+        else if ("t".equals(node.getLocalName())) text.append(node.getTextContent());
+        else {
+            for (var child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
+                appendWordText(child, text);
+            }
+        }
     }
 
     private static String documentXml(byte[] docx) throws IOException {

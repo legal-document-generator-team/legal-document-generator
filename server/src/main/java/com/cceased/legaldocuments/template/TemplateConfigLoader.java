@@ -22,8 +22,8 @@ public final class TemplateConfigLoader {
             .build();
     private static final Set<String> TEMPLATE_PROPERTIES = Set.of(
             "templateId", "documentType", "versionNo", "source", "applicability", "fields", "sections", "layout");
-    private static final Set<String> LAYOUT_PROPERTIES = Set.of("title", "headings", "courtForm", "narrativeSection");
-    private static final Set<String> FIELD_PROPERTIES = Set.of("key", "required");
+    private static final Set<String> LAYOUT_PROPERTIES = Set.of("title", "headings", "courtForm", "narrativeSection", "contractDocxSha256");
+    private static final Set<String> FIELD_PROPERTIES = Set.of("key", "required", "hint");
 
     public TemplateConfiguration load(InputStream input) throws IOException {
         Objects.requireNonNull(input, "input");
@@ -57,7 +57,8 @@ public final class TemplateConfigLoader {
                 throw new IllegalArgumentException("Invalid template configuration");
             }
             rejectUnsupportedProperties(field, FIELD_PROPERTIES);
-            fields.add(new TemplateConfiguration.Field(text(field.get("key")), field.get("required").booleanValue()));
+            fields.add(new TemplateConfiguration.Field(text(field.get("key")), field.get("required").booleanValue(),
+                    field.has("hint") ? text(field.get("hint")) : null));
         }
         List<String> sections = new ArrayList<>();
         for (JsonNode section : sectionsNode) {
@@ -81,7 +82,9 @@ public final class TemplateConfigLoader {
             headings.put(heading.getKey(), text(heading.getValue()));
         }
         String narrative = node.has("narrativeSection") ? text(node.get("narrativeSection")) : null;
-        return new TemplateConfiguration.Layout(text(node.get("title")), headings, courtForm(node.get("courtForm")), narrative);
+        String contractDigest = node.has("contractDocxSha256") ? text(node.get("contractDocxSha256")) : null;
+        return new TemplateConfiguration.Layout(text(node.get("title")), headings,
+                courtForm(node.get("courtForm")), narrative, contractDigest);
     }
 
     private static TemplateConfiguration.CourtForm courtForm(JsonNode node) {

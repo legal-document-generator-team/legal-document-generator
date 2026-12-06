@@ -109,7 +109,8 @@ public final class JdbcDraftService {
         }
     }
 
-    public record FormField(String code, boolean required) {}
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record FormField(String code, boolean required, String label, String hint) {}
 
     public record FormFields(UUID templateVersionId, List<FormField> fields) {}
 
@@ -395,8 +396,10 @@ public final class JdbcDraftService {
             if (version == null) throw notFound();
             var template = templates.find(connection, version.templateVersionId()).orElseThrow(() ->
                     new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable"));
+            boolean contractLayout = template.layout() != null && template.layout().contractDocxSha256() != null;
             return new FormFields(version.templateVersionId(), template.fields().stream()
-                    .map(field -> new FormField(field.key(), field.required()))
+                    .map(field -> new FormField(field.key(), field.required(),
+                            contractLayout ? template.layout().headings().get(field.key()) : null, field.hint()))
                     .toList());
         });
     }

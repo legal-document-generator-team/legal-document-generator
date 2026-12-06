@@ -1,0 +1,188 @@
+{
+  "templateId": "urban-home-lease",
+  "documentType": "D10",
+  "versionNo": 2,
+  "source": "国家市场监督管理总局《城镇房屋租赁合同》GF-2025-2614 https://htsfwb.samr.gov.cn/View?id=2340996b-882d-47a4-b74d-c30784628737",
+  "applicability": "课程非商业候选，限城镇住房居住用途整租。按栏目录入已确认的约定。",
+  "fields": [
+    {
+      "key": "lessor",
+      "required": true,
+      "hint": "填写姓名或名称，以及适用的证件、住所、代表、联系人及联系方式。"
+    },
+    {
+      "key": "lessee",
+      "required": true,
+      "hint": "填写姓名或名称，以及适用的证件、住所、代表、联系人及联系方式。"
+    },
+    {
+      "key": "dwelling",
+      "required": true,
+      "hint": "填写地址、所有权人、出租依据、权属凭证、面积、房屋状况。涉及抵押或车位时填相应权利人、位置及是否随租。"
+    },
+    {
+      "key": "use",
+      "required": true,
+      "hint": "本项目候选范围为城镇住房居住用途整租，填写双方已确认的用途。"
+    },
+    {
+      "key": "subletting",
+      "required": false,
+      "hint": "填写是否同意转租、同意条件及双方约定的违约处理。"
+    },
+    {
+      "key": "term",
+      "required": true,
+      "hint": "填写租赁起止日期。约定免租时填写免租起止及天数。另填已约定的续租通知期限。"
+    },
+    {
+      "key": "rent",
+      "required": true,
+      "hint": "填写租金与税费、付款周期、到期时间及适用的账户信息。车位随租时填写其租金和支付约定。"
+    },
+    {
+      "key": "deposit",
+      "required": false,
+      "hint": "有押金时填写金额、计息、凭证、扣抵及退还安排。"
+    },
+    {
+      "key": "fees",
+      "required": false,
+      "hint": "分别填写物业、水电等各项费用承担人及补缴情形。"
+    },
+    {
+      "key": "handover",
+      "required": true,
+      "hint": "填写交付时间、共同验收、钥匙交接与返还约定。"
+    },
+    {
+      "key": "useAndDecoration",
+      "required": false,
+      "hint": "填写使用和进入约定。允许装修时填写装修范围及归属、拆除或残值安排。"
+    },
+    {
+      "key": "maintenance",
+      "required": false,
+      "hint": "填写维修责任、通知方式、自行维修是否获同意及费用承担。"
+    },
+    {
+      "key": "purchasePriority",
+      "required": false,
+      "hint": "填写双方已确认的通知安排。"
+    },
+    {
+      "key": "confidentiality",
+      "required": false,
+      "hint": "填写已约定的保密范围和责任。"
+    },
+    {
+      "key": "lessorObligations",
+      "required": false,
+      "hint": "填写双方确认的甲方责任及权利。"
+    },
+    {
+      "key": "lesseeObligations",
+      "required": false,
+      "hint": "填写双方确认的乙方责任及权利。"
+    },
+    {
+      "key": "breach",
+      "required": false,
+      "hint": "填写双方已约定的违约情形、通知、责任和计算标准。"
+    },
+    {
+      "key": "termination",
+      "required": false,
+      "hint": "填写双方已约定的变更、终止、解除条件及处理。"
+    },
+    {
+      "key": "forceMajeure",
+      "required": false,
+      "hint": "填写双方已约定的通知、证明期限与处理。"
+    },
+    {
+      "key": "notices",
+      "required": false,
+      "hint": "填写送达方式及联系方式变更通知约定。"
+    },
+    {
+      "key": "dispute",
+      "required": false,
+      "hint": "填写双方确认的争议解决方式及对应法院或仲裁机构。"
+    },
+    {
+      "key": "effect",
+      "required": false,
+      "hint": "填写双方已约定的生效、附件、补充及签署份数。"
+    },
+    {
+      "key": "additionalTerms",
+      "required": false,
+      "hint": "仅填双方明确约定的补充事项，可留空。"
+    },
+    {
+      "key": "inventory",
+      "required": false,
+      "hint": "按项记录权属证号、表计、设施及状态、钥匙或凭证、费用与备注。"
+    }
+  ],
+  "sections": [
+    "lessor",
+    "lessee",
+    "dwelling",
+    "use",
+    "subletting",
+    "term",
+    "rent",
+    "deposit",
+    "fees",
+    "handover",
+    "useAndDecoration",
+    "maintenance",
+    "purchasePriority",
+    "confidentiality",
+    "lessorObligations",
+    "lesseeObligations",
+    "breach",
+    "termination",
+    "forceMajeure",
+    "notices",
+    "dispute",
+    "effect",
+    "additionalTerms",
+    "signature",
+    "inventory"
+  ],
+  "layout": {
+    "title": "城镇房屋租赁合同",
+    "headings": {
+      "lessor": "甲方（出租人）",
+      "lessee": "乙方（承租人）",
+      "dwelling": "第一条 房屋基本状况",
+      "use": "第二条 租赁用途",
+      "subletting": "第三条 转租",
+      "term": "第四条 租赁期间",
+      "rent": "第五条 租金",
+      "deposit": "第六条 押金",
+      "fees": "第七条 其他相关费用",
+      "handover": "第八条 房屋交付及返还",
+      "useAndDecoration": "第九条 房屋使用",
+      "maintenance": "第十条 房屋维修",
+      "purchasePriority": "第十一条 优先购买权",
+      "confidentiality": "第十二条 保密要求",
+      "lessorObligations": "第十三条 甲方权利和义务",
+      "lesseeObligations": "第十四条 乙方权利和义务",
+      "breach": "第十五条 违约责任",
+      "termination": "第十六条 合同变更、终止",
+      "forceMajeure": "第十七条 不可抗力",
+      "notices": "第十八条 通知、送达",
+      "dispute": "第十九条 法律适用及争议解决",
+      "effect": "第二十条 附则",
+      "additionalTerms": "第二十一条 其他",
+      "signature": "甲方及乙方签署",
+      "inventory": "附件　房屋交割单"
+    },
+    "narrativeSection": "additionalTerms",
+    "contractDocxSha256": "4c0dd63173e13c74911e92d790fced4a355bbff4275b96e5070f516ee8d720b4"
+  }
+}
