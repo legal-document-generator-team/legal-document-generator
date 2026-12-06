@@ -137,7 +137,7 @@ final class D01ModelTasks {
             var config = templates.find(connection, version.templateVersionId())
                     .orElseThrow(() -> error(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable"));
             String type = config.documentType();
-            if (model.callsFor(type) == 0) throw error(Code.SERVICE_UNAVAILABLE, "Model is disabled for this type");
+            if (!model.isEnabledFor(type)) throw error(Code.SERVICE_UNAVAILABLE, "Model is disabled for this type");
             String extractInput = null;
             if (request.kind().usesSnapshot()) {
                 if (version.hasActiveGeneration()) throw error(Code.ACTIVE_TASK_EXISTS, "An active task exists");
@@ -194,7 +194,7 @@ final class D01ModelTasks {
         });
     }
 
-    // No scheduling side effects occur unless the D01 flow is explicitly enabled. A reservation
+    // No scheduling side effects occur unless the D01 flow is explicitly enabled. The attempt count
     // and a durable attempt commit before network I/O. Expired/uncertain attempts are never replayed.
     @Scheduled(fixedDelay = 1000)
     void runNext() {
@@ -246,7 +246,7 @@ final class D01ModelTasks {
         var config = templates.find(connection, locked.version().templateVersionId()).orElse(null);
         if (model == null || config == null || !model.model().equals(task.model())
                 || !model.deploymentFor(config.documentType()).equals(task.deployment())
-                || model.callsFor(config.documentType()) == 0) {
+                || !model.isEnabledFor(config.documentType())) {
             terminate(connection, locked, Status.FAILED, "PROVIDER_ERROR");
             return null;
         }
@@ -275,10 +275,7 @@ final class D01ModelTasks {
             terminate(connection, locked, Status.FAILED, "RESULT_VALIDATION_FAILED");
             return null;
         }
-        if (!tasks.reserve(connection, task.deployment(), model.callsFor(config.documentType()))) {
-            terminate(connection, locked, Status.FAILED, "MODEL_QUOTA_EXHAUSTED");
-            return null;
-        }
+        tasks.recordAttempt(connection, task.deployment());
         UUID attempt = UUID.randomUUID();
         tasks.start(connection, task.id(), attempt, model.timeoutSeconds());
         return new Claim(task, attempt, config, input);

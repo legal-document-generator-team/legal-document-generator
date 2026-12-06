@@ -13,10 +13,10 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import org.springframework.core.env.Environment;
 import org.springframework.util.StringUtils;
@@ -26,11 +26,9 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Explicitly configured OpenAI-compatible chat completions. The caller reserves budget before invoking it. */
+/** Explicitly configured OpenAI-compatible chat completions. The caller records attempts before invoking it. */
 public final class D01ModelClient {
     private static final int MAX_RESPONSE_BYTES = 1_048_576;
-    private static final int DEFAULT_DEEPSEEK_CALLS = 4;
-    private static final int DEFAULT_DEEPSEEK_BUDGET_FEN = 100;
     private static final URI GEMINI_CHAT = URI.create(
             "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
     private static final Set<URI> DEEPSEEK_CHAT = Set.of(
@@ -46,11 +44,10 @@ public final class D01ModelClient {
     private final String apiKey;
     private final String model;
     private final String deployment;
-    private final int calls;
     private final int inputCharacters;
     private final int tokens;
     private final int timeoutSeconds;
-    private final Map<String, Integer> contractCallLimits;
+    private final Set<String> enabledContractTypes;
 
     private D01ModelClient(Environment environment, URI endpoint, String apiKey) {
         this.endpoint = endpoint;
@@ -65,35 +62,28 @@ public final class D01ModelClient {
                 || !deployment.matches("[a-zA-Z0-9._-]{1,128}")) {
             throw new IllegalStateException("Invalid model configuration");
         }
-        calls = positive(environment, "max-calls");
         inputCharacters = positive(environment, "max-input-characters");
         tokens = positive(environment, "max-output-tokens");
         timeoutSeconds = positive(environment, "timeout-seconds");
         boolean deepSeekFlash = DEEPSEEK_CHAT.contains(endpoint) && "deepseek-flash".equals(model);
-        var limits = new LinkedHashMap<String, Integer>();
+        var enabledTypes = new HashSet<String>();
         for (String type : List.of("D09", "D10")) {
             String prefix = "legal." + type.toLowerCase(java.util.Locale.ROOT) + ".model.";
-            Integer configuredCalls = environment.getProperty(prefix + "max-calls", Integer.class);
-            Integer configuredBudget = environment.getProperty(prefix + "max-budget-fen", Integer.class);
-            boolean useDefaults = deepSeekFlash && configuredCalls == null && configuredBudget == null;
-            int contractCalls = useDefaults ? DEFAULT_DEEPSEEK_CALLS : Objects.requireNonNullElse(configuredCalls, 0);
-            int budgetFen = useDefaults ? DEFAULT_DEEPSEEK_BUDGET_FEN : Objects.requireNonNullElse(configuredBudget, 0);
-            if (contractCalls < 0 || budgetFen < 0 || (contractCalls == 0) != (budgetFen == 0)) {
-                throw new IllegalStateException("Set both the approved call and fee limits for " + type);
-            }
-            if (contractCalls > 0) {
+            Boolean explicit = environment.getProperty(prefix + "enabled", Boolean.class);
+            if (explicit != null ? explicit : legacyTypeEnabled(environment, prefix, deepSeekFlash)) {
                 if (deployment.length() > 124) throw new IllegalStateException("Model deployment ID is too long");
-                requireFlashBudget(contractCalls, budgetFen);
-                limits.put(type, contractCalls);
+                enabledTypes.add(type);
             }
         }
-        contractCallLimits = Map.copyOf(limits);
-        if (deepSeekFlash) {
-            if (calls > DEFAULT_DEEPSEEK_CALLS) {
-                throw new IllegalStateException("D01 model acceptance is limited to four calls");
-            }
-            requireFlashBudget(calls, DEFAULT_DEEPSEEK_BUDGET_FEN);
-        }
+        enabledContractTypes = Set.copyOf(enabledTypes);
+    }
+
+    private static boolean legacyTypeEnabled(Environment environment, String prefix, boolean providerDefault) {
+        // Preserve the old enable/disable selections while dropping the numeric limits.
+        Integer calls = environment.getProperty(prefix + "max-calls", Integer.class);
+        Integer budgetFen = environment.getProperty(prefix + "max-budget-fen", Integer.class);
+        if (calls == null && budgetFen == null) return providerDefault;
+        return calls != null && calls > 0 && budgetFen != null && budgetFen > 0;
     }
 
     public static D01ModelClient configured(Environment environment) {
@@ -117,17 +107,8 @@ public final class D01ModelClient {
         return "D01".equals(documentType) ? deployment : deployment + "." + documentType;
     }
 
-    public int callsFor(String documentType) {
-        return "D01".equals(documentType) ? calls : contractCallLimits.getOrDefault(documentType, 0);
-    }
-
-    private void requireFlashBudget(int attempts, int budgetFen) {
-        // Conservative estimate using peak uncached Flash prices and 8 CNY/USD.
-        // Count each UTF-8 prompt byte as a token and reserve space for JSON framing.
-        long perCallMicroYuan = maxRequestBytes() * 3L + tokens * 10L + 256L;
-        if (attempts > (budgetFen * 10_000L) / perCallMicroYuan) {
-            throw new IllegalStateException("Model limits exceed the approved fee budget");
-        }
+    public boolean isEnabledFor(String documentType) {
+        return "D01".equals(documentType) || enabledContractTypes.contains(documentType);
     }
     private long maxRequestBytes() { return 4L * inputCharacters + 8_192L; }
 
