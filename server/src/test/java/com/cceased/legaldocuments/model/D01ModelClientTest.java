@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.cceased.legaldocuments.template.TemplateConfigLoader;
+import com.cceased.legaldocuments.template.TemplateConfiguration;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +19,33 @@ import org.springframework.core.io.support.ResourcePropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
 class D01ModelClientTest {
+    @Test
+    void d10ExtractionExplainsFieldBoundariesAndChecksTheFinalSentence() throws IOException {
+        var json = JsonMapper.builder().build();
+        var client = D01ModelClient.configured(environment("https://api.deepseek.com/chat/completions",
+                "LEGAL_D01_DEEPSEEK_API_KEY"));
+        try (var configuration = getClass().getResourceAsStream("/templates/D10-formal-v2.json");
+             var sample = getClass().getResourceAsStream("/contract-samples/D10-natural-repro.json")) {
+            var template = new TemplateConfigLoader().load(configuration);
+            String input = json.readTree(sample).path("factText").stringValue();
+            var fields = template.fields().stream().map(TemplateConfiguration.Field::key).toList();
+            var messages = json.readTree(client.contractExtractionPayload(template, fields, input)).path("messages");
+            String instructions = messages.path(0).path("content").stringValue();
+            assertTrue(instructions.contains(template.layout().headings().get("handover")));
+            assertTrue(instructions.contains(template.layout().headings().get("additionalTerms")));
+            assertTrue(template.fields().stream().allMatch(field -> instructions.contains(field.hint())),
+                    "The D10 prompt must include the template's field hints");
+            assertTrue(instructions.contains("最后一句"));
+            assertTrue(instructions.contains("handover 用于"));
+            assertTrue(instructions.contains("additionalTerms 用于"));
+            assertTrue(instructions.contains("共同核对房屋状态照片"));
+            assertTrue(instructions.contains("exact contiguous quotations"));
+            var supplied = json.readTree(messages.path(1).path("content").stringValue());
+            assertEquals(input, supplied.path("input").stringValue());
+            assertEquals(fields, supplied.path("keys").valueStream().map(field -> field.stringValue()).toList());
+        }
+    }
+
     @Test
     void officialDeepSeekEndpointsRequestBoundedJsonWithoutThinking() {
         var json = JsonMapper.builder().build();
