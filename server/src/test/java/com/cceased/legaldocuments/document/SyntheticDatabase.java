@@ -261,6 +261,23 @@ public final class SyntheticDatabase implements AutoCloseable {
         }
     }
 
+    void createModelSchema() throws SQLException {
+        execute("""
+                CREATE TABLE AI_TASK (
+                    id VARCHAR(36) PRIMARY KEY, version_id VARCHAR(36) NOT NULL, requester_id VARCHAR(36) NOT NULL,
+                    session_id VARCHAR(36) NOT NULL, reviewer_id VARCHAR(36), snapshot_id VARCHAR(36),
+                    previous_task_id VARCHAR(36), kind VARCHAR(8) NOT NULL, status VARCHAR(10) NOT NULL,
+                    idempotency_key VARCHAR(128) NOT NULL, request_digest VARCHAR(64) NOT NULL,
+                    source_revision BIGINT NOT NULL, input_text CLOB, model_id VARCHAR(255) NOT NULL,
+                    deployment_id VARCHAR(128) NOT NULL, attempt_token VARCHAR(36), failure_code VARCHAR(32),
+                    result_json CLOB, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    started_at TIMESTAMP, deadline_at TIMESTAMP, finished_at TIMESTAMP,
+                    UNIQUE(requester_id, kind, idempotency_key))
+                """);
+        execute("CREATE TABLE D01_MODEL_BUDGET (deployment_id VARCHAR(128) PRIMARY KEY,"
+                + " reserved_calls INT DEFAULT 0 NOT NULL)");
+    }
+
     /** Test-only publication row; the real owner supplies the reviewed configuration. */
     public UUID insertTemplateVersion(String status, String documentType, UUID publisher) throws SQLException {
         UUID templateVersionId = UUID.randomUUID();

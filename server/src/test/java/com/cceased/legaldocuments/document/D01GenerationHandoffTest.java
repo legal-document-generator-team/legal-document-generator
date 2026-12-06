@@ -353,20 +353,7 @@ class D01GenerationHandoffTest {
         }
 
         Fixture(SyntheticDatabase db, boolean preservation, String resource) throws Exception {
-            db.execute("""
-                    CREATE TABLE AI_TASK (
-                        id VARCHAR(36) PRIMARY KEY, version_id VARCHAR(36) NOT NULL, requester_id VARCHAR(36) NOT NULL,
-                        session_id VARCHAR(36) NOT NULL, reviewer_id VARCHAR(36), snapshot_id VARCHAR(36),
-                        previous_task_id VARCHAR(36), kind VARCHAR(8) NOT NULL, status VARCHAR(10) NOT NULL,
-                        idempotency_key VARCHAR(128) NOT NULL, request_digest VARCHAR(64) NOT NULL,
-                        source_revision BIGINT NOT NULL, input_text CLOB, model_id VARCHAR(255) NOT NULL,
-                        deployment_id VARCHAR(128) NOT NULL, attempt_token VARCHAR(36), failure_code VARCHAR(32),
-                        result_json CLOB, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        started_at TIMESTAMP, deadline_at TIMESTAMP, finished_at TIMESTAMP,
-                        UNIQUE(requester_id, kind, idempotency_key))
-                    """);
-            db.execute("CREATE TABLE D01_MODEL_BUDGET (deployment_id VARCHAR(128) PRIMARY KEY,"
-                    + " reserved_calls INT DEFAULT 0 NOT NULL)");
+            db.createModelSchema();
             db.execute("""
                     CREATE TABLE AUDIT_EVENT (
                         id VARCHAR(36) PRIMARY KEY, actor_id VARCHAR(36), action VARCHAR(32), target_type VARCHAR(32),
@@ -385,7 +372,7 @@ class D01GenerationHandoffTest {
             var publication = new Publication(templateId, config, db.user, db.clock.instant());
             // Select a different version after creation and exercise lookup by the version's binding.
             var store = new FixturePublications(publication);
-            var createTemplate = new D01PublishedTemplate(store, templateId);
+            var createTemplate = new D01PublishedTemplate(store, Map.of(config.documentType(), templateId));
             drafts = new JdbcDraftService(db::open, db.sessions, db.roles, createTemplate, db.clock, bodies);
             templates = new D01PublishedTemplate(store, UUID.randomUUID());
             reviews = new JdbcReviewService(db::open, db.sessions, db.roles, (connection, event) -> {}, db.clock,

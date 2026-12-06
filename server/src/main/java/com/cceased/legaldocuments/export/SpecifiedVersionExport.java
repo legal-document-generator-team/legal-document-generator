@@ -26,9 +26,9 @@ final class SpecifiedVersionExport {
 
     record RenderInput(UUID documentId, int versionNo, DocxRenderer.Layout layout,
                        DocxRenderer.VersionContent content, CourtForm courtForm, JsonNode structured,
-                       String documentType) {
+                       String documentType, String contractDocxSha256) {
         RenderInput(UUID documentId, int versionNo, DocxRenderer.Layout layout, DocxRenderer.VersionContent content) {
-            this(documentId, versionNo, layout, content, null, null, "D01");
+            this(documentId, versionNo, layout, content, null, null, "D01", null);
         }
     }
 
@@ -116,8 +116,12 @@ final class SpecifiedVersionExport {
 
         byte[] docx;
         try {
-            docx = input.courtForm() == null ? renderer.render(input.layout(), input.content())
-                    : courtRenderer.render(input.courtForm(), input.structured());
+            if (input.contractDocxSha256() != null) {
+                docx = ContractDocx.render(input.contractDocxSha256(), input.layout(), input.content());
+            } else {
+                docx = input.courtForm() == null ? renderer.render(input.layout(), input.content())
+                        : courtRenderer.render(input.courtForm(), input.structured());
+            }
         } catch (IOException | IllegalArgumentException invalidContent) {
             record(requested, requested.generationFailed(Failure.RENDER_FAILED));
             throw new IOException("Could not render requested export", invalidContent);

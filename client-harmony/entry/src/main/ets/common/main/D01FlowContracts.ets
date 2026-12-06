@@ -58,6 +58,8 @@ export interface RevisionResult {
 export interface FormField {
   code: string;
   required: boolean;
+  label?: string;
+  hint?: string;
 }
 
 export interface FormFields {

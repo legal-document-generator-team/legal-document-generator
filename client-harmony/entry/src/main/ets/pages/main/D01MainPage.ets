@@ -782,8 +782,24 @@ export struct D01MainPage {
     if (this.elements.length > 0) {
       Button('查看已保存的信息', { type: ButtonType.Normal })
         .height(44).backgroundColor('#E4EBE4').fontColor(GREEN).enabled(!this.busy && this.draftState === 'saved')
-        .onClick(() => { this.flow().resumeElementReview(); this.sync(); })
+        .onClick(() => {
+          const type = this.current?.documentType;
+          if (this.current?.canEdit && (type === 'D09' || type === 'D10')) {
+            this.perform(async () => { await this.flow().openManualForm(); }, '暂时无法读取已保存的信息。');
+          } else {
+            this.flow().resumeElementReview();
+            this.sync();
+          }
+        })
     }
+  }
+
+  private formLabel(code: string): string {
+    return this.flow().formFields.find(field => field.code === code)?.label ?? elementLabel(code);
+  }
+
+  private formHint(code: string): string {
+    return this.flow().formFields.find(field => field.code === code)?.hint ?? '请核对并填写';
   }
 
   @Builder
@@ -795,9 +811,9 @@ export struct D01MainPage {
       Text('请逐项核对，补充缺失的信息。').fontSize(15).fontColor(MUTED)
       ForEach(this.elements, (element: ReviewedElement) => {
         Column({ space: 8 }) {
-          Text(elementLabel(element.code)).fontSize(16).fontColor(INK)
+          Text(this.formLabel(element.code)).fontSize(16).fontColor(INK)
           Text(element.pending ? '待核对' : sourceLabel(element.sourceKind)).fontSize(13).fontColor(MUTED)
-          TextArea({ placeholder: '请核对并填写', text: element.value }).height(80)
+          TextArea({ placeholder: this.formHint(element.code), text: element.value }).height(80)
             .enabled(!this.busy && this.current?.canEdit === true)
             .onChange((value: string) => {
               this.flow().setElement(element.code, value);
@@ -808,7 +824,7 @@ export struct D01MainPage {
       }, (element: ReviewedElement): string => element.code)
       if (this.current?.canEdit) {
         ForEach(this.issues, (issue: ValidationIssue) => {
-          Text(issueLabel(issue.kind) + ' · ' + elementLabel(issue.code)).fontSize(14).fontColor(ERROR)
+          Text(issueLabel(issue.kind) + ' · ' + this.formLabel(issue.code)).fontSize(14).fontColor(ERROR)
         }, (issue: ValidationIssue): string => issue.code + issue.kind)
         if (this.elementsSaved) Text('核对信息已保存。').fontSize(14).fontColor(GREEN)
         Button('保存核对信息', { type: ButtonType.Normal }).height(44)

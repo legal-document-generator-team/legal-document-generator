@@ -336,10 +336,13 @@ export class D01FlowModel {
     if (!this.draft.canConfirm()) {
       await this.saveDraft();
     }
+    const current = this.currentValue;
+    const contract = current.documentType === 'D09' || current.documentType === 'D10';
+    const fields = contract ? await this.readBoundForm(current) : [];
     const candidates = await this.deps.documents.extractElements(
-      this.currentValue.documentId, this.currentValue.versionId, this.draft.revision, this.deps.idempotencyKey());
+      current.documentId, current.versionId, this.draft.revision, this.deps.idempotencyKey());
     this.elementReview = new ElementReviewModel(candidates);
-    this.formFieldsValue = [];
+    this.formFieldsValue = fields;
     this.elementsDirty = true;
     this.validation = this.newValidationGate(this.currentValue.documentId, this.currentValue.versionId);
     this.confirmation = this.newConfirmationCoordinator(
@@ -359,19 +362,14 @@ export class D01FlowModel {
 
   async openManualForm(): Promise<void> {
     const current = this.currentValue;
-    const review = this.deps.manualReview;
-    if (current === null || this.draft === null || review === undefined) {
+    if (current === null || this.draft === null) {
       throw new Error('当前文书不支持手工录入');
     }
     if (!this.draft.canConfirm()) await this.saveDraft();
-    const form = await review.readFormFields(current.documentId, current.versionId);
-    if (this.boundTemplateVersion === '' || form.templateVersionId !== this.boundTemplateVersion ||
-      form.fields.length === 0) {
-      throw new Error('模板字段与当前版本不符，请重新打开文书');
-    }
+    const fields = await this.readBoundForm(current);
     const saved = this.elements;
     const candidates: CandidateElement[] = [];
-    for (const field of form.fields) {
+    for (const field of fields) {
       const item = saved.find((element: ReviewedElement) => element.code === field.code);
       if (item === undefined) {
         candidates.push({ code: field.code, value: '', source: { kind: 'UNKNOWN' }, pending: field.required });
@@ -379,9 +377,20 @@ export class D01FlowModel {
         candidates.push({ code: item.code, value: item.value, source: { kind: item.sourceKind }, pending: item.pending });
       }
     }
-    this.formFieldsValue = form.fields;
+    this.formFieldsValue = fields;
     this.elementReview = new ElementReviewModel(candidates);
     this.stepValue = 'elements';
+  }
+
+  private async readBoundForm(current: DocumentSummary): Promise<FormField[]> {
+    const review = this.deps.manualReview;
+    if (review === undefined) throw new Error('当前文书不支持模板表单');
+    const form = await review.readFormFields(current.documentId, current.versionId);
+    if (this.boundTemplateVersion === '' || form.templateVersionId !== this.boundTemplateVersion ||
+      form.fields.length === 0) {
+      throw new Error('模板字段与当前版本不符，请重新打开文书');
+    }
+    return form.fields;
   }
 
   setElement(code: string, value: string): void {

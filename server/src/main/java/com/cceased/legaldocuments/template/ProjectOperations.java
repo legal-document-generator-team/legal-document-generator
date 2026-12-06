@@ -2,6 +2,7 @@ package com.cceased.legaldocuments.template;
 
 import com.cceased.legaldocuments.auth.JdbcSessionService;
 import com.cceased.legaldocuments.auth.SessionConfiguration;
+import com.cceased.legaldocuments.export.ContractDocx;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
@@ -57,6 +58,10 @@ public final class ProjectOperations {
         if (assetDigest != null) {
             Path asset = Path.of(required(environment, "PROJECT_COURT_ASSETS"), assetDigest + ".docx");
             if (!assetDigest.equals(digest(asset))) throw new IOException("Court resource does not match");
+        }
+        if (configuration.layout().contractDocxSha256() != null) {
+            ContractDocx.verify(configuration);
+            assetDigest = configuration.layout().contractDocxSha256();
         }
         Clock clock = Clock.systemUTC();
         var sessions = new JdbcSessionService(connections, clock);

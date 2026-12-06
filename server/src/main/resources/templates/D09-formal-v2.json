@@ -1,0 +1,174 @@
+{
+  "templateId": "industrial-goods-sale",
+  "documentType": "D09",
+  "versionNo": 2,
+  "source": "北京市、天津市、河北省市场监管部门《京津冀地区工业品买卖合同》BTHF-2023-0102 https://scjgj.beijing.gov.cn/bsfw/bmfw/sfwbbm/jjjht/202310/t20231024_3285981.html",
+  "applicability": "课程非商业候选，限京津冀地区普通工业品单标的交易。按栏目录入已确认的约定。",
+  "fields": [
+    {
+      "key": "contractInformation",
+      "required": false,
+      "hint": "已约定的合同编号、签订日期和地点。"
+    },
+    {
+      "key": "buyer",
+      "required": true,
+      "hint": "填写名称及适用的识别、代表、地址、电话、开户行和账号信息。"
+    },
+    {
+      "key": "seller",
+      "required": true,
+      "hint": "填写名称及适用的识别、代表、地址、电话、开户行和账号信息。"
+    },
+    {
+      "key": "goods",
+      "required": true,
+      "hint": "按项填写名称、商标、规格型号、厂家、单位、数量、单价、总额、含税口径、交期及备注。"
+    },
+    {
+      "key": "quality",
+      "required": false,
+      "hint": "填写选定的质量标准、技术要求或其他约定。"
+    },
+    {
+      "key": "price",
+      "required": true,
+      "hint": "填写合同总额及增值税口径。涉及送货、安装或其他费用时填写承担人和金额。"
+    },
+    {
+      "key": "packaging",
+      "required": false,
+      "hint": "填写适用的包装标准、包装物提供及回收约定。"
+    },
+    {
+      "key": "accessories",
+      "required": false,
+      "hint": "有附随品时填写名称、规格、数量及交付方式。"
+    },
+    {
+      "key": "settlement",
+      "required": false,
+      "hint": "填写已约定的付款方式和时点。分期、预付款或定金涉及的金额、余款与期限按实际约定填写。"
+    },
+    {
+      "key": "invoice",
+      "required": false,
+      "hint": "填写约定的开票时点、期限和发票事项。"
+    },
+    {
+      "key": "loss",
+      "required": false,
+      "hint": "填写双方已约定的损耗标准和计算方法。"
+    },
+    {
+      "key": "delivery",
+      "required": true,
+      "hint": "填写交付方式、运输、时间和地点。分批交付时填写各批安排。"
+    },
+    {
+      "key": "inspection",
+      "required": true,
+      "hint": "填写适用标准、检验与异议期限、地点和发生鉴定时的费用约定。"
+    },
+    {
+      "key": "ownership",
+      "required": false,
+      "hint": "填写已约定的转移时点或条件。"
+    },
+    {
+      "key": "risk",
+      "required": false,
+      "hint": "填写已约定的风险承担和转移时点。"
+    },
+    {
+      "key": "installation",
+      "required": false,
+      "hint": "适用时填写安装调试范围、完成期限和工期调整约定。"
+    },
+    {
+      "key": "guarantee",
+      "required": false,
+      "hint": "有担保时填入约定及附件名称。"
+    },
+    {
+      "key": "warranty",
+      "required": false,
+      "hint": "填写约定的起算点、期限、服务内容与响应时限。"
+    },
+    {
+      "key": "breach",
+      "required": false,
+      "hint": "分买受人和出卖人，按已约定的违约情形、计算标准及期限填写。"
+    },
+    {
+      "key": "dispute",
+      "required": false,
+      "hint": "填写双方选定的方式及对应机构。"
+    },
+    {
+      "key": "additionalTerms",
+      "required": false,
+      "hint": "仅填双方明确约定的补充事项，可留空。"
+    },
+    {
+      "key": "effect",
+      "required": false,
+      "hint": "填写约定的生效条件及合同、附件的份数和持有安排。"
+    }
+  ],
+  "sections": [
+    "contractInformation",
+    "buyer",
+    "seller",
+    "goods",
+    "quality",
+    "price",
+    "packaging",
+    "accessories",
+    "settlement",
+    "invoice",
+    "loss",
+    "delivery",
+    "inspection",
+    "ownership",
+    "risk",
+    "installation",
+    "guarantee",
+    "warranty",
+    "breach",
+    "dispute",
+    "additionalTerms",
+    "effect",
+    "signature"
+  ],
+  "layout": {
+    "title": "京津冀地区工业品买卖合同",
+    "headings": {
+      "contractInformation": "合同编号及签订信息",
+      "buyer": "买受人",
+      "seller": "出卖人",
+      "goods": "一、标的物",
+      "quality": "二、质量标准、技术要求",
+      "price": "三、费用及合同总额",
+      "packaging": "四、包装标准、包装物的提供与回收",
+      "accessories": "五、附随必备品、配件和工具",
+      "settlement": "六、结算方式及期限",
+      "invoice": "七、发票",
+      "loss": "八、合理损耗标准及计算方法",
+      "delivery": "九、交付",
+      "inspection": "十、检验",
+      "ownership": "十一、标的物所有权转移",
+      "risk": "十二、标的物的毁损、灭失风险",
+      "installation": "十三、成套设备安装与调试",
+      "guarantee": "十四、担保方式",
+      "warranty": "十五、质量保证期",
+      "breach": "十六、违约责任",
+      "dispute": "十七、争议解决",
+      "additionalTerms": "十八、其他约定事项",
+      "effect": "十九、生效及份数",
+      "signature": "买受人及出卖人签署"
+    },
+    "narrativeSection": "additionalTerms",
+    "contractDocxSha256": "6d23d54719156e43b80afcf9ab5b54a1000ab8639c722c6d04c3cdb2439924ec"
+  }
+}
