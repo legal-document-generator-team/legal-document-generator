@@ -6,6 +6,7 @@ import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.Objects;
@@ -48,12 +49,16 @@ public final class JdbcAccountLocks {
         return actor;
     }
 
-    /** Locks both accounts only for the configured creator. The caller must still authenticate. */
-    public static void lockConfiguredPair(Connection connection, String token, UUID creator, UUID reviewer)
-            throws SQLException {
-        if (creator.equals(sessionOwner(connection, token))) {
-            lock(connection, java.util.List.of(creator, reviewer));
-        }
+    /** Locks the creator and any configured grant recipients before authenticating the creator. */
+    public static void lockNewDocumentParticipants(Connection connection, String token, UUID administrator,
+                                                   UUID reviewerForCreator, UUID reviewer) throws SQLException {
+        if (administrator == null && reviewer == null) return;
+        UUID actor = sessionOwner(connection, token);
+        var participants = new ArrayList<UUID>(3);
+        participants.add(actor);
+        if (administrator != null) participants.add(administrator);
+        if (actor.equals(reviewerForCreator)) participants.add(reviewer);
+        lock(connection, participants);
     }
 
     private static UUID sessionOwner(Connection connection, String token) throws SQLException {
