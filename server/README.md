@@ -57,7 +57,7 @@ D01 授权审计按需设置 `D01_GRANT_AUDIT_ROLE`，例如为隔离测试设�
 - `D09_TEMPLATE_VERSION_ID`、`D10_TEMPLATE_VERSION_ID` 填写各自已发布的模板 UUID。内置候选 JSON 用于工程验证，公开示范文本的正式映射和 Word 版式须按同版本检查后登记发布，非商业发布证据按 D-37。
 - 注册接口只写入停用账号和密码哈希。授权账号维护人核对申请，在一次受控数据库事务中启用账号并绑定现有录入角色。高级角色遵循现有项目权限维护流程。注册请求、响应和日志均无需携带管理凭据。
 - 按 [D-39](../docs/00-project/decisions-pending.md#已确认事项)，`d01-backend` 默认在读取到受控 `LEGAL_D01_DEEPSEEK_API_KEY` 和 `D01_MODEL_DEPLOYMENT_ID` 后启用官方 DeepSeek `deepseek-flash`。默认模式缺少凭据或部署标识时，普通预览、人工审核和导出仍可使用。设置 `D01_MODEL_ENABLED=false` 可显式关闭三类真实调用。输入字符数、输出 token 和超时可用 `D01_MODEL_MAX_INPUT_CHARACTERS`、`D01_MODEL_MAX_OUTPUT_TOKENS`、`D01_MODEL_TIMEOUT_SECONDS` 配置。
-- D01、D09、D10 首轮各最多 4 次、各 ¥1，含重试。三类按各自的数据库部署标识计数，同轮重启时保留标识。D09、D10 默认额度适用于官方 `deepseek-flash`，如需覆盖，分别成对设置 `D09_MODEL_MAX_CALLS` / `D09_MODEL_MAX_BUDGET_FEN`、`D10_MODEL_MAX_CALLS` / `D10_MODEL_MAX_BUDGET_FEN`。一对设置为 0 可关闭该类型。实际调用前核对账户余额及峰值费用，只提交虚构或脱敏数据。 [DeepSeek 定价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)
+- 按 [D-40](../docs/00-project/decisions-pending.md#已确认事项)，应用按原部署标识记录各类型调用尝试。重试继续计数，调用由供应商按实际用量计费。D09、D10 可分别通过 `D09_MODEL_ENABLED`、`D10_MODEL_ENABLED` 开关。旧的成对配置只用于推断原启用状态，正数配对启用，零值配对关闭。真实模型测试只使用虚构或脱敏数据。 [DeepSeek 定价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)
 
 ## 文书永久删除
 
@@ -65,4 +65,4 @@ D01、D09 和 D10 使用同一删除入口。创建人或当前持有该文书�
 
 部署前先在独立专库演练现有备份的恢复，再由获准的迁移账号应用 V9 并运行 Flyway 校验。V9 的四个历史删除触发器和删除过程需要有效的数据库定义者。运行账号保留既有业务表的必要按表访问权限，对 `purge_document` 单独授予 `EXECUTE`，禁止给运行账号授予 `DOCUMENT_PURGE_GUARD` 的读写权限或库级 DML。启用时服务会拒绝能访问保护表的账号。所有共享同一专库的服务实例必须一起切换到带导出锁的版本。
 
-在隔离验收环境设置 `D01_PERMANENT_DELETE_ENABLED=true`。默认关闭。回退服务时先关闭该开关，再恢复上一版 JAR；已删除文书无法由应用恢复。
+`d01-backend` 默认开启永久删除。需要停用时设置 `D01_PERMANENT_DELETE_ENABLED=false`。回退服务时先关闭该开关，再恢复上一版 JAR。已删除文书无法由应用恢复。

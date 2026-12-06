@@ -75,18 +75,12 @@ final class D01ModelTaskStore {
         }
     }
 
-    boolean reserve(Connection connection, String deployment, int maxCalls) throws SQLException {
-        try (var create = bind(connection, """
-                INSERT INTO D01_MODEL_BUDGET(deployment_id) VALUES(?)
-                ON DUPLICATE KEY UPDATE reserved_calls=reserved_calls
+    void recordAttempt(Connection connection, String deployment) throws SQLException {
+        try (var statement = bind(connection, """
+                INSERT INTO D01_MODEL_BUDGET(deployment_id,reserved_calls) VALUES(?,1)
+                ON DUPLICATE KEY UPDATE reserved_calls=reserved_calls+1
                 """, deployment)) {
-            create.executeUpdate();
-        }
-        try (var reserve = bind(connection, """
-                UPDATE D01_MODEL_BUDGET SET reserved_calls=reserved_calls+1
-                WHERE deployment_id=? AND reserved_calls<?
-                """, deployment, maxCalls)) {
-            return reserve.executeUpdate() == 1;
+            if (statement.executeUpdate() == 0) throw new SQLException("Model attempt was not recorded");
         }
     }
 

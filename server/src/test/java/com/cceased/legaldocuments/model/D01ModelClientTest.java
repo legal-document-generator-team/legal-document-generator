@@ -63,7 +63,7 @@ class D01ModelClientTest {
             var supplied = json.readTree(request.path("messages").path(1).path("content").asString());
             assertEquals("虚构原文", supplied.path("input").asString());
             assertEquals(fields, supplied.path("keys").valueStream().map(field -> field.asString()).toList());
-            assertEquals(4, client.callsFor("D01"));
+            assertTrue(client.isEnabledFor("D01"));
         }
     }
 
@@ -91,16 +91,16 @@ class D01ModelClientTest {
     }
 
     @Test
-    void backendProfileEnablesEachSupportedTypeWithItsOwnDefaultBudget() throws IOException {
+    void backendProfileEnablesEachSupportedTypeWithItsOwnDeploymentId() throws IOException {
         var client = D01ModelClient.configured(backendProfile(Map.of(
                 "LEGAL_D01_DEEPSEEK_API_KEY", "fictional-test-value",
                 "D01_MODEL_DEPLOYMENT_ID", "test-consumer")));
 
         assertNotNull(client);
-        assertEquals(4, client.callsFor("D01"));
-        assertEquals(4, client.callsFor("D09"));
-        assertEquals(4, client.callsFor("D10"));
-        assertEquals(0, client.callsFor("D11"));
+        assertTrue(client.isEnabledFor("D01"));
+        assertTrue(client.isEnabledFor("D09"));
+        assertTrue(client.isEnabledFor("D10"));
+        assertFalse(client.isEnabledFor("D11"));
         assertEquals("test-consumer", client.deploymentFor("D01"));
         assertEquals("test-consumer.D09", client.deploymentFor("D09"));
         assertEquals("test-consumer.D10", client.deploymentFor("D10"));
@@ -117,42 +117,43 @@ class D01ModelClientTest {
     }
 
     @Test
-    void backendProfileHonorsExplicitPerTypeLimits() throws IOException {
+    void backendProfileKeepsLegacyDisableAndHonorsExplicitTypeSwitch() throws IOException {
         var client = D01ModelClient.configured(backendProfile(Map.of(
                 "LEGAL_D01_DEEPSEEK_API_KEY", "fictional-test-value",
                 "D01_MODEL_DEPLOYMENT_ID", "test-consumer",
                 "D09_MODEL_MAX_CALLS", "0",
-                "D10_MODEL_MAX_CALLS", "2",
-                "D10_MODEL_MAX_BUDGET_FEN", "100")));
+                "D10_MODEL_MAX_CALLS", "0",
+                "D10_MODEL_MAX_BUDGET_FEN", "0",
+                "D10_MODEL_ENABLED", "true")));
 
         assertNotNull(client);
-        assertEquals(4, client.callsFor("D01"));
-        assertEquals(0, client.callsFor("D09"));
-        assertEquals(2, client.callsFor("D10"));
+        assertTrue(client.isEnabledFor("D01"));
+        assertFalse(client.isEnabledFor("D09"));
+        assertTrue(client.isEnabledFor("D10"));
     }
 
     @Test
-    void backendProfileRejectsAFeeLimitThatCannotCoverTheConfiguredCalls() throws IOException {
+    void backendProfileIgnoresTheNumericCallAndFeeLimitsForEnabledTypes() throws IOException {
         var environment = backendProfile(Map.of(
                 "LEGAL_D01_DEEPSEEK_API_KEY", "fictional-test-value",
                 "D01_MODEL_DEPLOYMENT_ID", "test-consumer",
                 "D09_MODEL_MAX_CALLS", "4",
                 "D09_MODEL_MAX_BUDGET_FEN", "1"));
 
-        assertThrows(IllegalStateException.class, () -> D01ModelClient.configured(environment));
+        assertTrue(D01ModelClient.configured(environment).isEnabledFor("D09"));
     }
 
     @Test
-    void backendProfileDoesNotUseDeepSeekBudgetDefaultsForAnotherProvider() throws IOException {
+    void backendProfileDoesNotEnableContractTypesByDefaultForAnotherProvider() throws IOException {
         var client = D01ModelClient.configured(backendProfile(Map.of(
                 "LEGAL_D01_MODEL_API_KEY", "fictional-test-value",
                 "D01_MODEL_DEPLOYMENT_ID", "test-consumer",
                 "D01_MODEL_ENDPOINT", "https://example.invalid/chat/completions")));
 
         assertNotNull(client);
-        assertEquals(4, client.callsFor("D01"));
-        assertEquals(0, client.callsFor("D09"));
-        assertEquals(0, client.callsFor("D10"));
+        assertTrue(client.isEnabledFor("D01"));
+        assertFalse(client.isEnabledFor("D09"));
+        assertFalse(client.isEnabledFor("D10"));
     }
 
     private static StandardEnvironment backendProfile(Map<String, Object> overrides) throws IOException {
@@ -170,7 +171,6 @@ class D01ModelClientTest {
                 keyName, "fictional-test-value",
                 "legal.d01.model.id", "deepseek-flash",
                 "legal.d01.model.deployment-id", "test-consumer",
-                "legal.d01.model.max-calls", "4",
                 "legal.d01.model.max-input-characters", "12000",
                 "legal.d01.model.max-output-tokens", "1024",
                 "legal.d01.model.timeout-seconds", "45")));

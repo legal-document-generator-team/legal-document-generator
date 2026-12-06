@@ -526,8 +526,14 @@ class DocumentCommandHttpTest {
             database.createPublicationSchema();
             database.createModelSchema();
             UUID defaultTemplate = database.publishD01Template(database.user);
+            String deployment = "synthetic." + type;
             try (var connection = database.open()) {
                 connection.setAutoCommit(false);
+                try (var counter = connection.prepareStatement(
+                        "INSERT INTO D01_MODEL_BUDGET(deployment_id,reserved_calls) VALUES(?,4)")) {
+                    counter.setString(1, deployment);
+                    counter.executeUpdate();
+                }
                 var store = new JdbcTemplatePublicationStore();
                 for (var candidate : List.of(fixture, other)) {
                     store.append(connection, new Publication(candidate.id(), candidate.config(),
@@ -599,6 +605,15 @@ class DocumentCommandHttpTest {
                                 JSON.createObjectNode().put("expectedRevision", revision).put("factText", factText));
                         var extracted = extractContract(tasks, owner, document, version, revision, fixture.config(),
                                 factText, values);
+                        try (var connection = database.open();
+                             var counter = connection.prepareStatement(
+                                     "SELECT reserved_calls FROM D01_MODEL_BUDGET WHERE deployment_id=?")) {
+                            counter.setString(1, deployment);
+                            try (var result = counter.executeQuery()) {
+                                assertTrue(result.next());
+                                assertEquals(5, result.getInt(1));
+                            }
+                        }
                         elements = JSON.createArrayNode();
                         for (var item : extracted) {
                             String code = item.path("code").asString();
