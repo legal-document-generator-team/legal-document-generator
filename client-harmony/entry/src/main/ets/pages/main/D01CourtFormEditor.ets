@@ -3,7 +3,7 @@ import { ApiFailure, DocumentApi } from '../../common/main/DocumentApi';
 import type { CourtField, CourtInput } from '../../common/main/DocumentApi';
 import type { CandidateElement } from '../../common/main/ElementReviewModel';
 import { GenerationPreviewEditor } from './GenerationPreviewEditor';
-import { appliesToCourtField, courtFieldPath, encodeCourtFields } from '../../common/main/CourtFormDraft';
+import { courtFieldPath, courtFieldReuse, courtRows, encodeCourtFields, showsCourtField } from '../../common/main/CourtFormDraft';
 
 interface CourtGroup {
   path: string;
@@ -31,6 +31,8 @@ interface PrincipalChoice {
   text: string;
 }
 
+const ACTION_COLOR: string = '#234C40';
+
 @Component
 export struct D01CourtFormEditor {
   api: DocumentApi | null = null;
@@ -50,6 +52,7 @@ export struct D01CourtFormEditor {
   @State private ready: boolean = false;
   @State private message: string = '';
   @State private problems: string[] = [];
+  @State private expandedGroups: string[] = [];
   @State private revision: number = 0;
   @State private snapshot: string = '';
   @State private dirty: boolean = false;
@@ -171,21 +174,56 @@ export struct D01CourtFormEditor {
     this.problems = [];
   }
 
-  private toggle(path: string, option: string, checked: boolean): void {
+  private canChangeFields(): boolean {
+    return this.canEdit && !this.busy && !this.previewBusy && this.generationTask === '';
+  }
+
+  private reuseField(path: string): void {
+    if (!this.canChangeFields()) return;
+    const reuse = courtFieldReuse(path, this.inputs);
+    if (reuse !== undefined) this.change(path, reuse.value);
+  }
+
+  private changeField(group: CourtGroup, field: CourtField, path: string, value: string): void {
+    if (!field.required && value.trim() === '' && !this.expandedGroups.includes(group.path)) {
+      this.expandedGroups = this.expandedGroups.concat(group.path);
+    }
+    this.change(path, value);
+  }
+
+  private toggle(group: CourtGroup, field: CourtField, path: string, option: string, checked: boolean): void {
     const retained = this.read(path).split('\n').filter((value: string) => value !== '' && value !== option);
     if (checked) retained.push(option);
-    this.change(path, retained.join('\n'));
+    this.changeField(group, field, path, retained.join('\n'));
   }
 
   private rows(path: string): number[] {
-    const rows = new Set<number>();
-    for (const value of this.inputs) {
-      if (value.path.startsWith(path + '.')) {
-        const index = value.path.slice(path.length + 1).split('.')[0];
-        if (/^[0-9]+$/.test(index)) rows.add(Number(index));
-      }
-    }
-    return Array.from(rows).sort((a: number, b: number) => a - b);
+    return courtRows(path, this.inputs);
+  }
+
+  private groupFields(group: CourtGroup): CourtField[] {
+    return this.fields.filter((field: CourtField): boolean => group.repeat
+      ? field.path.startsWith(group.path + '.*.') && !field.path.endsWith('.id')
+      : field.path.startsWith(group.path + '.') && !field.path.includes('.*.'));
+  }
+
+  private visibleFields(group: CourtGroup, row: number): CourtField[] {
+    const expanded = this.expandedGroups.includes(group.path);
+    return this.groupFields(group).filter((field: CourtField): boolean =>
+      showsCourtField(field, row, this.inputs, this.fields, expanded));
+  }
+
+  private hasOptionalFields(group: CourtGroup): boolean {
+    const rows = group.repeat ? this.rows(group.path) : [0];
+    return this.groupFields(group).some((field: CourtField): boolean => !field.required &&
+      rows.some((row: number): boolean => showsCourtField(field, row, this.inputs, this.fields, true) &&
+        !showsCourtField(field, row, this.inputs, this.fields, false)));
+  }
+
+  private toggleOptionalFields(path: string): void {
+    this.expandedGroups = this.expandedGroups.includes(path)
+      ? this.expandedGroups.filter((item: string): boolean => item !== path)
+      : this.expandedGroups.concat(path);
   }
 
   private addRow(path: string): void {
@@ -268,7 +306,7 @@ export struct D01CourtFormEditor {
   }
 
   @Builder
-  editor(field: CourtField, path: string) {
+  editor(group: CourtGroup, field: CourtField, path: string) {
     Column({ space: 4 }) {
       Text(field.label + (field.required ? '（必填）' : '')).fontSize(14)
       if (field.type === 'CHOICE') {
@@ -278,14 +316,14 @@ export struct D01CourtFormEditor {
           .selected(field.options.indexOf(this.read(path)))
           .value(this.read(path) === 'natural' ? '自然人' : this.read(path) === 'organization' ? '法人或非法人组织' :
             (this.read(path) || '请选择'))
-          .enabled(!this.busy)
-          .onSelect((index: number) => { this.change(path, field.options[index]); })
+          .enabled(this.canChangeFields())
+          .onSelect((index: number) => { this.changeField(group, field, path, field.options[index]); })
       } else if (field.type === 'MULTIPLE') {
         ForEach(field.options, (option: string) => {
           Row({ space: 6 }) {
             Checkbox({ name: option, group: path })
-              .select(this.read(path).split('\n').includes(option)).enabled(!this.busy)
-              .onChange((checked: boolean) => { this.toggle(path, option, checked); })
+              .select(this.read(path).split('\n').includes(option)).enabled(this.canChangeFields())
+              .onChange((checked: boolean) => { this.toggle(group, field, path, option, checked); })
             Text(option).fontSize(13)
           }
         }, (option: string) => option)
@@ -293,19 +331,24 @@ export struct D01CourtFormEditor {
         ForEach(this.principalOptions(), (option: PrincipalChoice) => {
           Row({ space: 6 }) {
             Checkbox({ name: option.id, group: path })
-              .select(this.read(path).split('\n').includes(option.id)).enabled(!this.busy)
-              .onChange((checked: boolean) => { this.toggle(path, option.id, checked); })
+              .select(this.read(path).split('\n').includes(option.id)).enabled(this.canChangeFields())
+              .onChange((checked: boolean) => { this.toggle(group, field, path, option.id, checked); })
             Text(option.text).fontSize(13)
           }
         }, (option: PrincipalChoice) => option.id)
       } else if (field.type === 'TEXT') {
-        TextArea({ text: this.read(path), placeholder: field.label }).height(60).enabled(!this.busy)
-          .onChange((value: string) => { this.change(path, value); })
+        TextArea({ text: this.read(path), placeholder: field.label }).height(60).enabled(this.canChangeFields())
+          .onChange((value: string) => { this.changeField(group, field, path, value); })
       } else {
         TextInput({ text: this.read(path), placeholder:
           field.type === 'PARTIAL_DATE' ? 'YYYY-MM 或 YYYY-MM-DD' :
-            field.type === 'DATE' ? 'YYYY-MM-DD' : '请输入数值' }).enabled(!this.busy)
-          .onChange((value: string) => { this.change(path, value); })
+            field.type === 'DATE' ? 'YYYY-MM-DD' : '请输入数值' }).enabled(this.canChangeFields())
+          .onChange((value: string) => { this.changeField(group, field, path, value); })
+      }
+      if (this.canEdit && courtFieldReuse(path, this.inputs) !== undefined) {
+        Button(courtFieldReuse(path, this.inputs)?.label ?? '', { type: ButtonType.Normal })
+          .height(44).backgroundColor(Color.Transparent).fontColor(ACTION_COLOR)
+          .enabled(this.canChangeFields()).onClick(() => { this.reuseField(path); })
       }
     }
     .width('100%')
@@ -315,36 +358,41 @@ export struct D01CourtFormEditor {
   @Builder
   groupPanel(group: CourtGroup) {
     Column({ space: 8 }) {
-      Text(group.label).fontSize(17).fontWeight(FontWeight.Medium)
+      Row({ space: 8 }) {
+        Text(group.label).fontSize(17).fontWeight(FontWeight.Medium).layoutWeight(1)
+        if (this.hasOptionalFields(group) || this.expandedGroups.includes(group.path)) {
+          Button(this.expandedGroups.includes(group.path) ? '收起选填项' : '展开选填项', { type: ButtonType.Normal })
+            .height(44).backgroundColor(Color.Transparent).fontColor(ACTION_COLOR)
+            .accessibilityText(group.label + (this.expandedGroups.includes(group.path) ? '，收起选填项' : '，展开选填项'))
+            .onClick(() => { this.toggleOptionalFields(group.path); })
+        }
+      }.width('100%')
       if (group.repeat) {
         ForEach(this.rows(group.path), (row: number) => {
           Column({ space: 5 }) {
             Row({ space: 8 }) {
               Text(group.label + ' ' + (row + 1).toString()).layoutWeight(1)
               if (this.rows(group.path).length > group.defaultRows) {
-                Button('移除').enabled(!this.busy).onClick(() => { this.deleteRow(group.path, row); })
+                Button('移除').enabled(this.canChangeFields()).onClick(() => { this.deleteRow(group.path, row); })
               }
             }.width('100%')
-            ForEach(this.fields.filter((field: CourtField) => field.path.startsWith(group.path + '.*.') &&
-              !field.path.endsWith('.id') && appliesToCourtField(field, row, this.inputs, this.fields)),
+            ForEach(this.visibleFields(group, row),
               (field: CourtField) => {
-              this.editor(field, courtFieldPath(field.path, row))
+              this.editor(group, field, courtFieldPath(field.path, row))
             }, (field: CourtField) => field.path)
           }.width('100%')
         }, (row: number) => row.toString())
-        Button('添加' + group.label).enabled(!this.busy && this.rows(group.path).length < 25)
+        Button('添加' + group.label).enabled(this.canChangeFields() && this.rows(group.path).length < 25)
           .onClick(() => { this.addRow(group.path); })
       } else {
-        ForEach(this.fields.filter((field: CourtField) => field.path.startsWith(group.path + '.') &&
-          !field.path.includes('.*.') && appliesToCourtField(field, 0, this.inputs, this.fields)), (field: CourtField) => {
-          this.editor(field, field.path)
+        ForEach(this.visibleFields(group, 0), (field: CourtField) => {
+          this.editor(group, field, field.path)
         }, (field: CourtField) => field.path)
       }
     }
     .alignItems(HorizontalAlign.Start)
     .padding(12)
     .width('100%')
-    .enabled(this.canEdit && this.generationTask === '')
   }
 
   build() {
