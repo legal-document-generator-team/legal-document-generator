@@ -44,6 +44,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -507,19 +508,32 @@ class DocumentCommandHttpTest {
         }
     }
 
-    @ParameterizedTest(name = "{0} 正式模板三路径和 N/M/C/F/R/P/E")
-    @ValueSource(strings = {"D09", "D10"})
-    void formalContractsUseTheirOwnTemplateAndExportOnlyTheFrozenApprovedVersion(String type) throws Exception {
+    @ParameterizedTest(name = "{0} 正式模板，移除补充条款={1}")
+    @CsvSource({"D09, false", "D10, false", "D10, true"})
+    void formalContractsUseTheirOwnTemplateAndExportOnlyTheFrozenApprovedVersion(String type,
+                                                                                  boolean omitSupplement) throws Exception {
         var fixture = contract(type);
         var other = contract(type.equals("D09") ? "D10" : "D09");
+        JsonNode d10NaturalRepro = null;
+        if (type.equals("D10")) {
+            try (var sample = getClass().getResourceAsStream("/contract-samples/D10-natural-repro.json")) {
+                d10NaturalRepro = JSON.readTree(sample);
+            }
+        }
         Path keys = temporary.resolve(type + ".p12");
         String keyPassword = UUID.randomUUID().toString();
         try (var database = new SyntheticDatabase()) {
             database.createPublicationSchema();
             database.createModelSchema();
             UUID defaultTemplate = database.publishD01Template(database.user);
+            String deployment = "synthetic." + type;
             try (var connection = database.open()) {
                 connection.setAutoCommit(false);
+                try (var counter = connection.prepareStatement(
+                        "INSERT INTO D01_MODEL_BUDGET(deployment_id,reserved_calls) VALUES(?,4)")) {
+                    counter.setString(1, deployment);
+                    counter.executeUpdate();
+                }
                 var store = new JdbcTemplatePublicationStore();
                 for (var candidate : List.of(fixture, other)) {
                     store.append(connection, new Publication(candidate.id(), candidate.config(),
@@ -553,7 +567,9 @@ class DocumentCommandHttpTest {
                     assertFalse(swapped.isPublishedAndApplicable(connection, other.id()));
                 }
 
-                for (String path : List.of("extraction-ai", "manual-ai", "manual-template")) {
+                var paths = omitSupplement ? List.of("extraction-ai")
+                        : List.of("extraction-ai", "manual-ai", "manual-template");
+                for (String path : paths) {
                     var created = create(client, base, owner, fixture.id());
                     UUID document = UUID.fromString(created.path("documentId").asString());
                     UUID version = UUID.fromString(created.path("versionId").asString());
@@ -571,33 +587,54 @@ class DocumentCommandHttpTest {
                     assertError(send(client, versionUrl + "/form-fields", "GET", reviewerToken, null),
                             403, "ACTION_FORBIDDEN");
 
-                    ObjectNode values = fixture.shortValues().deepCopy();
+                    boolean d10Natural = d10NaturalRepro != null && path.equals("extraction-ai");
+                    ObjectNode values = d10Natural
+                            ? (ObjectNode) d10NaturalRepro.path("elements").deepCopy()
+                            : fixture.shortValues().deepCopy();
                     long revision = 0;
                     var elements = contractElements(values);
                     if (path.equals("extraction-ai")) {
-                        String factText = String.join("\n", values.valueStream().map(JsonNode::asString).toList());
+                        String factText = d10Natural ? d10NaturalRepro.path("factText").stringValue()
+                                : String.join("\n", values.valueStream().map(JsonNode::asString).toList());
+                        if (omitSupplement) {
+                            String supplement = values.remove("additionalTerms").stringValue();
+                            assertTrue(factText.endsWith(supplement));
+                            factText = factText.substring(0, factText.length() - supplement.length());
+                        }
                         revision = contractSave(client, versionUrl, owner,
-                                JSON.createObjectNode().put("expectedRevision", 0).put("factText", factText));
-                        var extraction = tasks.submit(owner, new D01ModelTasks.Submission(D01ModelTaskStore.Kind.EXTRACT,
-                                document, version, revision, null, null, null, UUID.randomUUID().toString()));
-                        tasks.runNext((extract, bound, input) -> {
-                            assertTrue(extract);
-                            assertEquals(fixture.config(), bound);
-                            assertEquals(factText, input);
-                            var quotations = JSON.createObjectNode();
-                            bound.fields().forEach(field -> quotations.put(field.key(), values.path(field.key()).asString("")));
-                            return quotations;
-                        });
-                        var extracted = tasks.read(owner, extraction.id());
-                        assertEquals(D01ModelTaskStore.Status.SUCCEEDED, extracted.status());
+                                JSON.createObjectNode().put("expectedRevision", revision).put("factText", factText));
+                        var extracted = extractContract(tasks, owner, document, version, revision, fixture.config(),
+                                factText, values);
+                        try (var connection = database.open();
+                             var counter = connection.prepareStatement(
+                                     "SELECT reserved_calls FROM D01_MODEL_BUDGET WHERE deployment_id=?")) {
+                            counter.setString(1, deployment);
+                            try (var result = counter.executeQuery()) {
+                                assertTrue(result.next());
+                                assertEquals(5, result.getInt(1));
+                            }
+                        }
                         elements = JSON.createArrayNode();
-                        for (var item : extracted.result().path("elements")) {
-                            if (item.path("value").asString().isBlank()) continue;
-                            assertEquals("INPUT", item.path("source").path("kind").asString());
-                            elements.addObject().put("code", item.path("code").asString())
-                                    .put("value", item.path("value").asString()).put("sourceKind", "INPUT")
+                        for (var item : extracted) {
+                            String code = item.path("code").asString();
+                            String value = item.path("value").stringValue();
+                            assertEquals(values.path(code).asString(""), value, code);
+                            var source = item.path("source");
+                            if (value.isEmpty()) {
+                                assertEquals("UNKNOWN", source.path("kind").asString());
+                                continue;
+                            }
+                            assertEquals("INPUT", source.path("kind").asString());
+                            int start = source.path("startUtf16").asInt(-1);
+                            int end = source.path("endUtf16").asInt(-1);
+                            assertEquals(factText.indexOf(value), start, code);
+                            assertEquals(start + value.length(), end, code);
+                            assertEquals(value, factText.substring(start, end), code);
+                            elements.addObject().put("code", code)
+                                    .put("value", value).put("sourceKind", "INPUT")
                                     .put("pending", false);
                         }
+                        assertEquals(values.size(), elements.size());
                     }
                     if (path.equals("manual-template")) {
                         String required = fixture.config().fields().stream().filter(TemplateConfiguration.Field::required)
@@ -627,7 +664,7 @@ class DocumentCommandHttpTest {
                         assertEquals(values.size(), preserved.path("elements").size());
                     }
                     int callsBefore = database.count("AI_TASK");
-                    if (path.endsWith("-ai")) {
+                    if (path.endsWith("-ai") && !omitSupplement) {
                         UUID previewId = contractPreview(tasks, owner, document, version, revision, snapshot);
                         tasks.runNext((extract, bound, input) -> {
                             assertFalse(extract);
@@ -650,6 +687,14 @@ class DocumentCommandHttpTest {
                         assertEquals(fixture.config().sections(), tasks.templatePreview(owner, document, version, revision,
                                 snapshot).sections().stream().map(DraftSections.Section::code).toList());
                         assertEquals(callsBefore, database.count("AI_TASK"));
+                    }
+                    if (d10Natural) {
+                        var readBack = tasks.templatePreview(owner, document, version, revision, snapshot);
+                        for (String key : List.of("handover", "additionalTerms")) {
+                            String text = readBack.sections().stream().filter(section -> key.equals(section.code()))
+                                    .findFirst().orElseThrow().text();
+                            assertEquals(values.path(key).asString(""), text, key);
+                        }
                     }
                     int decisionsBefore = database.count("REVIEW_TASK");
                     assertEquals("CONFIRMED", data(send(client, versionUrl, "GET", owner, null)).path("status").asString());
@@ -709,6 +754,28 @@ class DocumentCommandHttpTest {
                 }
             }
         }
+    }
+
+    private static JsonNode extractContract(D01ModelTasks tasks, String owner, UUID document, UUID version,
+                                            long revision, TemplateConfiguration template, String factText,
+                                            ObjectNode values) {
+        var extraction = tasks.submit(owner, new D01ModelTasks.Submission(D01ModelTaskStore.Kind.EXTRACT,
+                document, version, revision, null, null, null, UUID.randomUUID().toString()));
+        tasks.runNext((extract, bound, input) -> {
+            assertTrue(extract);
+            assertEquals(template, bound);
+            assertEquals(factText, input);
+            var quotations = JSON.createObjectNode();
+            bound.fields().forEach(field -> quotations.put(field.key(), values.path(field.key()).asString("")));
+            return quotations;
+        });
+        var extracted = tasks.read(owner, extraction.id());
+        assertEquals(D01ModelTaskStore.Status.SUCCEEDED, extracted.status());
+        assertEquals(revision, extracted.result().path("sourceRevision").asLong());
+        var elements = extracted.result().path("elements");
+        assertEquals(template.fields().stream().map(TemplateConfiguration.Field::key).toList(),
+                elements.valueStream().map(item -> item.path("code").asString()).toList());
+        return elements;
     }
 
     private record ContractFixture(UUID id, TemplateConfiguration config,
