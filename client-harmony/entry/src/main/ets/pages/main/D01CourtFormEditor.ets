@@ -2,10 +2,13 @@ import { util } from '@kit.ArkTS';
 import { ApiFailure, DocumentApi } from '../../common/main/DocumentApi';
 import type { CourtField, CourtInput } from '../../common/main/DocumentApi';
 import { GenerationPreviewEditor } from './GenerationPreviewEditor';
-import { courtFieldPath, courtFieldReuse, courtRows, encodeCourtFields, showsCourtField } from '../../common/main/CourtFormDraft';
+import { appliesToCourtField, courtFieldPath, courtFieldReuse, courtRows, encodeCourtFields,
+  showsCourtField } from '../../common/main/CourtFormDraft';
 import { adoptCourtPrefill, courtPrefill } from '../../common/main/CourtFormPrefill';
 import type { CourtPrefill } from '../../common/main/CourtFormPrefill';
 import { DraftSaveFailure } from '../../common/main/DraftEditSession';
+import { canShareLoanAmount, compactDetail, compactSection, compactTotalSuggestion, INTEREST_REQUESTED,
+  LOAN_AMOUNTS, samePartyRoles } from '../../common/main/CourtCompactForm';
 
 interface CourtGroup {
   path: string;
@@ -33,6 +36,22 @@ interface PrincipalChoice {
   text: string;
 }
 
+interface CourtSection {
+  id: string;
+  label: string;
+}
+
+const SECTIONS: CourtSection[] = [
+  { id: 'parties', label: '当事人' }, { id: 'facts', label: '借款与还款' },
+  { id: 'claims', label: '诉讼请求' }, { id: 'signatures', label: '署名' }
+];
+const FACT_DETAILS: CourtSection[] = [
+  { id: 'agreement', label: '借款约定' }, { id: 'repayment', label: '还款与逾期' },
+  { id: 'security', label: '担保与登记' }, { id: 'evidence', label: '其他事实与证据' }
+];
+const FACT_GROUP: CourtGroup = { path: 'facts', label: '借款与还款', repeat: false, defaultRows: 0 };
+const CLAIM_GROUP: CourtGroup = { path: 'claims', label: '诉讼请求', repeat: false, defaultRows: 0 };
+
 const ACTION_COLOR: string = '#234C40';
 const PREFILL_POLL_DELAY: number = 2000;
 const PREFILL_AUTO_POLLS: number = 15;
@@ -44,10 +63,13 @@ export struct D01CourtFormEditor {
   versionId: string = '';
   canEdit: boolean = false;
   canGenerate: boolean = false;
+  compactAvailable: boolean = false;
+  copyCompact: (revision: number) => void = () => {};
   submitted: () => void = () => {};
   onUnauthorized: () => void = () => {};
   onDraftState: (busy: boolean, unsaved: boolean) => void = () => {};
   onStageChanged: () => void = () => {};
+  onLocateIssue: (path: string) => void = () => {};
 
   @State private fields: CourtField[] = [];
   @State private inputs: CourtInput[] = [];
@@ -56,6 +78,10 @@ export struct D01CourtFormEditor {
   @State private message: string = '';
   @State private problems: string[] = [];
   @State private activeGroup: string = '';
+  @State private currentSection: string = 'parties';
+  @State private issueTarget: string = '';
+  @State private compact: boolean = false;
+  @State private sharedLoan: boolean = false;
   @State private expandedGroups: string[] = [];
   @State private revision: number = 0;
   @State private snapshot: string = '';
@@ -75,6 +101,7 @@ export struct D01CourtFormEditor {
   private pollsLeft: number = 0;
   private pollTimer: number = -1;
   private saveTimer: number = -1;
+  private locateTimer: number = -1;
   private visible: boolean = false;
 
   aboutToAppear(): void {
@@ -85,6 +112,7 @@ export struct D01CourtFormEditor {
   aboutToDisappear(): void {
     this.visible = false;
     this.clearTimers();
+    clearTimeout(this.locateTimer);
     this.onDraftState(false, false);
   }
 
@@ -127,6 +155,7 @@ export struct D01CourtFormEditor {
       this.savedFactText = this.factText;
       const form = await this.api.courtFormFields(this.documentId, this.versionId);
       this.fields = form.fields;
+      this.compact = form.fields.some((field: CourtField) => field.path === INTEREST_REQUESTED);
       this.inputs = form.inputs;
       this.revision = version.revision;
       this.snapshot = version.currentSnapshotId ?? '';
@@ -295,6 +324,24 @@ export struct D01CourtFormEditor {
   }
 
   private changeField(group: CourtGroup, field: CourtField, path: string, value: string): void {
+    if (this.compact && path === INTEREST_REQUESTED && value === '否' && this.hasInterestDetails()) {
+      this.getUIContext().showAlertDialog({
+        title: '清除本稿的利息明细？',
+        message: '选择不主张利息会清除当前精简稿的利息金额、日期和计算方式。',
+        primaryButton: { value: '返回核对', action: () => {} },
+        secondaryButton: { value: '清除并继续', action: () => {
+          this.inputs = this.inputs.filter((input: CourtInput) =>
+            !input.path.startsWith('claims.interest.') || input.path === INTEREST_REQUESTED);
+          this.problems = this.problems.filter((problem: string) => !problem.startsWith('claims.interest.'));
+          this.change(path, value);
+        } }
+      });
+      return;
+    }
+    if (this.sharedLoan && path === LOAN_AMOUNTS[0]) {
+      this.setLoanAmount(value);
+      return;
+    }
     if (!field.required && value.trim() === '' && !this.expandedGroups.includes(group.path)) {
       this.expandedGroups = this.expandedGroups.concat(group.path);
     }
@@ -320,7 +367,10 @@ export struct D01CourtFormEditor {
   private visibleFields(group: CourtGroup, row: number): CourtField[] {
     const expanded = this.expandedGroups.includes(group.path);
     return this.groupFields(group).filter((field: CourtField): boolean =>
-      showsCourtField(field, row, this.inputs, this.fields, expanded));
+      showsCourtField(field, row, this.inputs, this.fields, expanded) &&
+      (!this.compact || expanded || !field.path.endsWith('.*.kind') ||
+        this.read(courtFieldPath(field.path, row)) !== 'natural' ||
+        this.problems.includes(courtFieldPath(field.path, row))));
   }
 
   private hasOptionalFields(group: CourtGroup): boolean {
@@ -353,7 +403,19 @@ export struct D01CourtFormEditor {
   }
 
   private openIssue(path: string): void {
+    this.issueTarget = path;
     const group = this.issueGroup(path);
+    if (this.compact) {
+      this.currentSection = compactSection(path);
+      const detail = compactDetail(path);
+      if (detail !== '') this.expand(detail);
+      if (group !== undefined && ['jurisdiction', 'preservation', 'mediation'].includes(group.path)) this.expand(group.path);
+      if (group !== undefined && ['parties', 'parties.agents', 'parties.thirdParty'].includes(group.path)) {
+        this.expand('otherParties');
+      }
+      if (path === LOAN_AMOUNTS[1] || path === LOAN_AMOUNTS[2]) this.sharedLoan = false;
+      if (path.startsWith('claims.total')) this.expand('total');
+    }
     if (group === undefined) return;
     this.activeGroup = group.path;
     const wildcard = path.replace(/\.[0-9]+\./, '.*.');
@@ -362,6 +424,92 @@ export struct D01CourtFormEditor {
       this.expandedGroups = this.expandedGroups.concat(group.path);
     }
     this.onStageChanged();
+    clearTimeout(this.locateTimer);
+    this.locateTimer = setTimeout(() => {
+      if (this.visible && this.stage === 'form' && this.issueTarget === path) this.onLocateIssue(path);
+    }, 80);
+  }
+
+  private expand(path: string): void {
+    if (!this.expandedGroups.includes(path)) this.expandedGroups = this.expandedGroups.concat(path);
+  }
+
+  private hasInterestDetails(): boolean {
+    return this.inputs.some((input: CourtInput) => input.path.startsWith('claims.interest.') &&
+      input.path !== INTEREST_REQUESTED && input.value.trim() !== '');
+  }
+
+  private setLoanAmount(value: string): void {
+    for (const path of LOAN_AMOUNTS) this.change(path, value);
+  }
+
+  private chooseSharedLoan(checked: boolean): void {
+    if (checked && !canShareLoanAmount(this.inputs)) return;
+    this.sharedLoan = checked;
+    if (!checked) return;
+    const path = LOAN_AMOUNTS.find((key: string): boolean => this.read(key) !== '');
+    if (path !== undefined) this.setLoanAmount(this.read(path));
+  }
+
+  private reuseRoles(): void {
+    for (const role of samePartyRoles(this.inputs)) this.change(role.path, role.value);
+  }
+
+  private acceptTotal(): void {
+    const suggestion = compactTotalSuggestion(this.inputs);
+    if (suggestion === '') return;
+    this.change('claims.totalAmount', suggestion);
+    if (this.read('claims.totalCurrency').trim() === '') this.change('claims.totalCurrency', '人民币');
+    this.expandedGroups = this.expandedGroups.filter((path: string): boolean => path !== 'total');
+  }
+
+  private firstSectionIssue(section: string): string {
+    return this.problems.find((path: string) => compactSection(path) === section) ?? '';
+  }
+
+  private sectionIssues(section: string): number {
+    return this.problems.filter((path: string) => compactSection(path) === section).length;
+  }
+
+  private selectSection(section: string): void {
+    const first = this.firstSectionIssue(section);
+    if (first !== '') {
+      this.openIssue(first);
+    } else {
+      this.currentSection = section;
+      this.issueTarget = '';
+      this.onStageChanged();
+    }
+  }
+
+  private detailFields(group: CourtGroup, detail: string): CourtField[] {
+    return this.groupFields(group).filter((field: CourtField): boolean =>
+      compactDetail(field.path) === detail && appliesToCourtField(field, 0, this.inputs, this.fields));
+  }
+
+  private detailSummary(group: CourtGroup, detail: string): string {
+    const count = this.detailFields(group, detail).filter((field: CourtField) => this.read(field.path).trim() !== '').length;
+    return count === 0 ? '' : ' · 已填 ' + count.toString() + ' 项';
+  }
+
+  private groupSummary(path: string): string {
+    const count = this.inputs.filter((input: CourtInput) => input.path.startsWith(path + '.') &&
+      input.value.trim() !== '' && !input.path.endsWith('.id') && !input.path.endsWith('.kind')).length;
+    return count === 0 ? '' : ' · 已填 ' + count.toString() + ' 项';
+  }
+
+  private totalFields(): CourtField[] {
+    return this.fields.filter((field: CourtField) => field.path.startsWith('claims.total'));
+  }
+
+  private copyCurrentDraft(): void {
+    if (this.dirty || this.factText !== this.savedFactText || !this.canChangeFields()) return;
+    this.getUIContext().showAlertDialog({
+      title: '复制为精简版草稿？',
+      message: '已保存的案情和字段会带入新草稿。新草稿需重新校验和确认。',
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: '复制', action: () => { this.copyCompact(this.revision); } }
+    });
   }
 
   private shownGroups(): CourtGroup[] {
@@ -451,6 +599,7 @@ export struct D01CourtFormEditor {
       this.openIssue(this.problems[0]);
     } else {
       this.activeGroup = '';
+      this.issueTarget = '';
     }
     return validation.valid;
   }
@@ -458,7 +607,8 @@ export struct D01CourtFormEditor {
   @Builder
   editor(group: CourtGroup, field: CourtField, path: string) {
     Column({ space: 4 }) {
-      Text(field.label + (field.required ? '（必填）' : '')).fontSize(14)
+      Text((this.sharedLoan && path === LOAN_AMOUNTS[0] ? '约定、实付与交付金额' : field.label) +
+        (field.required ? '（必填）' : '')).fontSize(14)
       if (this.problems.includes(path)) Text('请核对该项').fontSize(13).fontColor('#A52E29')
       if (field.type === 'CHOICE') {
         Select(field.options.map((option: string): SelectOption => ({
@@ -466,9 +616,13 @@ export struct D01CourtFormEditor {
         })))
           .selected(field.options.indexOf(this.read(path)))
           .value(this.read(path) === 'natural' ? '自然人' : this.read(path) === 'organization' ? '法人或非法人组织' :
-            (this.read(path) || '请选择'))
+            (this.read(path) || (field.required ? '请选择' : '未填写')))
           .enabled(this.canChangeFields())
           .onSelect((index: number) => { this.changeField(group, field, path, field.options[index]); })
+        if (this.compact && !field.required && this.read(path) !== '' && this.canChangeFields()) {
+          Button('清空选择', { type: ButtonType.Normal }).height(40).backgroundColor(Color.Transparent)
+            .fontColor(ACTION_COLOR).onClick(() => { this.changeField(group, field, path, ''); })
+        }
       } else if (field.type === 'MULTIPLE') {
         ForEach(field.options, (option: string) => {
           Row({ space: 6 }) {
@@ -496,7 +650,8 @@ export struct D01CourtFormEditor {
             field.type === 'DATE' ? 'YYYY-MM-DD' : '请输入数值' }).enabled(this.canChangeFields())
           .onChange((value: string) => { this.changeField(group, field, path, value); })
       }
-      if (this.canEdit && courtFieldReuse(path, this.inputs) !== undefined) {
+      if (this.canEdit && courtFieldReuse(path, this.inputs) !== undefined &&
+        (path !== 'signatures.0.signatory' || this.rows('signatures').length === 1)) {
         Button(courtFieldReuse(path, this.inputs)?.label ?? '', { type: ButtonType.Normal })
           .height(44).backgroundColor(Color.Transparent).fontColor(ACTION_COLOR)
           .enabled(this.canChangeFields()).onClick(() => { this.reuseField(path); })
@@ -504,6 +659,7 @@ export struct D01CourtFormEditor {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
+    .id('d01-field-' + path)
   }
 
   @Builder
@@ -533,8 +689,11 @@ export struct D01CourtFormEditor {
             }, (field: CourtField) => field.path)
           }.width('100%')
         }, (row: number) => row.toString())
-        Button('添加' + group.label).enabled(this.canChangeFields() && this.rows(group.path).length < 25)
-          .onClick(() => { this.addRow(group.path); })
+        if (!this.compact || !['parties.plaintiff', 'parties.defendant'].includes(group.path) ||
+          this.rows(group.path).length > 1 || this.expandedGroups.includes(group.path)) {
+          Button('添加' + group.label).enabled(this.canChangeFields() && this.rows(group.path).length < 25)
+            .onClick(() => { this.addRow(group.path); })
+        }
       } else {
         ForEach(this.visibleFields(group, 0), (field: CourtField) => {
           this.editor(group, field, field.path)
@@ -544,6 +703,7 @@ export struct D01CourtFormEditor {
     .alignItems(HorizontalAlign.Start)
     .padding(12)
     .width('100%')
+    .id('d01-field-' + group.path)
   }
 
   @Builder
@@ -606,6 +766,140 @@ export struct D01CourtFormEditor {
   }
 
   @Builder
+  compactNavigation() {
+    Column({ space: 6 }) {
+      ForEach([0, 2], (offset: number) => {
+        Row({ space: 8 }) {
+          ForEach(SECTIONS.slice(offset, offset + 2), (section: CourtSection) => {
+            Button(section.label + (this.sectionIssues(section.id) === 0 ? '' :
+              ' · ' + this.sectionIssues(section.id).toString() + '项'), { type: ButtonType.Normal })
+              .layoutWeight(1).height(44).borderRadius(8)
+              .backgroundColor(this.currentSection === section.id ? ACTION_COLOR : '#E4EBE4')
+              .fontColor(this.currentSection === section.id ? Color.White : ACTION_COLOR)
+              .onClick(() => { this.selectSection(section.id); })
+          }, (section: CourtSection): string => section.id)
+        }.width('100%')
+      }, (offset: number): string => offset.toString())
+    }.width('100%')
+  }
+
+  @Builder
+  compactDisclosure(key: string, label: string) {
+    Button((this.expandedGroups.includes(key) ? '收起' : '展开') + label, { type: ButtonType.Normal })
+      .height(44).width('100%').borderRadius(8).backgroundColor('#E4EBE4').fontColor(ACTION_COLOR)
+      .onClick(() => { this.toggleOptionalFields(key); })
+  }
+
+  @Builder
+  compactDetails(group: CourtGroup, detail: CourtSection) {
+    Column({ space: 8 }) {
+      this.compactDisclosure(detail.id, detail.label + this.detailSummary(group, detail.id))
+      if (this.expandedGroups.includes(detail.id)) {
+        ForEach(this.detailFields(group, detail.id), (field: CourtField) => {
+          this.editor(group, field, field.path)
+        }, (field: CourtField): string => field.path)
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  compactParties() {
+    ForEach(GROUPS.filter((group: CourtGroup): boolean =>
+      group.path === 'parties.plaintiff' || group.path === 'parties.defendant'), (group: CourtGroup) => {
+      this.groupPanel(group)
+    }, (group: CourtGroup): string => group.path)
+    this.compactDisclosure('otherParties', '第三人与代理' + this.groupSummary('parties.thirdParty') +
+      this.groupSummary('parties.agents'))
+    if (this.expandedGroups.includes('otherParties')) {
+      ForEach(GROUPS.filter((group: CourtGroup): boolean => group.path === 'parties.thirdParty' ||
+        (group.path === 'parties.agents' && this.read('parties.agentPresence') === '有')), (group: CourtGroup) => {
+        this.groupPanel(group)
+      }, (group: CourtGroup): string => group.path)
+      ForEach(this.fields.filter((field: CourtField) => field.path === 'parties.agentPresence'), (field: CourtField) => {
+        this.editor(FACT_GROUP, field, field.path)
+      }, (field: CourtField): string => field.path)
+    }
+  }
+
+  @Builder
+  compactFacts() {
+    if (this.canEdit && samePartyRoles(this.inputs).length > 0) {
+      Button('按原告出借、被告借款带入').height(44).enabled(this.canChangeFields())
+        .backgroundColor(ACTION_COLOR).onClick(() => { this.reuseRoles(); })
+    }
+    Row({ space: 6 }) {
+      Checkbox({ name: 'sharedLoan', group: 'compactFacts' }).select(this.sharedLoan)
+        .accessibilityText('约定、实付和该次交付金额相同')
+        .enabled(this.canChangeFields() && (this.sharedLoan || canShareLoanAmount(this.inputs)))
+        .onChange((checked: boolean) => { this.chooseSharedLoan(checked); })
+      Text('约定、实付和该次交付金额相同').fontSize(14).layoutWeight(1)
+    }.width('100%')
+    ForEach(this.detailFields(FACT_GROUP, '').filter((field: CourtField) => !this.sharedLoan ||
+      (field.path !== LOAN_AMOUNTS[1] && field.path !== LOAN_AMOUNTS[2])), (field: CourtField) => {
+      this.editor(FACT_GROUP, field, field.path)
+    }, (field: CourtField): string => field.path)
+    ForEach(FACT_DETAILS, (item: CourtSection) => {
+      this.compactDetails(FACT_GROUP, item)
+    }, (item: CourtSection): string => item.id)
+  }
+
+  @Builder
+  compactClaims() {
+    ForEach(this.detailFields(CLAIM_GROUP, '').filter((field: CourtField) =>
+      !field.path.startsWith('claims.total') && field.path !== 'claims.principal.currencyNote'), (field: CourtField) => {
+      this.editor(CLAIM_GROUP, field, field.path)
+    }, (field: CourtField): string => field.path)
+    if (this.read(INTEREST_REQUESTED) === '' && this.hasInterestDetails()) {
+      Text('旧稿已带入利息明细。请选择是否主张利息后核对。').fontSize(14).fontColor(ACTION_COLOR)
+    }
+    if (this.read('claims.totalAmount') !== '' && this.read('claims.totalCurrency') !== '') {
+      Text('标的总额 ' + this.read('claims.totalAmount') + ' · ' + this.read('claims.totalCurrency')).fontSize(15)
+    }
+    if (this.canEdit && compactTotalSuggestion(this.inputs) !== '' &&
+      (this.read('claims.totalAmount') !== compactTotalSuggestion(this.inputs) ||
+        this.read('claims.totalCurrency').trim() === '')) {
+      Button('采用标的总额 ' + compactTotalSuggestion(this.inputs) + ' 元（人民币）')
+        .height(44).backgroundColor(ACTION_COLOR).enabled(this.canChangeFields()).onClick(() => { this.acceptTotal(); })
+    }
+    this.compactDisclosure('total', '标的总额和币种')
+    if (this.expandedGroups.includes('total')) {
+      ForEach(this.fields.filter((field: CourtField) => field.path.startsWith('claims.total') ||
+        field.path === 'claims.principal.currencyNote'), (field: CourtField) => {
+        this.editor(CLAIM_GROUP, field, field.path)
+      }, (field: CourtField): string => field.path)
+    }
+    this.compactDetails(CLAIM_GROUP, { id: 'otherClaims', label: '其他请求' })
+    ForEach(GROUPS.filter((group: CourtGroup): boolean =>
+      ['jurisdiction', 'preservation', 'mediation'].includes(group.path)), (group: CourtGroup) => {
+      this.compactDisclosure(group.path, group.label + this.groupSummary(group.path))
+      if (this.expandedGroups.includes(group.path)) {
+        ForEach(this.detailFields(group, ''), (field: CourtField) => {
+          this.editor(group, field, field.path)
+        }, (field: CourtField): string => field.path)
+      }
+    }, (group: CourtGroup): string => group.path)
+  }
+
+  @Builder
+  compactForm() {
+    this.compactNavigation()
+    if (this.issueTarget !== '' && this.problems.includes(this.issueTarget)) {
+      Text('先核对：' + this.issueLabel(this.issueTarget)).fontSize(14).fontColor('#A52E29')
+    }
+    if (this.currentSection === 'parties') {
+      this.compactParties()
+    } else if (this.currentSection === 'facts') {
+      this.compactFacts()
+    } else if (this.currentSection === 'claims') {
+      this.compactClaims()
+    } else {
+      ForEach(GROUPS.filter((group: CourtGroup) => group.path === 'signatures'), (group: CourtGroup) => {
+        this.groupPanel(group)
+      }, (group: CourtGroup): string => group.path)
+    }
+  }
+
+  @Builder
   formPanel() {
     Column({ space: 10 }) {
       if (this.canDescribe()) {
@@ -613,18 +907,32 @@ export struct D01CourtFormEditor {
           .backgroundColor(Color.Transparent).fontColor(ACTION_COLOR)
           .enabled(!this.busy).onClick(() => { this.stage = 'describe'; })
       }
-      if (this.problems.length > 0) {
-        Select(this.problems.map((path: string): SelectOption => ({ value: this.issueLabel(path) })))
-          .value('定位需核对字段（' + this.problems.length.toString() + '项）')
-          .onSelect((index: number) => { this.openIssue(this.problems[index]); })
+      if (this.compact) {
+        this.compactForm()
+      } else {
+        if (this.compactAvailable && this.canEdit) {
+          Button('复制为精简版').height(44)
+            .enabled(this.canChangeFields() && !this.dirty && this.factText === this.savedFactText)
+            .onClick(() => { this.copyCurrentDraft(); })
+        }
+        if (this.problems.length > 0) {
+          ForEach(SECTIONS.filter((section: CourtSection) => this.sectionIssues(section.id) > 0),
+            (section: CourtSection) => {
+              Button(section.label + ' · ' + this.sectionIssues(section.id).toString() + '项待核对')
+                .height(44).onClick(() => { this.selectSection(section.id); })
+            }, (section: CourtSection): string => section.id)
+          if (this.issueTarget !== '' && this.problems.includes(this.issueTarget)) {
+            Text('先核对：' + this.issueLabel(this.issueTarget)).fontColor('#A52E29').fontSize(14)
+          }
+        }
+        if (this.activeGroup !== '') {
+          Button('查看全部栏目', { type: ButtonType.Normal }).height(44)
+            .backgroundColor(Color.Transparent).fontColor(ACTION_COLOR).onClick(() => { this.activeGroup = ''; })
+        }
+        ForEach(this.shownGroups(), (group: CourtGroup) => {
+          this.groupPanel(group)
+        }, (group: CourtGroup) => group.path)
       }
-      if (this.activeGroup !== '') {
-        Button('查看全部栏目', { type: ButtonType.Normal }).height(44)
-          .backgroundColor(Color.Transparent).fontColor(ACTION_COLOR).onClick(() => { this.activeGroup = ''; })
-      }
-      ForEach(this.shownGroups(), (group: CourtGroup) => {
-        this.groupPanel(group)
-      }, (group: CourtGroup) => group.path)
       if (this.canEdit) {
         Row({ space: 8 }) {
           Button('保存草稿').enabled(this.canChangeFields()).onClick(() => { this.save(false); })
@@ -648,7 +956,7 @@ export struct D01CourtFormEditor {
 
   build() {
     Column({ space: 10 }) {
-      Text('民间借贷纠纷民事起诉状').fontSize(19).fontWeight(FontWeight.Bold)
+      if (!this.compact) Text('民间借贷纠纷民事起诉状').fontSize(19).fontWeight(FontWeight.Bold)
       if (this.message !== '') Text(this.message).fontSize(14)
       if (!this.ready) {
         Button('重新读取法院表单').enabled(!this.busy).onClick(() => { this.load(); })
