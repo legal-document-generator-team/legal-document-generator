@@ -216,6 +216,7 @@ interface ReviewDecisionBody {
 interface VersionTaskResult {
   sourceRevision?: number;
   elements?: CandidateElement[];
+  courtPrefillElements?: CandidateElement[];
   versionId?: string;
 }
 
@@ -556,7 +557,8 @@ export class DocumentApi {
     return payload<TaskData>(response).taskId;
   }
 
-  async getExtractionResult(taskId: string, expectedRevision: number): Promise<CandidateElement[] | null> {
+  async getExtractionResult(taskId: string, expectedRevision: number,
+    includeCourtPrefill: boolean = false): Promise<CandidateElement[] | null> {
     const task = await this.readTask(taskId);
     if (task.status === 'QUEUED' || task.status === 'RUNNING') return null;
     if (task.status !== 'SUCCEEDED') {
@@ -567,7 +569,7 @@ export class DocumentApi {
       task.result.elements === undefined) {
       throw new ApiFailure(200, 'STALE_INPUT', '提取结果与当前草稿版本不一致');
     }
-    return task.result.elements;
+    return includeCourtPrefill ? task.result.elements.concat(task.result.courtPrefillElements ?? []) : task.result.elements;
   }
 
   async saveDraft(documentId: string, versionId: string, request: DraftSaveRequest): Promise<DraftSaveResult> {

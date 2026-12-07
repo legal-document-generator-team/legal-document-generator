@@ -60,6 +60,18 @@ function jsonResponse(body, status = 200) {
   return { status, body: JSON.stringify(body), contentType: 'application/json' };
 }
 
+test('court extraction accepts the optional core list and retains compatibility with old result payloads', async () => {
+  const original = { code: 'facts.loan.agreedAmount', value: '5万元', source: { kind: 'INPUT' } };
+  const core = { code: 'claims.principal.amount', value: '3万元', source: { kind: 'INPUT' } };
+  const { api } = makeApi(async (_request, index) => jsonResponse({ data: { status: 'SUCCEEDED', result: {
+    sourceRevision: 4, elements: [original], ...(index <= 2 ? { courtPrefillElements: [core] } : {}),
+  } } }));
+  assert.deepEqual(await api.getExtractionResult('fake-task', 4), [original]);
+  assert.deepEqual(await api.getExtractionResult('fake-task', 4, true), [original, core]);
+  assert.deepEqual(await api.getExtractionResult('fake-task', 4, true), [original]);
+  await assert.rejects(() => api.getExtractionResult('fake-task', 5, true), { code: 'STALE_INPUT' });
+});
+
 test('registration carries no session and does not create one', async () => {
   const { api, requests, session } = makeApi(async () =>
     jsonResponse({ data: { status: 'PENDING_ACTIVATION' } }, 202), false);

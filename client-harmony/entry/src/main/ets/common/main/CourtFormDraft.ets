@@ -41,6 +41,56 @@ export function courtFieldPath(path: string, row: number): string {
   return path.replace('.*.', '.' + row.toString() + '.');
 }
 
+export function courtRows(path: string, inputs: CourtInput[]): number[] {
+  const prefix = path + '.';
+  const rows = new Set<number>();
+  for (const input of inputs) {
+    if (input.path.startsWith(prefix)) {
+      const index = input.path.slice(prefix.length).split('.')[0];
+      if (/^[0-9]+$/.test(index)) rows.add(Number(index));
+    }
+  }
+  return Array.from(rows).sort((left: number, right: number) => left - right);
+}
+
+interface CourtFieldReuse {
+  label: string;
+  value: string;
+}
+
+function inputValue(path: string, inputs: CourtInput[]): string {
+  return inputs.find((input: CourtInput) => input.path === path)?.value ?? '';
+}
+
+function copyValue(source: string, label: string, inputs: CourtInput[]): CourtFieldReuse | undefined {
+  const value = inputValue(source, inputs);
+  return value.trim() === '' ? undefined : { label, value };
+}
+
+function copyPartyName(party: string, label: string, inputs: CourtInput[]): CourtFieldReuse | undefined {
+  const rows = courtRows(party, inputs);
+  return rows.length === 1 ? copyValue(party + '.' + rows[0].toString() + '.name', label, inputs) : undefined;
+}
+
+export function courtFieldReuse(path: string, inputs: CourtInput[]): CourtFieldReuse | undefined {
+  if (inputValue(path, inputs).trim() !== '') return undefined;
+  switch (path) {
+    case 'facts.contract.lender':
+    case 'signatures.0.signatory':
+      return copyPartyName('parties.plaintiff', '带入原告姓名或名称', inputs);
+    case 'facts.contract.borrower':
+      return copyPartyName('parties.defendant', '带入被告姓名或名称', inputs);
+    case 'facts.loan.actualAmount':
+      return copyValue('facts.loan.agreedAmount', '同约定借款金额', inputs);
+    case 'facts.provision.amount':
+      return copyValue('facts.loan.actualAmount', '同实际提供金额', inputs);
+    case 'claims.interest.asOfDate':
+      return copyValue('claims.principal.asOfDate', '同本金计算截止日期', inputs);
+    default:
+      return undefined;
+  }
+}
+
 export function appliesToCourtField(field: CourtField, row: number, inputs: CourtInput[],
   fields: CourtField[] = []): boolean {
   if (field.when === undefined || field.when === null) return true;
@@ -48,6 +98,12 @@ export function appliesToCourtField(field: CourtField, row: number, inputs: Cour
   if (inputs.find((input: CourtInput) => input.path === condition)?.value !== field.equalsValue) return false;
   const parent = fields.find((candidate: CourtField) => candidate.path === field.when);
   return parent === undefined || appliesToCourtField(parent, row, inputs);
+}
+
+export function showsCourtField(field: CourtField, row: number, inputs: CourtInput[], fields: CourtField[],
+  showOptional: boolean): boolean {
+  return appliesToCourtField(field, row, inputs, fields) &&
+    (showOptional || field.required || inputValue(courtFieldPath(field.path, row), inputs).trim() !== '');
 }
 
 export function encodeCourtFields(fields: CourtField[], inputs: CourtInput[]): string {
