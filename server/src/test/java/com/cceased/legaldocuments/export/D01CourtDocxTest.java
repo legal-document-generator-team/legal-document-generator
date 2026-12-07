@@ -148,6 +148,46 @@ class D01CourtDocxTest {
         Files.write(folder.resolve("fictional-long.docx"), new D01CourtDocx(folder).render(layout, root));
     }
 
+    @Test
+    @EnabledIfEnvironmentVariable(named = "D01_COURT_COMPACT_CANDIDATE", matches = ".+")
+    void compactCourtAllowsPrincipalOnlyAndValidatesSelectedDetails() throws Exception {
+        Path folder = Path.of(System.getenv("D01_COURT_COMPACT_CANDIDATE"));
+        TemplateConfiguration config;
+        try (var input = Files.newInputStream(folder.resolve("D01-private-loan-candidate.json"))) {
+            config = new TemplateConfigLoader().load(input);
+        }
+        assertEquals(3, config.versionNo());
+        var root = fictionalValues(config);
+        var interest = (ObjectNode) root.path("claims").path("interest");
+        assertEquals("否", interest.path("requested").asString());
+        assertTrue(interest.path("amount").isMissingNode());
+        assertTrue(root.path("parties").path("plaintiff").path(0).path("gender").isMissingNode());
+        assertTrue(root.path("parties").path("defendant").path(0).path("gender").isMissingNode());
+        assertTrue(root.path("parties").path("agentPresence").isMissingNode());
+        assertTrue(root.path("facts").path("contract").path("name").isMissingNode());
+        assertTrue(D01CourtContent.matchesFrozen(config, root), root::toPrettyString);
+
+        byte[] principalOnly = new D01CourtDocx(folder).render(config.layout().courtForm(), root);
+        String xml = unzip(principalOnly).get("word/document.xml");
+        assertTrue(xml.contains("虚构原告甲") && xml.contains("1000.25") && !xml.contains("{{"));
+        Files.write(folder.resolve("fictional-principal-only.docx"), principalOnly);
+
+        interest.put("requested", "是");
+        assertFalse(D01CourtContent.matchesFrozen(config, root));
+        interest.put("amount", new BigDecimal("24.01")).put("asOfDate", "2026-01-03")
+                .put("calculation", "虚构利息计算方式").put("toActualPayment", "否");
+        assertTrue(D01CourtContent.matchesFrozen(config, root));
+        assertTrue(unzip(new D01CourtDocx(folder).render(config.layout().courtForm(), root))
+                .get("word/document.xml").contains("24.01"));
+
+        ((ObjectNode) root.path("facts")).putObject("guarantee").put("signed", "是");
+        assertFalse(D01CourtContent.matchesFrozen(config, root));
+        ((ObjectNode) root.path("facts").path("guarantee")).put("signed", "否");
+        assertTrue(D01CourtContent.matchesFrozen(config, root));
+        interest.put("requested", "否");
+        assertFalse(D01CourtContent.matchesFrozen(config, root));
+    }
+
     static ObjectNode fictionalValues(TemplateConfiguration config) {
         var root = JSON.createObjectNode();
         for (String section : config.sections()) {

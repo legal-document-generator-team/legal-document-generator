@@ -375,24 +375,50 @@ export struct D01MainPage {
     }, '文书打开失败，请刷新列表后重试。');
   }
 
-  private copyCourtDraft(): void {
+  private compactCourtTemplate(): PublishedTemplateChoice | undefined {
+    return this.templates.find((item: PublishedTemplateChoice): boolean =>
+      item.documentType === 'D01' && item.courtForm === true && (item.versionNo ?? 0) >= 3);
+  }
+
+  private locateCourtField(path: string): void {
+    try {
+      const context = this.getUIContext();
+      const components = context.getComponentUtils();
+      const field = components.getRectangleById('d01-field-' + path);
+      const viewport = components.getRectangleById('d01-scroll');
+      if (field.size.height <= 0 || viewport.size.height <= 0) return;
+      const y = this.pageScroller.currentOffset().yOffset + context.px2vp(field.windowOffset.y - viewport.windowOffset.y);
+      this.pageScroller.scrollTo({ xOffset: 0, yOffset: Math.max(0, y - 16) });
+    } catch (_) {
+      // A conditional control may have disappeared before the layout callback.
+      this.pageScroller.scrollEdge(Edge.Top);
+    }
+  }
+
+  private copyCourtDraft(expectedRevision?: number): void {
     const api = this.api;
     const source = this.current;
-    const template = this.templates.find((item: PublishedTemplateChoice): boolean => item.courtForm === true);
+    const template = expectedRevision === undefined
+      ? this.templates.find((item: PublishedTemplateChoice): boolean => item.courtForm === true)
+      : this.compactCourtTemplate();
     if (api === null || source === null || template === undefined) return;
     this.perform(async () => {
-      const fingerprint = source.versionId + ':' + template.templateVersionId;
+      const fingerprint = source.versionId + ':' + template.templateVersionId + ':' + (expectedRevision ?? -1).toString();
       let key = this.courtCopyKeys.get(fingerprint);
       if (key === undefined) {
         key = util.generateRandomUUID(true);
         this.courtCopyKeys.set(fingerprint, key);
       }
-      const created = await api.copyToCourtDraft(source.documentId, source.versionId, template.templateVersionId, key);
+      const created = await api.copyToCourtDraft(source.documentId, source.versionId, template.templateVersionId, key,
+        expectedRevision);
+      this.history = [];
+      this.historyOpen = false;
       await this.flow().refreshDocuments();
       await this.flow().openDocument(created.documentId, created.versionId);
       this.resetDownload();
       this.courtCopyKeys.delete(fingerprint);
-    }, '暂时无法复制为法院版草稿，请核对旧版审核结果后重试。');
+    }, expectedRevision === undefined ? '暂时无法复制为法院版草稿，请核对旧版审核结果后重试。' :
+      '暂时无法复制为精简版，请重新打开草稿并核对保存状态。');
   }
 
   private refreshCurrent(): void {
@@ -925,12 +951,15 @@ export struct D01MainPage {
       ForEach([this.current], (current: DocumentSummary) => {
         D01CourtFormEditor({ api: this.api, documentId: current.documentId, versionId: current.versionId,
           canEdit: current.canEdit === true, canGenerate: current.canGenerate === true,
+          compactAvailable: this.compactCourtTemplate() !== undefined,
+          copyCompact: (revision: number) => { this.copyCourtDraft(revision); },
           submitted: () => { this.refreshCurrent(); },
           onUnauthorized: () => { this.perform(async () => {}, '请重新登录。'); },
           onDraftState: (busy: boolean, unsaved: boolean) => {
             this.courtDraftBusy = busy;
             this.courtDraftUnsaved = unsaved;
           },
+          onLocateIssue: (path: string) => { this.locateCourtField(path); },
           onStageChanged: () => { this.pageScroller.scrollEdge(Edge.Top); } })
       }, (current: DocumentSummary): string => current.documentId + ':' + current.versionId)
     } else if (this.step === 'draft') {
@@ -980,7 +1009,7 @@ export struct D01MainPage {
           }.width('100%').constraintSize({ maxWidth: 760 }).alignItems(
             this.sessionState === 'authenticated' ? HorizontalAlign.Start : HorizontalAlign.Center)
             .padding({ left: 20, right: 20, top: 22, bottom: 28 })
-        }.align(Alignment.Top).width('100%').height('100%')
+        }.align(Alignment.Top).width('100%').height('100%').id('d01-scroll')
       }
     }.width('100%').height('100%').backgroundColor(PAPER)
   }

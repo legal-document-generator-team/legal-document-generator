@@ -97,7 +97,7 @@ export function appliesToCourtField(field: CourtField, row: number, inputs: Cour
   const condition = courtFieldPath(field.when, row);
   if (inputs.find((input: CourtInput) => input.path === condition)?.value !== field.equalsValue) return false;
   const parent = fields.find((candidate: CourtField) => candidate.path === field.when);
-  return parent === undefined || appliesToCourtField(parent, row, inputs);
+  return parent === undefined || appliesToCourtField(parent, row, inputs, fields);
 }
 
 export function showsCourtField(field: CourtField, row: number, inputs: CourtInput[], fields: CourtField[],
@@ -114,7 +114,10 @@ export function encodeCourtFields(fields: CourtField[], inputs: CourtInput[]): s
     const repeatIndex = parts.find((part: string) => /^[0-9]+$/.test(part));
     if (input.path.startsWith('parties.agents.') &&
       inputs.find((entry: CourtInput) => entry.path === 'parties.agentPresence')?.value !== '有') continue;
-    if (definition === undefined || input.value.trim() === '' ||
+    if (definition === undefined || input.value.trim() === '') continue;
+    const unresolvedInterest = definition.when === 'claims.interest.requested' &&
+      inputValue('claims.interest.requested', inputs) === '';
+    if (!unresolvedInterest &&
       !appliesToCourtField(definition, repeatIndex === undefined ? 0 : Number(repeatIndex), inputs, fields)) continue;
     let encoded = JSON.stringify(input.value);
     if (definition.type === 'AMOUNT' || definition.type === 'RATE') {

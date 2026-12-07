@@ -38,6 +38,11 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 #鸿蒙包可在发行时为 `default_service_origin` 字符串资源配置项目 HTTPS 地址。保留空值时，首次从登录页的「服务设置」录入部署地址。设备须信任服务端证书。旧版未绑定地址的会话更新后重新登录。授权管理员使用对方实际登录使用的账号名称。部署及联调仍使用虚构或脱敏数据。
 
+#### 法院版 v3 精简填写
+
+- 运行 `python scripts/prepare-d01-compact-template.py "<已归档的 v2 候选目录>" "<新的本地 v3 候选目录>"`。脚本核对 v2 Word 资源摘要后复用原文件，生成 v3 配置和相同摘要的 DOCX。v3 需分配独立发布 UUID，并按 D-33／D-37 登记新的配置摘要和原资源摘要。
+- 在已批准的隔离库依序执行并核对 [V10](src/main/resources/db/migration/V10__d01_compact_draft_copy.sql)，再更新后端。以 `D01_COURT_CANDIDATE` 指向 v2 临时副本、`D01_COURT_COMPACT_CANDIDATE` 指向 v3 候选，运行 D01 复制和导出回归。v3 发布后用 `D01_TEMPLATE_VERSION_ID` 切换新建选择，保留 v2 发布记录和资源。回退可切回 v2，已绑定 v3 的版本继续按 v3 读取。
+
 ## 马到徐的迁移与 HTTPS 配置
 
 部署前由获准的迁移账号在目标隔离库核对 Flyway 历史，按现有历史依序应用 [V5 任务迁移](src/main/resources/db/migration/V5__d01_model_tasks.sql) 和 [V6 审核正文迁移](src/main/resources/db/migration/V6__review_body.sql)，完成后运行 Flyway 校验。先检查 `DOCUMENT_VERSION.active_generation_task_id` 无悬空记录。旧的正文冻结实验分支也曾使用 V5，两个迁移文件有相同编号。部署包使用此处链接的 V5 和 V6，已执行脚本保持原样。迁移账号与应用的 DML 账号分别配置。 [迁移入口](src/main/resources/db/migration/README.md)

@@ -107,8 +107,10 @@ final class D01BusinessController {
                                         @PathVariable UUID versionId) {
         String token = bearer(request);
         String key = D01ModelController.idempotency(request);
-        UUID target = uuid(body(request, Set.of("templateVersionId")), "templateVersionId");
-        return ok(201, drafts.copyToCourtDraft(token, documentId, versionId, target, key));
+        var supplied = body(request, Set.of("templateVersionId", "expectedRevision"));
+        UUID target = uuid(supplied, "templateVersionId");
+        Long expectedRevision = supplied.has("expectedRevision") ? revision(supplied) : null;
+        return ok(201, drafts.copyToCourtDraft(token, documentId, versionId, target, key, expectedRevision));
     }
 
     @GetMapping(VERSION + "/court-form-source")

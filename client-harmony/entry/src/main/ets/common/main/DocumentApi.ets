@@ -87,6 +87,7 @@ export interface DocumentContext extends DocumentMetadata {
 export interface PublishedTemplateChoice {
   templateVersionId: string;
   documentType: string;
+  versionNo?: number;
   courtForm?: boolean;
 }
 interface TemplateChoices {
@@ -248,6 +249,11 @@ interface LoginBody {
 interface CreateDocumentBody {
   templateVersionId: string;
   title?: string;
+}
+
+interface CourtCopyBody {
+  templateVersionId: string;
+  expectedRevision?: number;
 }
 
 interface RevisionBody {
@@ -498,8 +504,8 @@ export class DocumentApi {
   }
 
   async copyToCourtDraft(documentId: string, versionId: string, templateVersionId: string,
-    key: string): Promise<DocumentContext> {
-    const request: CreateDocumentBody = { templateVersionId: templateVersionId };
+    key: string, expectedRevision?: number): Promise<DocumentContext> {
+    const request: CourtCopyBody = { templateVersionId: templateVersionId, expectedRevision };
     const response = await this.client.request({ method: 'POST',
       path: versionPath(documentId, versionId) + '/court-form-drafts',
       jsonBody: JSON.stringify(request), idempotencyKey: key });

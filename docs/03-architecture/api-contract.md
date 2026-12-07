@@ -34,6 +34,8 @@
 - 仍通过指定版 `GET /documents/{documentId}/versions/{versionId}` 读取文书，`courtForm` 指示该版是否绑定民间借贷法院版。`GET .../court-form-fields` 需目标文书的 `VIEW`，提供发布版字段、条件、选项及当前可编辑值。草稿保存仍通过 `PATCH .../draft` 整组提交 `elements`。法院版以单个组为一个 `code/value/source` 元素，`value` 保留结构及十进制金额。
 - 法院版提取任务成功时，`GET /ai-tasks/{taskId}` 的 `result` 可附带 `courtPrefillElements`，包括有明确原文依据的 `parties.plaintiff.0.name`、`parties.defendant.0.name`、`claims.principal.amount`、`claims.principal.asOfDate`。每项沿用 `code/value/source` 候选形状及原文的 UTF-16 区间。`result.elements` 继续提供原有候选。采用候选时按原修订号保存，仍须显式校验确认。
 - `POST .../court-form-drafts` 针对旧模板绑定的指定已通过版本，需录入角色、来源 `VIEW` 及同版通过决定和冻结正文，请求体为 `templateVersionId`，请求头需 `Idempotency-Key`。201 返回普通新建草稿回执。同一操作者使用同键及同一源和目标重试会取得原回执，换源或目标时返回 `409 IDEMPOTENCY_KEY_REUSED`。目标须为当前开放的法院版发布模板。
+- 此入口也支持把已保存草稿复制到精简版。请求额外提交 `expectedRevision`，要求来源为同一法院模板的旧发布版可编辑草稿、没有活动生成，且操作者具备创建权和来源 `VIEW`、`EDIT`。目标必须是当前已发布并选用的精简版。同键和同修订重放返回原创建回执，换源、目标或修订返回 `409 IDEMPOTENCY_KEY_REUSED`。新键指定旧修订返回 `409 REVISION_CONFLICT`。案情、有效字段及来源关联原子写入，复制后以新草稿的修订号重新校验和确认。
+- 精简版以法院字段表中的 `claims.interest.requested` 标识。明确选择「是」才要求利息计算详情。未决定时可以保存旧稿带入的利息值，确认必须给出明确选择。低频开关允许留空，有条件明细按发布版规则检查。
 - `GET .../court-form-source` 在生成来源关联的法院草稿指定版本上读取旧版核对资料，需新旧两份文书当前的 `VIEW`。200 返回旧版 `versionId`、`versionNo` 及冻结正文 `body`。不存在关联或可见性不足时返回 404。旧文仅存来源关联，法院出件使用新文书自己的同版审核结果。
 
 ### 3.1 身份、模板与文书
