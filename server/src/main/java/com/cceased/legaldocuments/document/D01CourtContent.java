@@ -42,6 +42,20 @@ public final class D01CourtContent {
                 .filter(EXTRACTABLE_PATHS::contains).toList();
     }
 
+    private static final Set<String> CORE_PREFILL_PATHS = Set.of("parties.plaintiff.*.name",
+            "parties.defendant.*.name", "claims.principal.amount", "claims.principal.asOfDate");
+
+    public static List<String> corePrefillPaths(TemplateConfiguration template) {
+        return template.layout().courtForm().fields().stream().map(CourtField::path)
+                .filter(CORE_PREFILL_PATHS::contains).map(path -> path.replace(".*.", ".0.")).toList();
+    }
+
+    public static List<String> courtExtractionPaths(TemplateConfiguration template) {
+        var paths = new ArrayList<>(extractablePaths(template));
+        paths.addAll(corePrefillPaths(template));
+        return List.copyOf(paths);
+    }
+
     public static List<Input> inputs(TemplateConfiguration template, JsonNode data) {
         var inputs = new ArrayList<Input>();
         for (CourtField field : template.layout().courtForm().fields()) {
