@@ -23,8 +23,14 @@ import tools.jackson.databind.node.ObjectNode;
 public final class D01CourtContent {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final int MAX_ROWS = 25;
+    static final String INTEREST_REQUESTED = "claims.interest.requested";
 
     private D01CourtContent() {}
+
+    static boolean isCompact(TemplateConfiguration template) {
+        return "D01".equals(template.documentType()) && template.layout() != null && template.layout().courtForm() != null
+                && template.layout().courtForm().fields().stream().anyMatch(field -> INTEREST_REQUESTED.equals(field.path()));
+    }
 
     public record Input(String path, String value) {
         @Override

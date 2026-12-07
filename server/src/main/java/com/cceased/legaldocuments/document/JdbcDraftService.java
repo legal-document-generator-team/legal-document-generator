@@ -24,6 +24,7 @@ import com.cceased.legaldocuments.review.JdbcReviewBodyStore;
 import com.cceased.legaldocuments.review.JdbcReviewStore;
 import com.cceased.legaldocuments.review.ReviewDecisionValue;
 import com.cceased.legaldocuments.review.ReviewerEligibility;
+import com.cceased.legaldocuments.template.TemplateConfiguration;
 import com.cceased.legaldocuments.template.TemplateConfiguration.CourtField;
 
 import static com.cceased.legaldocuments.document.DocumentCommandException.Code;
@@ -186,6 +187,11 @@ public final class JdbcDraftService {
 
     public CreatedDocument copyToCourtDraft(String token, UUID sourceDocument, UUID sourceVersion,
                                              UUID targetTemplate, String key) {
+        return copyToCourtDraft(token, sourceDocument, sourceVersion, targetTemplate, key, null);
+    }
+
+    public CreatedDocument copyToCourtDraft(String token, UUID sourceDocument, UUID sourceVersion,
+                                            UUID targetTemplate, String key, Long expectedRevision) {
         String keyDigest = copyKeyDigest(key);
         return inTransaction(connection -> {
             // Lock both accounts before the idempotency lookup and the source document locks.
@@ -195,9 +201,12 @@ public final class JdbcDraftService {
                 throw new DocumentCommandException(Code.ACTION_FORBIDDEN, "Action forbidden");
             }
             requireAllowed(authorization.authorize(connection, token, sourceDocument, Operation.VIEW, null));
+            if (expectedRevision != null) {
+                requireAllowed(authorization.authorize(connection, token, sourceDocument, Operation.EDIT, null));
+            }
             try (var select = connection.prepareStatement("""
                     SELECT s.source_document_id,s.source_version_id,s.target_template_id,s.target_document_id,
-                           s.target_version_id,d.title,d.created_at
+                           s.target_version_id,d.title,d.created_at,s.source_revision
                     FROM D01_COURT_DRAFT_SOURCE s JOIN DOCUMENT d ON d.id=s.target_document_id
                     WHERE s.creator_id=? AND s.key_digest=? FOR UPDATE
                     """)) {
@@ -207,31 +216,43 @@ public final class JdbcDraftService {
                     if (row.next()) {
                         if (!sourceDocument.toString().equals(row.getString(1))
                                 || !sourceVersion.toString().equals(row.getString(2))
-                                || !targetTemplate.toString().equals(row.getString(3))) {
+                                || !targetTemplate.toString().equals(row.getString(3))
+                                || !Objects.equals(expectedRevision, row.getObject(8, Long.class))) {
                             throw new DocumentCommandException(Code.IDEMPOTENCY_KEY_REUSED, "Idempotency key reused");
                         }
                         UUID target = UUID.fromString(row.getString(4));
                         requireAllowed(authorization.authorize(connection, token, target, Operation.VIEW, null));
                         return new CreatedDocument(target, UUID.fromString(row.getString(5)), 1,
-                                DocumentVersionStatus.DRAFT, 0L, row.getString(6),
+                                DocumentVersionStatus.DRAFT, expectedRevision == null ? 0L : 1L, row.getString(6),
                                 row.getTimestamp(7, Calendar.getInstance(TimeZone.getTimeZone("UTC"))).toInstant());
                     }
                 }
             }
-            readApprovedLegacyBody(connection, sourceDocument, sourceVersion);
-            var template = templates.find(connection, targetTemplate);
+            var template = templates.find(connection, targetTemplate).orElseThrow(() ->
+                    new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable"));
             if (!templates.isPublishedAndApplicable(connection, targetTemplate)
-                    || template.isEmpty() || template.get().layout() == null
-                    || template.get().layout().courtForm() == null) {
+                    || template.layout() == null || template.layout().courtForm() == null) {
                 throw new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable");
+            }
+            DocumentVersion source = null;
+            if (expectedRevision == null) {
+                readApprovedLegacyBody(connection, sourceDocument, sourceVersion);
+            } else {
+                source = lockCompactCopySource(connection, sourceDocument, sourceVersion, expectedRevision, template);
             }
             CreatedDocument draft = insertDraft(connection, token, creator.userId(), targetTemplate, null);
             grantAdministrator(connection, creator.userId(), draft);
+            if (source != null) {
+                store.updateDraft(connection, draft.versionId(), source.factText(), source.elements(), null,
+                        DocumentVersionStatus.DRAFT, null, 1L);
+                draft = new CreatedDocument(draft.documentId(), draft.versionId(), 1,
+                        DocumentVersionStatus.DRAFT, 1L, draft.title(), draft.createdAt());
+            }
             try (var insert = connection.prepareStatement("""
                     INSERT INTO D01_COURT_DRAFT_SOURCE
                         (creator_id,key_digest,source_document_id,source_version_id,
-                         target_template_id,target_document_id,target_version_id)
-                    VALUES (?,?,?,?,?,?,?)
+                         target_template_id,target_document_id,target_version_id,source_revision)
+                    VALUES (?,?,?,?,?,?,?,?)
                     """)) {
                 insert.setString(1, creator.userId().toString());
                 insert.setString(2, keyDigest);
@@ -240,10 +261,31 @@ public final class JdbcDraftService {
                 insert.setString(5, targetTemplate.toString());
                 insert.setString(6, draft.documentId().toString());
                 insert.setString(7, draft.versionId().toString());
+                insert.setObject(8, expectedRevision, java.sql.Types.BIGINT);
                 insert.executeUpdate();
             }
             return draft;
         });
+    }
+
+    private DocumentVersion lockCompactCopySource(Connection connection, UUID documentId, UUID versionId,
+                                                 long expectedRevision, TemplateConfiguration target) throws SQLException {
+        var source = store.lockVersion(connection, documentId, versionId);
+        if (source == null) throw notFound();
+        if (source.revision() != expectedRevision) throw conflict();
+        if (!source.status().editable() || source.hasActiveGeneration()) {
+            throw new DocumentCommandException(Code.ILLEGAL_STATE, "An editable source draft is required");
+        }
+        var original = templates.find(connection, source.templateVersionId()).orElseThrow(JdbcDraftService::notFound);
+        if (!D01CourtContent.isCompact(target) || !"D01".equals(original.documentType())
+                || original.layout() == null || original.layout().courtForm() == null || D01CourtContent.isCompact(original)
+                || !original.templateId().equals(target.templateId()) || original.versionNo() >= target.versionNo()) {
+            throw new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable");
+        }
+        if (!D01CourtContent.issues(target, source.elements(), false).isEmpty()) {
+            throw new DocumentCommandException(Code.VALIDATION_FAILED, "Source fields do not match the compact template");
+        }
+        return source;
     }
 
     public record CourtDraftSource(UUID versionId, int versionNo, String body) {
@@ -260,7 +302,7 @@ public final class JdbcDraftService {
             UUID sourceVersion;
             try (var select = connection.prepareStatement("""
                     SELECT source_document_id,source_version_id FROM D01_COURT_DRAFT_SOURCE
-                    WHERE target_document_id=? AND target_version_id=?
+                    WHERE target_document_id=? AND target_version_id=? AND source_revision IS NULL
                     """)) {
                 select.setString(1, documentId.toString());
                 select.setString(2, versionId.toString());

@@ -65,6 +65,10 @@ public final class SyntheticDatabase implements AutoCloseable {
                 getClass().getResourceAsStream("/db/migration/V7__d01_title_and_court_draft_source.sql"), StandardCharsets.UTF_8)) {
             RunScript.execute(keepAlive, migration);
         }
+        try (var migration = new InputStreamReader(
+                getClass().getResourceAsStream("/db/migration/V10__d01_compact_draft_copy.sql"), StandardCharsets.UTF_8)) {
+            RunScript.execute(keepAlive, migration);
+        }
         user = newUser("synthetic-user");
         assignRole(user, INPUT_ROLE);
         sessions = new JdbcSessionService(this::open, clock);

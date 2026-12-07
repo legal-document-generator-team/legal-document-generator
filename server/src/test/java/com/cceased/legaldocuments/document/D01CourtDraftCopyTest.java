@@ -18,6 +18,67 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class D01CourtDraftCopyTest {
     @Test
+    void copiesSavedCourtValuesIntoCompactDraftAndSerializesRetries() throws Exception {
+        try (var db = new SyntheticDatabase()) {
+            UUID previous = UUID.randomUUID();
+            UUID compact = UUID.randomUUID();
+            var interest = new CourtField("claims.interest.amount", "利息", CourtFieldType.AMOUNT, false,
+                    List.of(), null, null);
+            var request = new CourtField("claims.interest.requested", "是否主张利息", CourtFieldType.CHOICE, true,
+                    List.of("是", "否"), null, null);
+            var conditional = new CourtField(interest.path(), interest.label(), interest.type(), true,
+                    List.of(), request.path(), "是");
+            var oldConfig = compactCopyConfig(2, List.of(interest));
+            var newConfig = compactCopyConfig(3, List.of(request, conditional));
+            var drafts = new JdbcDraftService(db::open, db.sessions, db.roles,
+                    new TestBinding(previous, compact, Map.of(previous, oldConfig, compact, newConfig)), db.clock);
+            String token = db.login();
+            var source = drafts.createDocument(token, previous);
+            var saved = drafts.saveDraft(token, source.documentId(), source.versionId(), DraftPatchParser.parse("""
+                    {"expectedRevision":0,"factText":"虚构案情",
+                     "elements":[{"code":"claims","value":{"interest":{"amount":9007199254740993.17}},
+                                  "source":{"kind":"MANUAL"}}]}
+                    """));
+            var stale = assertThrows(DocumentCommandException.class, () -> drafts.copyToCourtDraft(
+                    token, source.documentId(), source.versionId(), compact, "stale-key", 0L));
+            assertEquals(DocumentCommandException.Code.REVISION_CONFLICT, stale.code());
+
+            JdbcDraftService.CreatedDocument copy;
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var first = pool.submit(() -> drafts.copyToCourtDraft(token, source.documentId(), source.versionId(),
+                        compact, "compact-copy", saved.revision()));
+                var second = pool.submit(() -> drafts.copyToCourtDraft(token, source.documentId(), source.versionId(),
+                        compact, "compact-copy", saved.revision()));
+                copy = first.get();
+                assertEquals(copy, second.get());
+            }
+            assertNotEquals(source.documentId(), copy.documentId());
+            assertEquals(1, copy.revision());
+            assertEquals("虚构案情", drafts.readVersion(token, copy.documentId(), copy.versionId()).factText());
+            assertEquals(List.of(new D01CourtContent.Input("claims.interest.amount", "9007199254740993.17")),
+                    drafts.courtFormFields(token, copy.documentId(), copy.versionId()).inputs());
+            assertEquals(saved.revision(), drafts.readVersion(token, source.documentId(), source.versionId()).revision());
+            assertEquals(DocumentCommandException.Code.IDEMPOTENCY_KEY_REUSED,
+                    assertThrows(DocumentCommandException.class, () -> drafts.copyToCourtDraft(token,
+                            source.documentId(), source.versionId(), compact, "compact-copy", 0L)).code());
+            assertEquals(DocumentCommandException.Code.NOT_FOUND,
+                    assertThrows(DocumentCommandException.class, () ->
+                            drafts.courtDraftSource(token, copy.documentId(), copy.versionId())).code());
+            db.execute("UPDATE DOCUMENT_GRANT SET active=FALSE WHERE document_id='" + source.documentId()
+                    + "' AND action='EDIT'");
+            assertEquals(DocumentCommandException.Code.ACTION_FORBIDDEN,
+                    assertThrows(DocumentCommandException.class, () -> drafts.copyToCourtDraft(token,
+                            source.documentId(), source.versionId(), compact, "compact-copy", saved.revision())).code());
+        }
+    }
+
+    private static TemplateConfiguration compactCopyConfig(int version, List<CourtField> fields) {
+        var layout = new CourtForm("1".repeat(64), List.of("{{claims.interest.amount}}"), fields);
+        return new TemplateConfiguration("compact-copy", "D01", version, "虚构来源", "虚构用途",
+                List.of(), List.of("claims"), new TemplateConfiguration.Layout("虚构标题", Map.of("claims", "请求"), layout));
+    }
+
+    @Test
     void copiesOneExactApprovedVersionIdempotentlyAndRechecksBothViewGrants() throws Exception {
         try (var db = new SyntheticDatabase()) {
             UUID legacy = UUID.randomUUID();
