@@ -51,9 +51,6 @@ export struct D01CourtFormEditor {
 
   @State private fields: CourtField[] = [];
   @State private inputs: CourtInput[] = [];
-  @State private source: string = '';
-  @State private sourceVersion: number = 0;
-  @State private showSource: boolean = false;
   @State @Watch('reportDraftState') private busy: boolean = false;
   @State private ready: boolean = false;
   @State private message: string = '';
@@ -141,25 +138,6 @@ export struct D01CourtFormEditor {
       }
       this.dirty = false;
       this.ready = this.fields.length > 0;
-    });
-  }
-
-  private async loadSource(): Promise<void> {
-    if (this.showSource) {
-      this.showSource = false;
-      this.source = '';
-      return;
-    }
-    await this.act(async () => {
-      if (this.api === null) return;
-      const old = await this.api.courtFormSource(this.documentId, this.versionId);
-      if (old === null) {
-        this.message = '当前没有可查看的旧版核对资料';
-        return;
-      }
-      this.sourceVersion = old.versionNo;
-      this.source = old.body;
-      this.showSource = true;
     });
   }
 
@@ -634,12 +612,6 @@ export struct D01CourtFormEditor {
         Button('从案情提取', { type: ButtonType.Normal }).height(44)
           .backgroundColor(Color.Transparent).fontColor(ACTION_COLOR)
           .enabled(!this.busy).onClick(() => { this.stage = 'describe'; })
-      }
-      Button(this.showSource ? '收起旧版核对资料' : '查看旧版核对资料')
-        .enabled(!this.busy).onClick(() => { this.loadSource(); })
-      if (this.showSource) {
-        Text('旧版第 ' + this.sourceVersion.toString() + ' 版').fontWeight(FontWeight.Medium)
-        Text(this.source).fontSize(14)
       }
       if (this.problems.length > 0) {
         Select(this.problems.map((path: string): SelectOption => ({ value: this.issueLabel(path) })))
