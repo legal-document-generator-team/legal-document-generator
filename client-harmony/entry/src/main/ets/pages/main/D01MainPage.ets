@@ -85,6 +85,7 @@ export struct D01MainPage {
   @State private draftText: string = '';
   @State private draftState: string = 'saved';
   @State private elements: ReviewedElement[] = [];
+  @State private formGroup: string = '';
   @State private issues: ValidationIssue[] = [];
   @State private elementsDirty: boolean = false;
   @State private elementsSaved: boolean = false;
@@ -196,6 +197,10 @@ export struct D01MainPage {
     this.draftText = model.draftText;
     this.draftState = model.draftState;
     this.elements = model.elements;
+    const groups = this.formGroups();
+    if (groups.indexOf(this.formGroup) < 0) {
+      this.formGroup = groups[0] ?? '';
+    }
     this.issues = model.issues;
     this.confirmed = model.snapshotId !== '';
     this.reviewedBody = model.reviewedBody;
@@ -843,6 +848,36 @@ export struct D01MainPage {
     return this.flow().formFields.find(field => field.code === code)?.hint ?? '请核对并填写';
   }
 
+  private formOptions(code: string): string[] {
+    return this.flow().formFields.find(field => field.code === code)?.options ?? [];
+  }
+
+  private formGroups(): string[] {
+    const result: string[] = [];
+    for (const field of this.flow().formFields) {
+      const group = field.group;
+      if (group && result.indexOf(group) < 0) {
+        result.push(group);
+      }
+    }
+    return result;
+  }
+
+  private displayedElements(): ReviewedElement[] {
+    if (this.formGroup === '') return this.elements;
+    const fields = this.flow().formFields.filter(field => field.group === this.formGroup);
+    const codes = new Set<string>(fields.map(field => field.code));
+    return this.elements.filter((item: ReviewedElement): boolean => codes.has(item.code));
+  }
+
+  private editElement(code: string, value: string): void {
+    if (this.elements.find((item: ReviewedElement): boolean => item.code === code)?.value === value) return;
+    this.flow().setElement(code, value);
+    this.elementsDirty = true;
+    this.elementsSaved = false;
+    this.elements = this.flow().elements;
+  }
+
   @Builder
   elementsPage() {
     Text('核对信息').fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
@@ -850,17 +885,33 @@ export struct D01MainPage {
       Text('信息已确认。').fontSize(15).fontColor(MUTED)
     } else {
       Text('请逐项核对，补充缺失的信息。').fontSize(15).fontColor(MUTED)
-      ForEach(this.elements, (element: ReviewedElement) => {
+      if (this.formGroup !== '') {
+        Select(this.formGroups().map((group: string): SelectOption => ({ value: group })))
+          .value(this.formGroup)
+          .onSelect((_index: number, value: string) => {
+            this.formGroup = value;
+          })
+      }
+      ForEach(this.displayedElements(), (element: ReviewedElement) => {
         Column({ space: 8 }) {
           Text(this.formLabel(element.code)).fontSize(16).fontColor(INK)
           Text(element.pending ? '待核对' : sourceLabel(element.sourceKind)).fontSize(13).fontColor(MUTED)
-          TextArea({ placeholder: this.formHint(element.code), text: element.value }).height(80)
-            .enabled(!this.busy && this.current?.canEdit === true)
-            .onChange((value: string) => {
-              this.flow().setElement(element.code, value);
-              this.elementsDirty = true;
-              this.elementsSaved = false;
-            })
+          if (this.formOptions(element.code).length > 0) {
+            Select(['留空'].concat(this.formOptions(element.code)).map((item: string): SelectOption => ({ value: item })))
+              .value(element.value || '留空')
+              .enabled(!this.busy && this.current?.canEdit === true)
+              .onSelect((index: number, value: string) => {
+                this.editElement(element.code, index === 0 ? '' : value);
+              })
+          } else {
+            TextArea({ placeholder: this.formHint(element.code), text: element.value }).height(80)
+              .enabled(!this.busy && this.current?.canEdit === true)
+              .onChange((value: string) => {
+                this.flow().setElement(element.code, value);
+                this.elementsDirty = true;
+                this.elementsSaved = false;
+              })
+          }
         }.width('100%').padding(13).alignItems(HorizontalAlign.Start).backgroundColor(Color.White).borderRadius(10)
       }, (element: ReviewedElement): string => element.code)
       if (this.current?.canEdit) {
@@ -909,7 +960,7 @@ export struct D01MainPage {
     }
     if (this.current?.status === 'APPROVED' && this.current?.canExport) {
       if (this.downloadStage === 'idle' || this.downloadStage === 'failed') {
-        Button('下载文书').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+        Button('下载 Word 文书（.docx）').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
           .onClick(() => { this.startDownload(); })
       }
       if (this.downloadStage === 'downloaded') {

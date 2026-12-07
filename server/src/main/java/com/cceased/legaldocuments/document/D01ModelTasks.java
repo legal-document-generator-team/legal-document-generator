@@ -136,6 +136,9 @@ final class D01ModelTasks {
             if (model == null) throw error(Code.SERVICE_UNAVAILABLE, "Model is unavailable");
             var config = templates.find(connection, version.templateVersionId())
                     .orElseThrow(() -> error(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable"));
+            if (request.kind() == Kind.GENERATE && Boolean.TRUE.equals(config.layout().originalContract())) {
+                throw error(Code.ILLEGAL_STATE, "Preview and confirm the contract form before submission");
+            }
             String type = config.documentType();
             if (!model.isEnabledFor(type)) throw error(Code.SERVICE_UNAVAILABLE, "Model is disabled for this type");
             String extractInput = null;

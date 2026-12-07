@@ -43,6 +43,13 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 - 运行 `python scripts/prepare-d01-compact-template.py "<已归档的 v2 候选目录>" "<新的本地 v3 候选目录>"`。脚本核对 v2 Word 资源摘要后复用原文件，生成 v3 配置和相同摘要的 DOCX。v3 需分配独立发布 UUID，并按 D-33／D-37 登记新的配置摘要和原资源摘要。
 - 在已批准的隔离库依序执行并核对 [V10](src/main/resources/db/migration/V10__d01_compact_draft_copy.sql)，再更新后端。以 `D01_COURT_CANDIDATE` 指向 v2 临时副本、`D01_COURT_COMPACT_CANDIDATE` 指向 v3 候选，运行 D01 复制和导出回归。v3 发布后用 `D01_TEMPLATE_VERSION_ID` 切换新建选择，保留 v2 发布记录和资源。回退可切回 v2，已绑定 v3 的版本继续按 v3 读取。
 
+### 公开原版 DOCX 候选
+
+- D01 v4 沿用 v3 精简字段及受控法院版资源。运行 `python scripts/prepare-d01-compact-template.py "<已归档的 v2 候选目录>" "<新候选目录>" --original-signature`，生成 v4 配置及带原版署名段落的 DOCX。环境变量 `D01_COURT_SIGNATURE_CANDIDATE` 可指向该目录运行字号、双具状人及 HTTPS 下载回归。
+- D09、D10 v3 的候选配置和摘要绑定的 DOCX 随服务端打包。D09 基准是公示 WPS 原件的已归档 Word 转换件，D10 基准是公开 DOCX 原件。可用 `python scripts/prepare-original-contracts.py "<D09 原件.wps>" "<D09 归档转换件.docx>" "<D10 原件.docx>" "<新候选目录>"` 重建。D09 原表保留两行标的物空位，支持逐格填写最多 25 行。D10 交割单保留全部原表行。
+- 送审前显示固定条文及确认后的逐项值。普通预览及 AI 预览沿用当前确认快照，AI 预览只处理补充约定。指定版本导出仍使用 DOCX MIME 类型和已发布的模板摘要。
+- 按 D-37 为三个候选分别登记新 UUID、配置及资源摘要，再切换对应的 `D01_TEMPLATE_VERSION_ID`、`D09_TEMPLATE_VERSION_ID`、`D10_TEMPLATE_VERSION_ID`。保留旧发布记录和资源。回退时恢复原选用 UUID。模板切换后用 Word 和 MatePad WPS 逐页复核虚构短件和长件。遇到阅读器替换原字体时，记录字体和位置，补齐获准使用的字体再验收。
+
 ## 马到徐的迁移与 HTTPS 配置
 
 部署前由获准的迁移账号在目标隔离库核对 Flyway 历史，按现有历史依序应用 [V5 任务迁移](src/main/resources/db/migration/V5__d01_model_tasks.sql) 和 [V6 审核正文迁移](src/main/resources/db/migration/V6__review_body.sql)，完成后运行 Flyway 校验。先检查 `DOCUMENT_VERSION.active_generation_task_id` 无悬空记录。旧的正文冻结实验分支也曾使用 V5，两个迁移文件有相同编号。部署包使用此处链接的 V5 和 V6，已执行脚本保持原样。迁移账号与应用的 DML 账号分别配置。 [迁移入口](src/main/resources/db/migration/README.md)

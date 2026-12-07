@@ -52,6 +52,13 @@ record D01ReviewedContent(ArrayNode elements, String body) {
             body.append("\n\n").append(template.layout().headings().get(key)).append('\n')
                     .append(value.stringValue());
         }
+        if (Boolean.TRUE.equals(template.layout().originalContract())) {
+            try {
+                return new D01ReviewedContent(elements, DraftSections.contractBody(template, values));
+            } catch (DocumentCommandException failure) {
+                throw new SQLException("Reviewed contract form is unavailable", failure);
+            }
+        }
         return new D01ReviewedContent(elements, body.toString());
     }
 

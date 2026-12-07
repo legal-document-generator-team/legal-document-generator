@@ -756,6 +756,124 @@ class DocumentCommandHttpTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"D09,p61x1,买受人自提,goods3c2,虚构第三行标的物,说明与提示,false",
+            "D10,p110x1,合同成立之日,inventory2c1,123.45,房屋交割单,false",
+            "D09,p61x1,买受人自提,goods25c2,虚构最后一行标的物,说明与提示,true",
+            "D10,p110x1,合同成立之日,inventory83c1,虚构末行品牌,房屋交割单,true"})
+    void originalContractReviewsAndDownloadsTheSameFilledPublicForm(
+            String type, String choice, String selected, String cell, String detail, String fixedText,
+            boolean longForm) throws Exception {
+        TemplateConfiguration config;
+        try (var resource = getClass().getResourceAsStream("/templates/" + type + "-original-v3.json")) {
+            config = new TemplateConfigLoader().load(resource);
+        }
+        com.cceased.legaldocuments.export.ContractDocx.verify(config);
+        UUID templateId = UUID.randomUUID();
+        Path keys = temporary.resolve(type + "-original.p12");
+        String password = UUID.randomUUID().toString();
+        try (var database = new SyntheticDatabase()) {
+            database.createPublicationSchema();
+            database.createModelSchema();
+            UUID defaultTemplate = database.publishD01Template(database.user);
+            try (var connection = database.open()) {
+                connection.setAutoCommit(false);
+                new JdbcTemplatePublicationStore().append(connection,
+                        new Publication(templateId, config, database.user, Instant.now()), UUID.randomUUID());
+                connection.commit();
+            }
+            try (var client = HttpClient.newBuilder().sslContext(testTls(keys, password)).build();
+                 var app = start(database, keys, password, "legal.d01.flow.enabled=true",
+                         "legal.d01.template-version-id=" + defaultTemplate,
+                         "legal." + type.toLowerCase(java.util.Locale.ROOT) + ".template-version-id=" + templateId)) {
+                String base = "https://localhost:" + app.getEnvironment().getProperty("local.server.port");
+                String root = base + "/api/v1";
+                String owner = database.login();
+                UUID reviewer = newReviewer(database);
+                String reviewerToken = database.loginAs("synthetic-reviewer");
+                var created = create(client, base, owner, templateId);
+                UUID document = UUID.fromString(created.path("documentId").asString());
+                UUID version = UUID.fromString(created.path("versionId").asString());
+                String versionUrl = root + "/documents/" + document + "/versions/" + version;
+                database.grant(document, reviewer, "VIEW");
+                database.grant(document, reviewer, "REVIEW");
+                var form = data(send(client, versionUrl + "/form-fields", "GET", owner, null));
+                assertEquals(config.fields().size(), form.path("fields").size());
+                assertTrue(form.path("fields").valueStream().anyMatch(field ->
+                        choice.equals(field.path("code").asString()) && field.path("options").isArray()));
+
+                var values = JSON.createObjectNode();
+                config.fields().stream().filter(TemplateConfiguration.Field::required).forEach(field -> {
+                    String label = config.layout().headings().get(field.key());
+                    String value = field.options() != null ? field.options().getFirst()
+                            : label.endsWith("年") ? "2026" : label.endsWith("月") ? "12"
+                            : label.endsWith("日") ? "7" : label.contains("元") ? "3500" : "虚构" + label;
+                    values.put(field.key(), value);
+                });
+                values.put(cell, detail).put(choice, "无效选项");
+                if ("D09".equals(type)) values.put("tax7", "含税").put("tax8", "不含税");
+                long revision = contractSave(client, versionUrl, owner, contractPatch(0, contractElements(values)));
+                assertContractIssue(client, versionUrl, owner, revision, choice);
+                String noteKey = config.layout().narrativeSection();
+                String tail = "虚构补充约定，双方共同核对交接照片。";
+                String note = longForm ? ("虚构的可分页补充约定。".repeat(10) + "\n").repeat(12) + tail : tail;
+                values.put(choice, selected).put(noteKey, note);
+                revision = contractSave(client, versionUrl, owner, contractPatch(revision, contractElements(values)));
+                var confirmed = confirm(client, base, owner, document, version, revision);
+                revision = confirmed.path("revision").asLong();
+                UUID snapshot = UUID.fromString(confirmed.path("snapshotId").asString());
+                var tasks = new D01ModelTasks(database::open, app.getBean(JdbcSessionService.class),
+                        app.getBean(JdbcDocumentAuthorization.class), database.roles,
+                        app.getBean(JdbcReviewService.class), app.getBean(D01PublishedTemplate.class),
+                        simulatedContractModel());
+                var preview = tasks.templatePreview(owner, document, version, revision, snapshot);
+                assertTrue(preview.sections().getFirst().text().contains(fixedText));
+                assertTrue(preview.sections().getFirst().text().contains(detail));
+                assertEquals(note, preview.sections().getLast().text());
+                if (longForm) {
+                    var aiPreview = contractPreview(tasks, owner, document, version, revision, snapshot);
+                    tasks.runNext((extract, bound, input) -> {
+                        assertFalse(extract);
+                        assertEquals(config, bound);
+                        assertEquals(note, input);
+                        return JSON.createObjectNode().put(noteKey, note);
+                    });
+                    var result = tasks.read(owner, aiPreview);
+                    assertEquals(D01ModelTaskStore.Status.SUCCEEDED, result.status());
+                    assertEquals(note, result.result().path("sections").get(1).path("text").asString());
+                }
+
+                var pending = contractReview(client, versionUrl, owner, revision, snapshot, reviewer);
+                var review = data(send(client, versionUrl, "GET", reviewerToken, null));
+                String reviewedBody = review.path("body").asString();
+                assertTrue(reviewedBody.contains(fixedText) && reviewedBody.contains(detail) && reviewedBody.contains(note));
+                assertExportError(export(client, base, owner, document, version), 409, "ILLEGAL_STATE");
+                assertEquals("APPROVED", contractDecide(client, root, reviewerToken, pending, "APPROVED")
+                        .path("status").asString());
+                assertExportError(export(client, base, reviewerToken, document, version), 403, "ACTION_FORBIDDEN");
+                var exported = export(client, base, owner, document, version);
+                assertEquals(200, exported.statusCode());
+                assertEquals("application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        exported.headers().firstValue("Content-Type").orElseThrow());
+                assertTrue(exported.headers().firstValue("Content-Disposition").orElseThrow()
+                        .contains(type + "-v1.docx"));
+                var paragraphs = documentParagraphs(exported.body());
+                assertTrue(paragraphs.contains(fixedText) && paragraphs.contains(detail));
+                assertTrue(paragraphs.stream().anyMatch(text -> text.contains("☑" + selected)));
+                assertTrue(paragraphs.stream().anyMatch(text -> text.contains(tail)));
+                assertFalse(paragraphs.stream().anyMatch(text -> text.contains("{{")));
+                if ("D09".equals(type)) {
+                    String xml = documentXml(exported.body());
+                    assertTrue(xml.contains("<w:cantSplit") && xml.contains("w:char=\"0052\"")
+                            && xml.contains("w:char=\"0051\""));
+                }
+                assertExportAudit(database, exported, version);
+                Path evidence = Files.createDirectories(Path.of("target", "original-contract-evidence"));
+                Files.write(evidence.resolve(type + (longForm ? "-long.docx" : "-short.docx")), exported.body());
+            }
+        }
+    }
+
     private static JsonNode extractContract(D01ModelTasks tasks, String owner, UUID document, UUID version,
                                             long revision, TemplateConfiguration template, String factText,
                                             ObjectNode values) {

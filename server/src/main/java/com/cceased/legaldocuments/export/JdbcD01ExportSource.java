@@ -97,7 +97,8 @@ final class JdbcD01ExportSource implements SpecifiedVersionExport.Source {
             }
             return new SpecifiedVersionExport.RenderInput(content.documentId(), content.versionNo(), layout,
                     new DocxRenderer.VersionContent(content.versionId().toString(), content.sections()),
-                    courtForm, structured, template.documentType(), template.layout().contractDocxSha256());
+                    courtForm, structured, template.documentType(), template.layout().contractDocxSha256(),
+                    Boolean.TRUE.equals(template.layout().originalContract()));
         } catch (SQLException | ApprovedContentException failure) {
             throw new IOException("Could not read approved export content", failure);
         }

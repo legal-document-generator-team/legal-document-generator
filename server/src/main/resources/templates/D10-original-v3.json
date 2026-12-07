@@ -1,0 +1,4434 @@
+{
+  "templateId": "urban-home-lease",
+  "documentType": "D10",
+  "versionNo": 3,
+  "source": "国家市场监督管理总局《城镇房屋租赁合同》GF-2025-2614 https://htsfwb.samr.gov.cn/View?id=2340996b-882d-47a4-b74d-c30784628737",
+  "applicability": "课程非商业候选，限城镇住房居住用途整租。按栏目录入已确认的约定。",
+  "fields": [
+    {
+      "key": "p46f1",
+      "required": true,
+      "group": "甲方",
+      "hint": "甲方 · 甲方姓名或名称"
+    },
+    {
+      "key": "p47f1",
+      "required": false,
+      "group": "甲方",
+      "hint": "甲方 · 其他证件类型"
+    },
+    {
+      "key": "p47x1",
+      "required": false,
+      "group": "甲方",
+      "hint": "甲方 · 证件类型",
+      "options": [
+        "居民身份证",
+        "护照",
+        "统一社会信用代码",
+        "其他"
+      ]
+    },
+    {
+      "key": "p48f1",
+      "required": false,
+      "group": "甲方",
+      "hint": "甲方 · 证件号码"
+    },
+    {
+      "key": "p49f1",
+      "required": false,
+      "group": "甲方",
+      "hint": "甲方 · 住所地"
+    },
+    {
+      "key": "p50f1",
+      "required": false,
+      "group": "甲方",
+      "hint": "甲方 · 法定代表人"
+    },
+    {
+      "key": "p50f2",
+      "required": false,
+      "group": "甲方",
+      "hint": "甲方 · 委托代理人"
+    },
+    {
+      "key": "p51f1",
+      "required": false,
+      "group": "甲方",
+      "hint": "甲方 · 联系人"
+    },
+    {
+      "key": "p51f2",
+      "required": false,
+      "group": "甲方",
+      "hint": "甲方 · 联系电话"
+    },
+    {
+      "key": "p52f1",
+      "required": false,
+      "group": "甲方",
+      "hint": "甲方 · 联系地址"
+    },
+    {
+      "key": "p53f1",
+      "required": false,
+      "group": "甲方",
+      "hint": "甲方 · 邮政编码"
+    },
+    {
+      "key": "p53f2",
+      "required": false,
+      "group": "甲方",
+      "hint": "甲方 · 电子邮箱"
+    },
+    {
+      "key": "p57f1",
+      "required": true,
+      "group": "乙方",
+      "hint": "乙方 · 乙方姓名或名称"
+    },
+    {
+      "key": "p58f1",
+      "required": false,
+      "group": "乙方",
+      "hint": "乙方 · 其他证件类型"
+    },
+    {
+      "key": "p58x1",
+      "required": false,
+      "group": "乙方",
+      "hint": "乙方 · 证件类型",
+      "options": [
+        "居民身份证",
+        "护照",
+        "统一社会信用代码",
+        "其他"
+      ]
+    },
+    {
+      "key": "p59f1",
+      "required": false,
+      "group": "乙方",
+      "hint": "乙方 · 证件号码"
+    },
+    {
+      "key": "p60f1",
+      "required": false,
+      "group": "乙方",
+      "hint": "乙方 · 住所地"
+    },
+    {
+      "key": "p61f1",
+      "required": false,
+      "group": "乙方",
+      "hint": "乙方 · 法定代表人"
+    },
+    {
+      "key": "p61f2",
+      "required": false,
+      "group": "乙方",
+      "hint": "乙方 · 委托代理人"
+    },
+    {
+      "key": "p62f1",
+      "required": false,
+      "group": "乙方",
+      "hint": "乙方 · 联系人"
+    },
+    {
+      "key": "p62f2",
+      "required": false,
+      "group": "乙方",
+      "hint": "乙方 · 联系电话"
+    },
+    {
+      "key": "p63f1",
+      "required": false,
+      "group": "乙方",
+      "hint": "乙方 · 联系地址"
+    },
+    {
+      "key": "p64f1",
+      "required": false,
+      "group": "乙方",
+      "hint": "乙方 · 邮政编码"
+    },
+    {
+      "key": "p64f2",
+      "required": false,
+      "group": "乙方",
+      "hint": "乙方 · 电子邮箱"
+    },
+    {
+      "key": "p69f1",
+      "required": true,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 房屋地址"
+    },
+    {
+      "key": "p70f1",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 房屋所有权人"
+    },
+    {
+      "key": "p70f2",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 其他出租身份"
+    },
+    {
+      "key": "p70f3",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 其他权属证明"
+    },
+    {
+      "key": "p70f4",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 权属证明编号"
+    },
+    {
+      "key": "p70x1",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 甲方的出租身份",
+      "options": [
+        "所有权人",
+        "购房人",
+        "使用权人",
+        "其他"
+      ]
+    },
+    {
+      "key": "p70x2",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 权属证明",
+      "options": [
+        "房屋所有权证",
+        "不动产权证书",
+        "房屋买卖合同",
+        "房屋租赁合同",
+        "其他"
+      ]
+    },
+    {
+      "key": "p71f1",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 建筑面积（平方米）"
+    },
+    {
+      "key": "p71f2",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 抵押权人"
+    },
+    {
+      "key": "p71x1",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 是否设定抵押权",
+      "options": [
+        "是",
+        "否"
+      ]
+    },
+    {
+      "key": "p72f1",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 室数"
+    },
+    {
+      "key": "p72f2",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 厅数"
+    },
+    {
+      "key": "p72f3",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 卫数"
+    },
+    {
+      "key": "p72f4",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 厨数"
+    },
+    {
+      "key": "p72f5",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 朝向"
+    },
+    {
+      "key": "p72f6",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 其他装修情况"
+    },
+    {
+      "key": "p72x1",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 装修情况",
+      "options": [
+        "毛坯",
+        "简装",
+        "精装",
+        "其他"
+      ]
+    },
+    {
+      "key": "p73f1",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 车库或车位位置"
+    },
+    {
+      "key": "p73x1",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 是否配套车库或车位",
+      "options": [
+        "是",
+        "否"
+      ]
+    },
+    {
+      "key": "p73x2",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 是否一并出租",
+      "options": [
+        "是",
+        "否"
+      ]
+    },
+    {
+      "key": "p74f1",
+      "required": false,
+      "group": "房屋基本状况",
+      "hint": "房屋基本状况 · 其他房屋状况"
+    },
+    {
+      "key": "p76f1",
+      "required": true,
+      "group": "租赁用途",
+      "hint": "租赁用途 · 租赁用途"
+    },
+    {
+      "key": "p78x1",
+      "required": false,
+      "group": "转租",
+      "hint": "转租 · 是否同意转租",
+      "options": [
+        "是",
+        "否"
+      ]
+    },
+    {
+      "key": "p81f1",
+      "required": false,
+      "group": "转租",
+      "hint": "转租 · 其他解除条件"
+    },
+    {
+      "key": "p81x1",
+      "required": false,
+      "group": "转租",
+      "hint": "转租 · 发现擅自转租后的解除条件",
+      "options": [
+        "随时",
+        "六个月内",
+        "其他"
+      ]
+    },
+    {
+      "key": "p83f1",
+      "required": true,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 租赁起始年"
+    },
+    {
+      "key": "p83f2",
+      "required": true,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 租赁起始月"
+    },
+    {
+      "key": "p83f3",
+      "required": true,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 租赁起始日"
+    },
+    {
+      "key": "p83f4",
+      "required": true,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 租赁结束年"
+    },
+    {
+      "key": "p83f5",
+      "required": true,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 租赁结束月"
+    },
+    {
+      "key": "p83f6",
+      "required": true,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 租赁结束日"
+    },
+    {
+      "key": "p83f7",
+      "required": false,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 免租天数"
+    },
+    {
+      "key": "p83f8",
+      "required": false,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 免租起始年"
+    },
+    {
+      "key": "p83f9",
+      "required": false,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 免租起始月"
+    },
+    {
+      "key": "p83f10",
+      "required": false,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 免租起始日"
+    },
+    {
+      "key": "p83f11",
+      "required": false,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 免租结束年"
+    },
+    {
+      "key": "p83f12",
+      "required": false,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 免租结束月"
+    },
+    {
+      "key": "p83f13",
+      "required": false,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 免租结束日"
+    },
+    {
+      "key": "p83x1",
+      "required": false,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 是否有免租期",
+      "options": [
+        "是",
+        "否"
+      ]
+    },
+    {
+      "key": "p85f1",
+      "required": false,
+      "group": "租赁期间",
+      "hint": "租赁期间 · 提前通知续租的天数"
+    },
+    {
+      "key": "p87f1",
+      "required": true,
+      "group": "租金",
+      "hint": "租金 · 月租金（元）"
+    },
+    {
+      "key": "p87f2",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 月租金大写"
+    },
+    {
+      "key": "p87f3",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 税费"
+    },
+    {
+      "key": "p87x1",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 租金是否含税费",
+      "options": [
+        "包含",
+        "不包含"
+      ]
+    },
+    {
+      "key": "p88f1",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 其他支付周期"
+    },
+    {
+      "key": "p88x1",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 支付周期",
+      "options": [
+        "月",
+        "季度",
+        "半年",
+        "年",
+        "一次性",
+        "其他"
+      ]
+    },
+    {
+      "key": "p90f1",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 首期租金支付时间"
+    },
+    {
+      "key": "p91f1",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 剩余每期租金支付时间"
+    },
+    {
+      "key": "p93f1",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 账户户名"
+    },
+    {
+      "key": "p94f1",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 银行账号"
+    },
+    {
+      "key": "p95f1",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 开户行"
+    },
+    {
+      "key": "p96f1",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 车位月租金（元）"
+    },
+    {
+      "key": "p96f2",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 车位租金大写"
+    },
+    {
+      "key": "p96f3",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 车位租金支付时间"
+    },
+    {
+      "key": "p97f1",
+      "required": false,
+      "group": "租金",
+      "hint": "租金 · 逾期付款解除期限（天）"
+    },
+    {
+      "key": "p99f1",
+      "required": false,
+      "group": "押金",
+      "hint": "押金 · 押金（元）"
+    },
+    {
+      "key": "p99f2",
+      "required": false,
+      "group": "押金",
+      "hint": "押金 · 押金大写"
+    },
+    {
+      "key": "p101x1",
+      "required": false,
+      "group": "押金",
+      "hint": "押金 · 押金是否计息",
+      "options": [
+        "计息",
+        "不计息"
+      ]
+    },
+    {
+      "key": "p104f1",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 其他费用说明"
+    },
+    {
+      "key": "p104x1",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 物业费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p104x2",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 水费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p104x3",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 电费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p104x4",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 电话费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p104x5",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 电视收视费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p104x6",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 网络使用费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p104x7",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 供暖费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p104x8",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 燃气费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p104x9",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 停车管理费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p104x10",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 卫生费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p104x11",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 公共部位电费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p104x12",
+      "required": false,
+      "group": "甲方承担的费用",
+      "hint": "甲方承担的费用 · 其他",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p105f1",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 其他费用说明"
+    },
+    {
+      "key": "p105x1",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 物业费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p105x2",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 水费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p105x3",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 电费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p105x4",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 电话费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p105x5",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 电视收视费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p105x6",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 网络使用费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p105x7",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 供暖费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p105x8",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 燃气费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p105x9",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 停车管理费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p105x10",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 卫生费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p105x11",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 公共部位电费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p105x12",
+      "required": false,
+      "group": "乙方承担的费用",
+      "hint": "乙方承担的费用 · 其他",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p107f1",
+      "required": false,
+      "group": "费用承担",
+      "hint": "费用承担 · 催告后仍未缴纳的期限（天）"
+    },
+    {
+      "key": "p107x1",
+      "required": false,
+      "group": "费用承担",
+      "hint": "费用承担 · 乙方自行缴纳并从租金抵扣",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p107x2",
+      "required": false,
+      "group": "费用承担",
+      "hint": "费用承担 · 乙方向甲方催告",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p108f1",
+      "required": false,
+      "group": "费用承担",
+      "hint": "费用承担 · 押金补足期限（天）"
+    },
+    {
+      "key": "p110f1",
+      "required": false,
+      "group": "交付与返还",
+      "hint": "交付与返还 · 交付年"
+    },
+    {
+      "key": "p110f2",
+      "required": false,
+      "group": "交付与返还",
+      "hint": "交付与返还 · 交付月"
+    },
+    {
+      "key": "p110f3",
+      "required": false,
+      "group": "交付与返还",
+      "hint": "交付与返还 · 交付日"
+    },
+    {
+      "key": "p110f4",
+      "required": false,
+      "group": "交付与返还",
+      "hint": "交付与返还 · 其他交付时间"
+    },
+    {
+      "key": "p110f5",
+      "required": false,
+      "group": "交付与返还",
+      "hint": "交付与返还 · 迟延交房解除期限（日）"
+    },
+    {
+      "key": "p110x1",
+      "required": true,
+      "group": "交付与返还",
+      "hint": "交付与返还 · 交付时间",
+      "options": [
+        "合同成立之日",
+        "约定日期",
+        "其他"
+      ]
+    },
+    {
+      "key": "p113f1",
+      "required": false,
+      "group": "交付与返还",
+      "hint": "交付与返还 · 逾期返还违约金标准"
+    },
+    {
+      "key": "p117x1",
+      "required": false,
+      "group": "房屋使用",
+      "hint": "房屋使用 · 是否同意装修",
+      "options": [
+        "是",
+        "否"
+      ]
+    },
+    {
+      "key": "p118f1",
+      "required": false,
+      "group": "房屋使用",
+      "hint": "房屋使用 · 装修其他处理方式"
+    },
+    {
+      "key": "p118x1",
+      "required": false,
+      "group": "房屋使用",
+      "hint": "房屋使用 · 到期装修处理方式",
+      "options": [
+        "乙方拆除并恢复原状",
+        "折价归甲方",
+        "无偿归甲方",
+        "其他"
+      ]
+    },
+    {
+      "key": "p125x1",
+      "required": false,
+      "group": "房屋维修",
+      "hint": "房屋维修 · 乙方能否自行维修",
+      "options": [
+        "是",
+        "否"
+      ]
+    },
+    {
+      "key": "p129f1",
+      "required": false,
+      "group": "优先购买权",
+      "hint": "优先购买权 · 房屋出售提前通知期限（日）"
+    },
+    {
+      "key": "p131f1",
+      "required": false,
+      "group": "保密",
+      "hint": "保密 · 其他保密信息"
+    },
+    {
+      "key": "p151f1",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 提前收房或退租的提前通知期限（日）"
+    },
+    {
+      "key": "p151f2",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 提前收房或退租的违约金标准"
+    },
+    {
+      "key": "p152f1",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 甲方迟延交付标准"
+    },
+    {
+      "key": "p152f2",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 甲方迟延返还押金或租金标准"
+    },
+    {
+      "key": "p154f1",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 乙方逾期支付租金、押金或费用标准"
+    },
+    {
+      "key": "p153f1",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 乙方迟延返还责任标准"
+    },
+    {
+      "key": "p153f2",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 乙方迟延返还且未付租金期限（月）"
+    },
+    {
+      "key": "p153x1",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 甲方能否自行收房并处置物品",
+      "options": [
+        "是",
+        "否"
+      ]
+    },
+    {
+      "key": "p156x1",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 损失赔偿额是否包括约定期限的租金",
+      "options": [
+        "是",
+        "否"
+      ]
+    },
+    {
+      "key": "p173f1",
+      "required": false,
+      "group": "合同变更与终止",
+      "hint": "合同变更与终止 · 恢复原状期限（日）"
+    },
+    {
+      "key": "p174f1",
+      "required": false,
+      "group": "合同变更与终止",
+      "hint": "合同变更与终止 · 其他终止情形"
+    },
+    {
+      "key": "p177f1",
+      "required": false,
+      "group": "不可抗力",
+      "hint": "不可抗力 · 提供证明材料期限（日）"
+    },
+    {
+      "key": "p182f1",
+      "required": false,
+      "group": "通知与送达",
+      "hint": "通知与送达 · 书面通知联系方式变更期限（日）"
+    },
+    {
+      "key": "dispute",
+      "required": false,
+      "group": "争议解决",
+      "hint": "1 为诉讼，2 为仲裁",
+      "options": [
+        "1",
+        "2"
+      ]
+    },
+    {
+      "key": "p186f1",
+      "required": false,
+      "group": "争议解决",
+      "hint": "争议解决 · 人民法院"
+    },
+    {
+      "key": "p187f1",
+      "required": false,
+      "group": "争议解决",
+      "hint": "争议解决 · 仲裁委员会"
+    },
+    {
+      "key": "p193f1",
+      "required": false,
+      "group": "合同份数",
+      "hint": "合同份数 · 总份数"
+    },
+    {
+      "key": "p193f2",
+      "required": false,
+      "group": "合同份数",
+      "hint": "合同份数 · 甲方持有份数"
+    },
+    {
+      "key": "p193f3",
+      "required": false,
+      "group": "合同份数",
+      "hint": "合同份数 · 乙方持有份数"
+    },
+    {
+      "key": "p195f1",
+      "required": false,
+      "group": "其他约定事项",
+      "hint": "其他约定事项 · 其他约定事项"
+    },
+    {
+      "key": "p200i1",
+      "required": false,
+      "group": "主合同签署区",
+      "hint": "主合同签署区 · 甲方签署人"
+    },
+    {
+      "key": "p200i2",
+      "required": false,
+      "group": "主合同签署区",
+      "hint": "主合同签署区 · 乙方签署人"
+    },
+    {
+      "key": "p201i1",
+      "required": false,
+      "group": "主合同签署区",
+      "hint": "主合同签署区 · 甲方法定代表人"
+    },
+    {
+      "key": "p201i2",
+      "required": false,
+      "group": "主合同签署区",
+      "hint": "主合同签署区 · 乙方法定代表人"
+    },
+    {
+      "key": "p202i1",
+      "required": false,
+      "group": "主合同签署区",
+      "hint": "主合同签署区 · 甲方委托代理人"
+    },
+    {
+      "key": "p202i2",
+      "required": false,
+      "group": "主合同签署区",
+      "hint": "主合同签署区 · 乙方委托代理人"
+    },
+    {
+      "key": "p203f00",
+      "required": false,
+      "group": "主合同签署区",
+      "hint": "主合同签署区 · 甲方签署年"
+    },
+    {
+      "key": "p203f01",
+      "required": false,
+      "group": "主合同签署区",
+      "hint": "主合同签署区 · 甲方签署月"
+    },
+    {
+      "key": "p203f02",
+      "required": false,
+      "group": "主合同签署区",
+      "hint": "主合同签署区 · 甲方签署日"
+    },
+    {
+      "key": "p203f10",
+      "required": false,
+      "group": "主合同签署区",
+      "hint": "主合同签署区 · 乙方签署年"
+    },
+    {
+      "key": "p203f11",
+      "required": false,
+      "group": "主合同签署区",
+      "hint": "主合同签署区 · 乙方签署月"
+    },
+    {
+      "key": "p203f12",
+      "required": false,
+      "group": "主合同签署区",
+      "hint": "主合同签署区 · 乙方签署日"
+    },
+    {
+      "key": "p213i1",
+      "required": false,
+      "group": "交割单签署区",
+      "hint": "交割单签署区 · 甲方签署人"
+    },
+    {
+      "key": "p213i2",
+      "required": false,
+      "group": "交割单签署区",
+      "hint": "交割单签署区 · 乙方签署人"
+    },
+    {
+      "key": "p214i1",
+      "required": false,
+      "group": "交割单签署区",
+      "hint": "交割单签署区 · 甲方法定代表人"
+    },
+    {
+      "key": "p214i2",
+      "required": false,
+      "group": "交割单签署区",
+      "hint": "交割单签署区 · 乙方法定代表人"
+    },
+    {
+      "key": "p215i1",
+      "required": false,
+      "group": "交割单签署区",
+      "hint": "交割单签署区 · 甲方委托代理人"
+    },
+    {
+      "key": "p215i2",
+      "required": false,
+      "group": "交割单签署区",
+      "hint": "交割单签署区 · 乙方委托代理人"
+    },
+    {
+      "key": "p216f00",
+      "required": false,
+      "group": "交割单签署区",
+      "hint": "交割单签署区 · 甲方签署年"
+    },
+    {
+      "key": "p216f01",
+      "required": false,
+      "group": "交割单签署区",
+      "hint": "交割单签署区 · 甲方签署月"
+    },
+    {
+      "key": "p216f02",
+      "required": false,
+      "group": "交割单签署区",
+      "hint": "交割单签署区 · 甲方签署日"
+    },
+    {
+      "key": "p216f10",
+      "required": false,
+      "group": "交割单签署区",
+      "hint": "交割单签署区 · 乙方签署年"
+    },
+    {
+      "key": "p216f11",
+      "required": false,
+      "group": "交割单签署区",
+      "hint": "交割单签署区 · 乙方签署月"
+    },
+    {
+      "key": "p216f12",
+      "required": false,
+      "group": "交割单签署区",
+      "hint": "交割单签署区 · 乙方签署日"
+    },
+    {
+      "key": "p207i1",
+      "required": false,
+      "group": "交割单信息",
+      "hint": "交割单信息 · 交割房屋坐落"
+    },
+    {
+      "key": "p208i1",
+      "required": false,
+      "group": "交割单信息",
+      "hint": "交割单信息 · 交割房屋权属证号"
+    },
+    {
+      "key": "inventory2c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 冷水 · 现底数"
+    },
+    {
+      "key": "inventory2c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 冷水 · 已结至"
+    },
+    {
+      "key": "inventory2c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 冷水 · 单价"
+    },
+    {
+      "key": "inventory2c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 冷水 · 余额"
+    },
+    {
+      "key": "inventory2c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 冷水 · 备注"
+    },
+    {
+      "key": "inventory3c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 中水 · 现底数"
+    },
+    {
+      "key": "inventory3c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 中水 · 已结至"
+    },
+    {
+      "key": "inventory3c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 中水 · 单价"
+    },
+    {
+      "key": "inventory3c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 中水 · 余额"
+    },
+    {
+      "key": "inventory3c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 中水 · 备注"
+    },
+    {
+      "key": "inventory4c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 热水 · 现底数"
+    },
+    {
+      "key": "inventory4c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 热水 · 已结至"
+    },
+    {
+      "key": "inventory4c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 热水 · 单价"
+    },
+    {
+      "key": "inventory4c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 热水 · 余额"
+    },
+    {
+      "key": "inventory4c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 热水 · 备注"
+    },
+    {
+      "key": "inventory5c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电 · 现底数"
+    },
+    {
+      "key": "inventory5c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电 · 已结至"
+    },
+    {
+      "key": "inventory5c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电 · 单价"
+    },
+    {
+      "key": "inventory5c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电 · 余额"
+    },
+    {
+      "key": "inventory5c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电 · 备注"
+    },
+    {
+      "key": "inventory6c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 暖气 · 现底数"
+    },
+    {
+      "key": "inventory6c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 暖气 · 已结至"
+    },
+    {
+      "key": "inventory6c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 暖气 · 单价"
+    },
+    {
+      "key": "inventory6c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 暖气 · 余额"
+    },
+    {
+      "key": "inventory6c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 暖气 · 备注"
+    },
+    {
+      "key": "inventory7c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 燃气 · 现底数"
+    },
+    {
+      "key": "inventory7c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 燃气 · 已结至"
+    },
+    {
+      "key": "inventory7c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 燃气 · 单价"
+    },
+    {
+      "key": "inventory7c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 燃气 · 余额"
+    },
+    {
+      "key": "inventory7c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 燃气 · 备注"
+    },
+    {
+      "key": "inventory8c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 卫生费 · 现底数"
+    },
+    {
+      "key": "inventory8c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 卫生费 · 已结至"
+    },
+    {
+      "key": "inventory8c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 卫生费 · 单价"
+    },
+    {
+      "key": "inventory8c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 卫生费 · 余额"
+    },
+    {
+      "key": "inventory8c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 卫生费 · 备注"
+    },
+    {
+      "key": "inventory9c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 共用电费 · 现底数"
+    },
+    {
+      "key": "inventory9c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 共用电费 · 已结至"
+    },
+    {
+      "key": "inventory9c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 共用电费 · 单价"
+    },
+    {
+      "key": "inventory9c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 共用电费 · 余额"
+    },
+    {
+      "key": "inventory9c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 共用电费 · 备注"
+    },
+    {
+      "key": "inventory10c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 网费 · 现底数"
+    },
+    {
+      "key": "inventory10c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 网费 · 已结至"
+    },
+    {
+      "key": "inventory10c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 网费 · 单价"
+    },
+    {
+      "key": "inventory10c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 网费 · 余额"
+    },
+    {
+      "key": "inventory10c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 网费 · 备注"
+    },
+    {
+      "key": "inventory11c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电视费 · 现底数"
+    },
+    {
+      "key": "inventory11c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电视费 · 已结至"
+    },
+    {
+      "key": "inventory11c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电视费 · 单价"
+    },
+    {
+      "key": "inventory11c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电视费 · 余额"
+    },
+    {
+      "key": "inventory11c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电视费 · 备注"
+    },
+    {
+      "key": "inventory12c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电话费 · 现底数"
+    },
+    {
+      "key": "inventory12c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电话费 · 已结至"
+    },
+    {
+      "key": "inventory12c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电话费 · 单价"
+    },
+    {
+      "key": "inventory12c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电话费 · 余额"
+    },
+    {
+      "key": "inventory12c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 电话费 · 备注"
+    },
+    {
+      "key": "inventory13c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 物业费 · 现底数"
+    },
+    {
+      "key": "inventory13c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 物业费 · 已结至"
+    },
+    {
+      "key": "inventory13c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 物业费 · 单价"
+    },
+    {
+      "key": "inventory13c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 物业费 · 余额"
+    },
+    {
+      "key": "inventory13c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 物业费 · 备注"
+    },
+    {
+      "key": "inventory14c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 停车费 · 现底数"
+    },
+    {
+      "key": "inventory14c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 停车费 · 已结至"
+    },
+    {
+      "key": "inventory14c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 停车费 · 单价"
+    },
+    {
+      "key": "inventory14c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 停车费 · 余额"
+    },
+    {
+      "key": "inventory14c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 停车费 · 备注"
+    },
+    {
+      "key": "inventory15c1",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 其他 · 现底数"
+    },
+    {
+      "key": "inventory15c2",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 其他 · 已结至"
+    },
+    {
+      "key": "inventory15c3",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 其他 · 单价"
+    },
+    {
+      "key": "inventory15c4",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 其他 · 余额"
+    },
+    {
+      "key": "inventory15c5",
+      "required": false,
+      "group": "交割单 · 生活费用信息",
+      "hint": "交割单 · 生活费用信息 · 其他 · 备注"
+    },
+    {
+      "key": "inventory18c1",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床 · 品牌"
+    },
+    {
+      "key": "inventory18c2",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床 · 数量"
+    },
+    {
+      "key": "inventory18c3",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床 · 物品所属"
+    },
+    {
+      "key": "inventory18c4",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床 · 物品状态"
+    },
+    {
+      "key": "inventory18c5",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床 · 备注"
+    },
+    {
+      "key": "inventory19c1",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床垫 · 品牌"
+    },
+    {
+      "key": "inventory19c2",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床垫 · 数量"
+    },
+    {
+      "key": "inventory19c3",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床垫 · 物品所属"
+    },
+    {
+      "key": "inventory19c4",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床垫 · 物品状态"
+    },
+    {
+      "key": "inventory19c5",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床垫 · 备注"
+    },
+    {
+      "key": "inventory20c1",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床头柜 · 品牌"
+    },
+    {
+      "key": "inventory20c2",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床头柜 · 数量"
+    },
+    {
+      "key": "inventory20c3",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床头柜 · 物品所属"
+    },
+    {
+      "key": "inventory20c4",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床头柜 · 物品状态"
+    },
+    {
+      "key": "inventory20c5",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 床头柜 · 备注"
+    },
+    {
+      "key": "inventory21c1",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 书桌 · 品牌"
+    },
+    {
+      "key": "inventory21c2",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 书桌 · 数量"
+    },
+    {
+      "key": "inventory21c3",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 书桌 · 物品所属"
+    },
+    {
+      "key": "inventory21c4",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 书桌 · 物品状态"
+    },
+    {
+      "key": "inventory21c5",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 书桌 · 备注"
+    },
+    {
+      "key": "inventory22c1",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 电脑桌 · 品牌"
+    },
+    {
+      "key": "inventory22c2",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 电脑桌 · 数量"
+    },
+    {
+      "key": "inventory22c3",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 电脑桌 · 物品所属"
+    },
+    {
+      "key": "inventory22c4",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 电脑桌 · 物品状态"
+    },
+    {
+      "key": "inventory22c5",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 电脑桌 · 备注"
+    },
+    {
+      "key": "inventory23c1",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 空调 · 品牌"
+    },
+    {
+      "key": "inventory23c2",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 空调 · 数量"
+    },
+    {
+      "key": "inventory23c3",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 空调 · 物品所属"
+    },
+    {
+      "key": "inventory23c4",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 空调 · 物品状态"
+    },
+    {
+      "key": "inventory23c5",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 空调 · 备注"
+    },
+    {
+      "key": "inventory24c1",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 衣柜 · 品牌"
+    },
+    {
+      "key": "inventory24c2",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 衣柜 · 数量"
+    },
+    {
+      "key": "inventory24c3",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 衣柜 · 物品所属"
+    },
+    {
+      "key": "inventory24c4",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 衣柜 · 物品状态"
+    },
+    {
+      "key": "inventory24c5",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 衣柜 · 备注"
+    },
+    {
+      "key": "inventory25c1",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 地板 · 品牌"
+    },
+    {
+      "key": "inventory25c2",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 地板 · 数量"
+    },
+    {
+      "key": "inventory25c3",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 地板 · 物品所属"
+    },
+    {
+      "key": "inventory25c4",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 地板 · 物品状态"
+    },
+    {
+      "key": "inventory25c5",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 地板 · 备注"
+    },
+    {
+      "key": "inventory26c1",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 窗户 · 品牌"
+    },
+    {
+      "key": "inventory26c2",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 窗户 · 数量"
+    },
+    {
+      "key": "inventory26c3",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 窗户 · 物品所属"
+    },
+    {
+      "key": "inventory26c4",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 窗户 · 物品状态"
+    },
+    {
+      "key": "inventory26c5",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 窗户 · 备注"
+    },
+    {
+      "key": "inventory27c1",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 阳台 · 品牌"
+    },
+    {
+      "key": "inventory27c2",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 阳台 · 数量"
+    },
+    {
+      "key": "inventory27c3",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 阳台 · 物品所属"
+    },
+    {
+      "key": "inventory27c4",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 阳台 · 物品状态"
+    },
+    {
+      "key": "inventory27c5",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 阳台 · 备注"
+    },
+    {
+      "key": "inventory28c1",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 其他 · 品牌"
+    },
+    {
+      "key": "inventory28c2",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 其他 · 数量"
+    },
+    {
+      "key": "inventory28c3",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 其他 · 物品所属"
+    },
+    {
+      "key": "inventory28c4",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 其他 · 物品状态"
+    },
+    {
+      "key": "inventory28c5",
+      "required": false,
+      "group": "交割单 · 卧室",
+      "hint": "交割单 · 卧室 · 其他 · 备注"
+    },
+    {
+      "key": "inventory31c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 电视机 · 品牌"
+    },
+    {
+      "key": "inventory31c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 电视机 · 数量"
+    },
+    {
+      "key": "inventory31c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 电视机 · 物品所属"
+    },
+    {
+      "key": "inventory31c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 电视机 · 物品状态"
+    },
+    {
+      "key": "inventory31c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 电视机 · 备注"
+    },
+    {
+      "key": "inventory32c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 数字机顶盒 · 品牌"
+    },
+    {
+      "key": "inventory32c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 数字机顶盒 · 数量"
+    },
+    {
+      "key": "inventory32c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 数字机顶盒 · 物品所属"
+    },
+    {
+      "key": "inventory32c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 数字机顶盒 · 物品状态"
+    },
+    {
+      "key": "inventory32c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 数字机顶盒 · 备注"
+    },
+    {
+      "key": "inventory33c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 光猫 · 品牌"
+    },
+    {
+      "key": "inventory33c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 光猫 · 数量"
+    },
+    {
+      "key": "inventory33c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 光猫 · 物品所属"
+    },
+    {
+      "key": "inventory33c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 光猫 · 物品状态"
+    },
+    {
+      "key": "inventory33c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 光猫 · 备注"
+    },
+    {
+      "key": "inventory34c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 穿衣镜 · 品牌"
+    },
+    {
+      "key": "inventory34c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 穿衣镜 · 数量"
+    },
+    {
+      "key": "inventory34c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 穿衣镜 · 物品所属"
+    },
+    {
+      "key": "inventory34c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 穿衣镜 · 物品状态"
+    },
+    {
+      "key": "inventory34c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 穿衣镜 · 备注"
+    },
+    {
+      "key": "inventory35c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 空调 · 品牌"
+    },
+    {
+      "key": "inventory35c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 空调 · 数量"
+    },
+    {
+      "key": "inventory35c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 空调 · 物品所属"
+    },
+    {
+      "key": "inventory35c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 空调 · 物品状态"
+    },
+    {
+      "key": "inventory35c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 空调 · 备注"
+    },
+    {
+      "key": "inventory36c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 沙发 · 品牌"
+    },
+    {
+      "key": "inventory36c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 沙发 · 数量"
+    },
+    {
+      "key": "inventory36c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 沙发 · 物品所属"
+    },
+    {
+      "key": "inventory36c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 沙发 · 物品状态"
+    },
+    {
+      "key": "inventory36c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 沙发 · 备注"
+    },
+    {
+      "key": "inventory37c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 茶几 · 品牌"
+    },
+    {
+      "key": "inventory37c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 茶几 · 数量"
+    },
+    {
+      "key": "inventory37c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 茶几 · 物品所属"
+    },
+    {
+      "key": "inventory37c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 茶几 · 物品状态"
+    },
+    {
+      "key": "inventory37c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 茶几 · 备注"
+    },
+    {
+      "key": "inventory38c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 桌椅 · 品牌"
+    },
+    {
+      "key": "inventory38c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 桌椅 · 数量"
+    },
+    {
+      "key": "inventory38c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 桌椅 · 物品所属"
+    },
+    {
+      "key": "inventory38c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 桌椅 · 物品状态"
+    },
+    {
+      "key": "inventory38c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 桌椅 · 备注"
+    },
+    {
+      "key": "inventory39c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 餐具 · 品牌"
+    },
+    {
+      "key": "inventory39c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 餐具 · 数量"
+    },
+    {
+      "key": "inventory39c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 餐具 · 物品所属"
+    },
+    {
+      "key": "inventory39c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 餐具 · 物品状态"
+    },
+    {
+      "key": "inventory39c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 餐具 · 备注"
+    },
+    {
+      "key": "inventory40c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 鞋柜 · 品牌"
+    },
+    {
+      "key": "inventory40c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 鞋柜 · 数量"
+    },
+    {
+      "key": "inventory40c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 鞋柜 · 物品所属"
+    },
+    {
+      "key": "inventory40c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 鞋柜 · 物品状态"
+    },
+    {
+      "key": "inventory40c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 鞋柜 · 备注"
+    },
+    {
+      "key": "inventory41c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 防盗门 · 品牌"
+    },
+    {
+      "key": "inventory41c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 防盗门 · 数量"
+    },
+    {
+      "key": "inventory41c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 防盗门 · 物品所属"
+    },
+    {
+      "key": "inventory41c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 防盗门 · 物品状态"
+    },
+    {
+      "key": "inventory41c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 防盗门 · 备注"
+    },
+    {
+      "key": "inventory42c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 地板 · 品牌"
+    },
+    {
+      "key": "inventory42c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 地板 · 数量"
+    },
+    {
+      "key": "inventory42c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 地板 · 物品所属"
+    },
+    {
+      "key": "inventory42c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 地板 · 物品状态"
+    },
+    {
+      "key": "inventory42c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 地板 · 备注"
+    },
+    {
+      "key": "inventory43c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 窗户 · 品牌"
+    },
+    {
+      "key": "inventory43c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 窗户 · 数量"
+    },
+    {
+      "key": "inventory43c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 窗户 · 物品所属"
+    },
+    {
+      "key": "inventory43c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 窗户 · 物品状态"
+    },
+    {
+      "key": "inventory43c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 窗户 · 备注"
+    },
+    {
+      "key": "inventory44c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 阳台 · 品牌"
+    },
+    {
+      "key": "inventory44c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 阳台 · 数量"
+    },
+    {
+      "key": "inventory44c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 阳台 · 物品所属"
+    },
+    {
+      "key": "inventory44c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 阳台 · 物品状态"
+    },
+    {
+      "key": "inventory44c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 阳台 · 备注"
+    },
+    {
+      "key": "inventory45c1",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 其他 · 品牌"
+    },
+    {
+      "key": "inventory45c2",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 其他 · 数量"
+    },
+    {
+      "key": "inventory45c3",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 其他 · 物品所属"
+    },
+    {
+      "key": "inventory45c4",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 其他 · 物品状态"
+    },
+    {
+      "key": "inventory45c5",
+      "required": false,
+      "group": "交割单 · 客厅",
+      "hint": "交割单 · 客厅 · 其他 · 备注"
+    },
+    {
+      "key": "inventory48c1",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 冰箱 · 品牌"
+    },
+    {
+      "key": "inventory48c2",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 冰箱 · 数量"
+    },
+    {
+      "key": "inventory48c3",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 冰箱 · 物品所属"
+    },
+    {
+      "key": "inventory48c4",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 冰箱 · 物品状态"
+    },
+    {
+      "key": "inventory48c5",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 冰箱 · 备注"
+    },
+    {
+      "key": "inventory49c1",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 燃气灶 · 品牌"
+    },
+    {
+      "key": "inventory49c2",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 燃气灶 · 数量"
+    },
+    {
+      "key": "inventory49c3",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 燃气灶 · 物品所属"
+    },
+    {
+      "key": "inventory49c4",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 燃气灶 · 物品状态"
+    },
+    {
+      "key": "inventory49c5",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 燃气灶 · 备注"
+    },
+    {
+      "key": "inventory50c1",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 抽油烟机 · 品牌"
+    },
+    {
+      "key": "inventory50c2",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 抽油烟机 · 数量"
+    },
+    {
+      "key": "inventory50c3",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 抽油烟机 · 物品所属"
+    },
+    {
+      "key": "inventory50c4",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 抽油烟机 · 物品状态"
+    },
+    {
+      "key": "inventory50c5",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 抽油烟机 · 备注"
+    },
+    {
+      "key": "inventory51c1",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 燃气热水器 · 品牌"
+    },
+    {
+      "key": "inventory51c2",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 燃气热水器 · 数量"
+    },
+    {
+      "key": "inventory51c3",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 燃气热水器 · 物品所属"
+    },
+    {
+      "key": "inventory51c4",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 燃气热水器 · 物品状态"
+    },
+    {
+      "key": "inventory51c5",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 燃气热水器 · 备注"
+    },
+    {
+      "key": "inventory52c1",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 微波炉 · 品牌"
+    },
+    {
+      "key": "inventory52c2",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 微波炉 · 数量"
+    },
+    {
+      "key": "inventory52c3",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 微波炉 · 物品所属"
+    },
+    {
+      "key": "inventory52c4",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 微波炉 · 物品状态"
+    },
+    {
+      "key": "inventory52c5",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 微波炉 · 备注"
+    },
+    {
+      "key": "inventory53c1",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 地板 · 品牌"
+    },
+    {
+      "key": "inventory53c2",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 地板 · 数量"
+    },
+    {
+      "key": "inventory53c3",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 地板 · 物品所属"
+    },
+    {
+      "key": "inventory53c4",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 地板 · 物品状态"
+    },
+    {
+      "key": "inventory53c5",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 地板 · 备注"
+    },
+    {
+      "key": "inventory54c1",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 窗户 · 品牌"
+    },
+    {
+      "key": "inventory54c2",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 窗户 · 数量"
+    },
+    {
+      "key": "inventory54c3",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 窗户 · 物品所属"
+    },
+    {
+      "key": "inventory54c4",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 窗户 · 物品状态"
+    },
+    {
+      "key": "inventory54c5",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 窗户 · 备注"
+    },
+    {
+      "key": "inventory55c1",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 水龙头 · 品牌"
+    },
+    {
+      "key": "inventory55c2",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 水龙头 · 数量"
+    },
+    {
+      "key": "inventory55c3",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 水龙头 · 物品所属"
+    },
+    {
+      "key": "inventory55c4",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 水龙头 · 物品状态"
+    },
+    {
+      "key": "inventory55c5",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 水龙头 · 备注"
+    },
+    {
+      "key": "inventory56c1",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 其他 · 品牌"
+    },
+    {
+      "key": "inventory56c2",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 其他 · 数量"
+    },
+    {
+      "key": "inventory56c3",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 其他 · 物品所属"
+    },
+    {
+      "key": "inventory56c4",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 其他 · 物品状态"
+    },
+    {
+      "key": "inventory56c5",
+      "required": false,
+      "group": "交割单 · 厨房",
+      "hint": "交割单 · 厨房 · 其他 · 备注"
+    },
+    {
+      "key": "inventory59c1",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 马桶 · 品牌"
+    },
+    {
+      "key": "inventory59c2",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 马桶 · 数量"
+    },
+    {
+      "key": "inventory59c3",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 马桶 · 物品所属"
+    },
+    {
+      "key": "inventory59c4",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 马桶 · 物品状态"
+    },
+    {
+      "key": "inventory59c5",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 马桶 · 备注"
+    },
+    {
+      "key": "inventory60c1",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 洗衣机 · 品牌"
+    },
+    {
+      "key": "inventory60c2",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 洗衣机 · 数量"
+    },
+    {
+      "key": "inventory60c3",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 洗衣机 · 物品所属"
+    },
+    {
+      "key": "inventory60c4",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 洗衣机 · 物品状态"
+    },
+    {
+      "key": "inventory60c5",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 洗衣机 · 备注"
+    },
+    {
+      "key": "inventory61c1",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 浴霸 · 品牌"
+    },
+    {
+      "key": "inventory61c2",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 浴霸 · 数量"
+    },
+    {
+      "key": "inventory61c3",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 浴霸 · 物品所属"
+    },
+    {
+      "key": "inventory61c4",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 浴霸 · 物品状态"
+    },
+    {
+      "key": "inventory61c5",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 浴霸 · 备注"
+    },
+    {
+      "key": "inventory62c1",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 热水器 · 品牌"
+    },
+    {
+      "key": "inventory62c2",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 热水器 · 数量"
+    },
+    {
+      "key": "inventory62c3",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 热水器 · 物品所属"
+    },
+    {
+      "key": "inventory62c4",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 热水器 · 物品状态"
+    },
+    {
+      "key": "inventory62c5",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 热水器 · 备注"
+    },
+    {
+      "key": "inventory63c1",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 淋浴器 · 品牌"
+    },
+    {
+      "key": "inventory63c2",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 淋浴器 · 数量"
+    },
+    {
+      "key": "inventory63c3",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 淋浴器 · 物品所属"
+    },
+    {
+      "key": "inventory63c4",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 淋浴器 · 物品状态"
+    },
+    {
+      "key": "inventory63c5",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 淋浴器 · 备注"
+    },
+    {
+      "key": "inventory64c1",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 地板 · 品牌"
+    },
+    {
+      "key": "inventory64c2",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 地板 · 数量"
+    },
+    {
+      "key": "inventory64c3",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 地板 · 物品所属"
+    },
+    {
+      "key": "inventory64c4",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 地板 · 物品状态"
+    },
+    {
+      "key": "inventory64c5",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 地板 · 备注"
+    },
+    {
+      "key": "inventory65c1",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 窗户 · 品牌"
+    },
+    {
+      "key": "inventory65c2",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 窗户 · 数量"
+    },
+    {
+      "key": "inventory65c3",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 窗户 · 物品所属"
+    },
+    {
+      "key": "inventory65c4",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 窗户 · 物品状态"
+    },
+    {
+      "key": "inventory65c5",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 窗户 · 备注"
+    },
+    {
+      "key": "inventory66c1",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 水龙头 · 品牌"
+    },
+    {
+      "key": "inventory66c2",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 水龙头 · 数量"
+    },
+    {
+      "key": "inventory66c3",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 水龙头 · 物品所属"
+    },
+    {
+      "key": "inventory66c4",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 水龙头 · 物品状态"
+    },
+    {
+      "key": "inventory66c5",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 水龙头 · 备注"
+    },
+    {
+      "key": "inventory67c1",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 其他 · 品牌"
+    },
+    {
+      "key": "inventory67c2",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 其他 · 数量"
+    },
+    {
+      "key": "inventory67c3",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 其他 · 物品所属"
+    },
+    {
+      "key": "inventory67c4",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 其他 · 物品状态"
+    },
+    {
+      "key": "inventory67c5",
+      "required": false,
+      "group": "交割单 · 卫生间",
+      "hint": "交割单 · 卫生间 · 其他 · 备注"
+    },
+    {
+      "key": "inventory70c1",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 电视遥控器 · 品牌"
+    },
+    {
+      "key": "inventory70c2",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 电视遥控器 · 数量"
+    },
+    {
+      "key": "inventory70c3",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 电视遥控器 · 物品所属"
+    },
+    {
+      "key": "inventory70c4",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 电视遥控器 · 物品状态"
+    },
+    {
+      "key": "inventory70c5",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 电视遥控器 · 备注"
+    },
+    {
+      "key": "inventory71c1",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 机顶盒遥控器 · 品牌"
+    },
+    {
+      "key": "inventory71c2",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 机顶盒遥控器 · 数量"
+    },
+    {
+      "key": "inventory71c3",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 机顶盒遥控器 · 物品所属"
+    },
+    {
+      "key": "inventory71c4",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 机顶盒遥控器 · 物品状态"
+    },
+    {
+      "key": "inventory71c5",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 机顶盒遥控器 · 备注"
+    },
+    {
+      "key": "inventory72c1",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 空调遥控器 · 品牌"
+    },
+    {
+      "key": "inventory72c2",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 空调遥控器 · 数量"
+    },
+    {
+      "key": "inventory72c3",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 空调遥控器 · 物品所属"
+    },
+    {
+      "key": "inventory72c4",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 空调遥控器 · 物品状态"
+    },
+    {
+      "key": "inventory72c5",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 空调遥控器 · 备注"
+    },
+    {
+      "key": "inventory73c1",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 电卡 · 品牌"
+    },
+    {
+      "key": "inventory73c2",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 电卡 · 数量"
+    },
+    {
+      "key": "inventory73c3",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 电卡 · 物品所属"
+    },
+    {
+      "key": "inventory73c4",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 电卡 · 物品状态"
+    },
+    {
+      "key": "inventory73c5",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 电卡 · 备注"
+    },
+    {
+      "key": "inventory74c1",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 燃气卡 · 品牌"
+    },
+    {
+      "key": "inventory74c2",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 燃气卡 · 数量"
+    },
+    {
+      "key": "inventory74c3",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 燃气卡 · 物品所属"
+    },
+    {
+      "key": "inventory74c4",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 燃气卡 · 物品状态"
+    },
+    {
+      "key": "inventory74c5",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 燃气卡 · 备注"
+    },
+    {
+      "key": "inventory75c1",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 防盗门钥匙 · 品牌"
+    },
+    {
+      "key": "inventory75c2",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 防盗门钥匙 · 数量"
+    },
+    {
+      "key": "inventory75c3",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 防盗门钥匙 · 物品所属"
+    },
+    {
+      "key": "inventory75c4",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 防盗门钥匙 · 物品状态"
+    },
+    {
+      "key": "inventory75c5",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 防盗门钥匙 · 备注"
+    },
+    {
+      "key": "inventory76c1",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 其他 · 品牌"
+    },
+    {
+      "key": "inventory76c2",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 其他 · 数量"
+    },
+    {
+      "key": "inventory76c3",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 其他 · 物品所属"
+    },
+    {
+      "key": "inventory76c4",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 其他 · 物品状态"
+    },
+    {
+      "key": "inventory76c5",
+      "required": false,
+      "group": "交割单 · 遥控器、钥匙及凭证信息",
+      "hint": "交割单 · 遥控器、钥匙及凭证信息 · 其他 · 备注"
+    },
+    {
+      "key": "inventory79c0",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 1 项 · 项目"
+    },
+    {
+      "key": "inventory79c1",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 1 项 · 品牌"
+    },
+    {
+      "key": "inventory79c2",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 1 项 · 数量"
+    },
+    {
+      "key": "inventory79c3",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 1 项 · 物品所属"
+    },
+    {
+      "key": "inventory79c4",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 1 项 · 物品状态"
+    },
+    {
+      "key": "inventory79c5",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 1 项 · 备注"
+    },
+    {
+      "key": "inventory80c0",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 2 项 · 项目"
+    },
+    {
+      "key": "inventory80c1",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 2 项 · 品牌"
+    },
+    {
+      "key": "inventory80c2",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 2 项 · 数量"
+    },
+    {
+      "key": "inventory80c3",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 2 项 · 物品所属"
+    },
+    {
+      "key": "inventory80c4",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 2 项 · 物品状态"
+    },
+    {
+      "key": "inventory80c5",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 2 项 · 备注"
+    },
+    {
+      "key": "inventory81c0",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 3 项 · 项目"
+    },
+    {
+      "key": "inventory81c1",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 3 项 · 品牌"
+    },
+    {
+      "key": "inventory81c2",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 3 项 · 数量"
+    },
+    {
+      "key": "inventory81c3",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 3 项 · 物品所属"
+    },
+    {
+      "key": "inventory81c4",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 3 项 · 物品状态"
+    },
+    {
+      "key": "inventory81c5",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 3 项 · 备注"
+    },
+    {
+      "key": "inventory82c0",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 4 项 · 项目"
+    },
+    {
+      "key": "inventory82c1",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 4 项 · 品牌"
+    },
+    {
+      "key": "inventory82c2",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 4 项 · 数量"
+    },
+    {
+      "key": "inventory82c3",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 4 项 · 物品所属"
+    },
+    {
+      "key": "inventory82c4",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 4 项 · 物品状态"
+    },
+    {
+      "key": "inventory82c5",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 4 项 · 备注"
+    },
+    {
+      "key": "inventory83c0",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 5 项 · 项目"
+    },
+    {
+      "key": "inventory83c1",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 5 项 · 品牌"
+    },
+    {
+      "key": "inventory83c2",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 5 项 · 数量"
+    },
+    {
+      "key": "inventory83c3",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 5 项 · 物品所属"
+    },
+    {
+      "key": "inventory83c4",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 5 项 · 物品状态"
+    },
+    {
+      "key": "inventory83c5",
+      "required": false,
+      "group": "交割单 · 其他物品",
+      "hint": "交割单 · 其他物品 · 第 5 项 · 备注"
+    }
+  ],
+  "sections": [
+    "p46f1",
+    "p47f1",
+    "p47x1",
+    "p48f1",
+    "p49f1",
+    "p50f1",
+    "p50f2",
+    "p51f1",
+    "p51f2",
+    "p52f1",
+    "p53f1",
+    "p53f2",
+    "p57f1",
+    "p58f1",
+    "p58x1",
+    "p59f1",
+    "p60f1",
+    "p61f1",
+    "p61f2",
+    "p62f1",
+    "p62f2",
+    "p63f1",
+    "p64f1",
+    "p64f2",
+    "p69f1",
+    "p70f1",
+    "p70f2",
+    "p70f3",
+    "p70f4",
+    "p70x1",
+    "p70x2",
+    "p71f1",
+    "p71f2",
+    "p71x1",
+    "p72f1",
+    "p72f2",
+    "p72f3",
+    "p72f4",
+    "p72f5",
+    "p72f6",
+    "p72x1",
+    "p73f1",
+    "p73x1",
+    "p73x2",
+    "p74f1",
+    "p76f1",
+    "p78x1",
+    "p81f1",
+    "p81x1",
+    "p83f1",
+    "p83f2",
+    "p83f3",
+    "p83f4",
+    "p83f5",
+    "p83f6",
+    "p83f7",
+    "p83f8",
+    "p83f9",
+    "p83f10",
+    "p83f11",
+    "p83f12",
+    "p83f13",
+    "p83x1",
+    "p85f1",
+    "p87f1",
+    "p87f2",
+    "p87f3",
+    "p87x1",
+    "p88f1",
+    "p88x1",
+    "p90f1",
+    "p91f1",
+    "p93f1",
+    "p94f1",
+    "p95f1",
+    "p96f1",
+    "p96f2",
+    "p96f3",
+    "p97f1",
+    "p99f1",
+    "p99f2",
+    "p101x1",
+    "p104f1",
+    "p104x1",
+    "p104x2",
+    "p104x3",
+    "p104x4",
+    "p104x5",
+    "p104x6",
+    "p104x7",
+    "p104x8",
+    "p104x9",
+    "p104x10",
+    "p104x11",
+    "p104x12",
+    "p105f1",
+    "p105x1",
+    "p105x2",
+    "p105x3",
+    "p105x4",
+    "p105x5",
+    "p105x6",
+    "p105x7",
+    "p105x8",
+    "p105x9",
+    "p105x10",
+    "p105x11",
+    "p105x12",
+    "p107f1",
+    "p107x1",
+    "p107x2",
+    "p108f1",
+    "p110f1",
+    "p110f2",
+    "p110f3",
+    "p110f4",
+    "p110f5",
+    "p110x1",
+    "p113f1",
+    "p117x1",
+    "p118f1",
+    "p118x1",
+    "p125x1",
+    "p129f1",
+    "p131f1",
+    "p151f1",
+    "p151f2",
+    "p152f1",
+    "p152f2",
+    "p154f1",
+    "p153f1",
+    "p153f2",
+    "p153x1",
+    "p156x1",
+    "p173f1",
+    "p174f1",
+    "p177f1",
+    "p182f1",
+    "dispute",
+    "p186f1",
+    "p187f1",
+    "p193f1",
+    "p193f2",
+    "p193f3",
+    "p195f1",
+    "p200i1",
+    "p200i2",
+    "p201i1",
+    "p201i2",
+    "p202i1",
+    "p202i2",
+    "p203f00",
+    "p203f01",
+    "p203f02",
+    "p203f10",
+    "p203f11",
+    "p203f12",
+    "p213i1",
+    "p213i2",
+    "p214i1",
+    "p214i2",
+    "p215i1",
+    "p215i2",
+    "p216f00",
+    "p216f01",
+    "p216f02",
+    "p216f10",
+    "p216f11",
+    "p216f12",
+    "p207i1",
+    "p208i1",
+    "inventory2c1",
+    "inventory2c2",
+    "inventory2c3",
+    "inventory2c4",
+    "inventory2c5",
+    "inventory3c1",
+    "inventory3c2",
+    "inventory3c3",
+    "inventory3c4",
+    "inventory3c5",
+    "inventory4c1",
+    "inventory4c2",
+    "inventory4c3",
+    "inventory4c4",
+    "inventory4c5",
+    "inventory5c1",
+    "inventory5c2",
+    "inventory5c3",
+    "inventory5c4",
+    "inventory5c5",
+    "inventory6c1",
+    "inventory6c2",
+    "inventory6c3",
+    "inventory6c4",
+    "inventory6c5",
+    "inventory7c1",
+    "inventory7c2",
+    "inventory7c3",
+    "inventory7c4",
+    "inventory7c5",
+    "inventory8c1",
+    "inventory8c2",
+    "inventory8c3",
+    "inventory8c4",
+    "inventory8c5",
+    "inventory9c1",
+    "inventory9c2",
+    "inventory9c3",
+    "inventory9c4",
+    "inventory9c5",
+    "inventory10c1",
+    "inventory10c2",
+    "inventory10c3",
+    "inventory10c4",
+    "inventory10c5",
+    "inventory11c1",
+    "inventory11c2",
+    "inventory11c3",
+    "inventory11c4",
+    "inventory11c5",
+    "inventory12c1",
+    "inventory12c2",
+    "inventory12c3",
+    "inventory12c4",
+    "inventory12c5",
+    "inventory13c1",
+    "inventory13c2",
+    "inventory13c3",
+    "inventory13c4",
+    "inventory13c5",
+    "inventory14c1",
+    "inventory14c2",
+    "inventory14c3",
+    "inventory14c4",
+    "inventory14c5",
+    "inventory15c1",
+    "inventory15c2",
+    "inventory15c3",
+    "inventory15c4",
+    "inventory15c5",
+    "inventory18c1",
+    "inventory18c2",
+    "inventory18c3",
+    "inventory18c4",
+    "inventory18c5",
+    "inventory19c1",
+    "inventory19c2",
+    "inventory19c3",
+    "inventory19c4",
+    "inventory19c5",
+    "inventory20c1",
+    "inventory20c2",
+    "inventory20c3",
+    "inventory20c4",
+    "inventory20c5",
+    "inventory21c1",
+    "inventory21c2",
+    "inventory21c3",
+    "inventory21c4",
+    "inventory21c5",
+    "inventory22c1",
+    "inventory22c2",
+    "inventory22c3",
+    "inventory22c4",
+    "inventory22c5",
+    "inventory23c1",
+    "inventory23c2",
+    "inventory23c3",
+    "inventory23c4",
+    "inventory23c5",
+    "inventory24c1",
+    "inventory24c2",
+    "inventory24c3",
+    "inventory24c4",
+    "inventory24c5",
+    "inventory25c1",
+    "inventory25c2",
+    "inventory25c3",
+    "inventory25c4",
+    "inventory25c5",
+    "inventory26c1",
+    "inventory26c2",
+    "inventory26c3",
+    "inventory26c4",
+    "inventory26c5",
+    "inventory27c1",
+    "inventory27c2",
+    "inventory27c3",
+    "inventory27c4",
+    "inventory27c5",
+    "inventory28c1",
+    "inventory28c2",
+    "inventory28c3",
+    "inventory28c4",
+    "inventory28c5",
+    "inventory31c1",
+    "inventory31c2",
+    "inventory31c3",
+    "inventory31c4",
+    "inventory31c5",
+    "inventory32c1",
+    "inventory32c2",
+    "inventory32c3",
+    "inventory32c4",
+    "inventory32c5",
+    "inventory33c1",
+    "inventory33c2",
+    "inventory33c3",
+    "inventory33c4",
+    "inventory33c5",
+    "inventory34c1",
+    "inventory34c2",
+    "inventory34c3",
+    "inventory34c4",
+    "inventory34c5",
+    "inventory35c1",
+    "inventory35c2",
+    "inventory35c3",
+    "inventory35c4",
+    "inventory35c5",
+    "inventory36c1",
+    "inventory36c2",
+    "inventory36c3",
+    "inventory36c4",
+    "inventory36c5",
+    "inventory37c1",
+    "inventory37c2",
+    "inventory37c3",
+    "inventory37c4",
+    "inventory37c5",
+    "inventory38c1",
+    "inventory38c2",
+    "inventory38c3",
+    "inventory38c4",
+    "inventory38c5",
+    "inventory39c1",
+    "inventory39c2",
+    "inventory39c3",
+    "inventory39c4",
+    "inventory39c5",
+    "inventory40c1",
+    "inventory40c2",
+    "inventory40c3",
+    "inventory40c4",
+    "inventory40c5",
+    "inventory41c1",
+    "inventory41c2",
+    "inventory41c3",
+    "inventory41c4",
+    "inventory41c5",
+    "inventory42c1",
+    "inventory42c2",
+    "inventory42c3",
+    "inventory42c4",
+    "inventory42c5",
+    "inventory43c1",
+    "inventory43c2",
+    "inventory43c3",
+    "inventory43c4",
+    "inventory43c5",
+    "inventory44c1",
+    "inventory44c2",
+    "inventory44c3",
+    "inventory44c4",
+    "inventory44c5",
+    "inventory45c1",
+    "inventory45c2",
+    "inventory45c3",
+    "inventory45c4",
+    "inventory45c5",
+    "inventory48c1",
+    "inventory48c2",
+    "inventory48c3",
+    "inventory48c4",
+    "inventory48c5",
+    "inventory49c1",
+    "inventory49c2",
+    "inventory49c3",
+    "inventory49c4",
+    "inventory49c5",
+    "inventory50c1",
+    "inventory50c2",
+    "inventory50c3",
+    "inventory50c4",
+    "inventory50c5",
+    "inventory51c1",
+    "inventory51c2",
+    "inventory51c3",
+    "inventory51c4",
+    "inventory51c5",
+    "inventory52c1",
+    "inventory52c2",
+    "inventory52c3",
+    "inventory52c4",
+    "inventory52c5",
+    "inventory53c1",
+    "inventory53c2",
+    "inventory53c3",
+    "inventory53c4",
+    "inventory53c5",
+    "inventory54c1",
+    "inventory54c2",
+    "inventory54c3",
+    "inventory54c4",
+    "inventory54c5",
+    "inventory55c1",
+    "inventory55c2",
+    "inventory55c3",
+    "inventory55c4",
+    "inventory55c5",
+    "inventory56c1",
+    "inventory56c2",
+    "inventory56c3",
+    "inventory56c4",
+    "inventory56c5",
+    "inventory59c1",
+    "inventory59c2",
+    "inventory59c3",
+    "inventory59c4",
+    "inventory59c5",
+    "inventory60c1",
+    "inventory60c2",
+    "inventory60c3",
+    "inventory60c4",
+    "inventory60c5",
+    "inventory61c1",
+    "inventory61c2",
+    "inventory61c3",
+    "inventory61c4",
+    "inventory61c5",
+    "inventory62c1",
+    "inventory62c2",
+    "inventory62c3",
+    "inventory62c4",
+    "inventory62c5",
+    "inventory63c1",
+    "inventory63c2",
+    "inventory63c3",
+    "inventory63c4",
+    "inventory63c5",
+    "inventory64c1",
+    "inventory64c2",
+    "inventory64c3",
+    "inventory64c4",
+    "inventory64c5",
+    "inventory65c1",
+    "inventory65c2",
+    "inventory65c3",
+    "inventory65c4",
+    "inventory65c5",
+    "inventory66c1",
+    "inventory66c2",
+    "inventory66c3",
+    "inventory66c4",
+    "inventory66c5",
+    "inventory67c1",
+    "inventory67c2",
+    "inventory67c3",
+    "inventory67c4",
+    "inventory67c5",
+    "inventory70c1",
+    "inventory70c2",
+    "inventory70c3",
+    "inventory70c4",
+    "inventory70c5",
+    "inventory71c1",
+    "inventory71c2",
+    "inventory71c3",
+    "inventory71c4",
+    "inventory71c5",
+    "inventory72c1",
+    "inventory72c2",
+    "inventory72c3",
+    "inventory72c4",
+    "inventory72c5",
+    "inventory73c1",
+    "inventory73c2",
+    "inventory73c3",
+    "inventory73c4",
+    "inventory73c5",
+    "inventory74c1",
+    "inventory74c2",
+    "inventory74c3",
+    "inventory74c4",
+    "inventory74c5",
+    "inventory75c1",
+    "inventory75c2",
+    "inventory75c3",
+    "inventory75c4",
+    "inventory75c5",
+    "inventory76c1",
+    "inventory76c2",
+    "inventory76c3",
+    "inventory76c4",
+    "inventory76c5",
+    "inventory79c0",
+    "inventory79c1",
+    "inventory79c2",
+    "inventory79c3",
+    "inventory79c4",
+    "inventory79c5",
+    "inventory80c0",
+    "inventory80c1",
+    "inventory80c2",
+    "inventory80c3",
+    "inventory80c4",
+    "inventory80c5",
+    "inventory81c0",
+    "inventory81c1",
+    "inventory81c2",
+    "inventory81c3",
+    "inventory81c4",
+    "inventory81c5",
+    "inventory82c0",
+    "inventory82c1",
+    "inventory82c2",
+    "inventory82c3",
+    "inventory82c4",
+    "inventory82c5",
+    "inventory83c0",
+    "inventory83c1",
+    "inventory83c2",
+    "inventory83c3",
+    "inventory83c4",
+    "inventory83c5"
+  ],
+  "layout": {
+    "title": "城镇房屋租赁合同",
+    "headings": {
+      "p46f1": "甲方姓名或名称",
+      "p47f1": "其他证件类型",
+      "p47x1": "证件类型",
+      "p48f1": "证件号码",
+      "p49f1": "住所地",
+      "p50f1": "法定代表人",
+      "p50f2": "委托代理人",
+      "p51f1": "联系人",
+      "p51f2": "联系电话",
+      "p52f1": "联系地址",
+      "p53f1": "邮政编码",
+      "p53f2": "电子邮箱",
+      "p57f1": "乙方姓名或名称",
+      "p58f1": "其他证件类型",
+      "p58x1": "证件类型",
+      "p59f1": "证件号码",
+      "p60f1": "住所地",
+      "p61f1": "法定代表人",
+      "p61f2": "委托代理人",
+      "p62f1": "联系人",
+      "p62f2": "联系电话",
+      "p63f1": "联系地址",
+      "p64f1": "邮政编码",
+      "p64f2": "电子邮箱",
+      "p69f1": "房屋地址",
+      "p70f1": "房屋所有权人",
+      "p70f2": "其他出租身份",
+      "p70f3": "其他权属证明",
+      "p70f4": "权属证明编号",
+      "p70x1": "甲方的出租身份",
+      "p70x2": "权属证明",
+      "p71f1": "建筑面积（平方米）",
+      "p71f2": "抵押权人",
+      "p71x1": "是否设定抵押权",
+      "p72f1": "室数",
+      "p72f2": "厅数",
+      "p72f3": "卫数",
+      "p72f4": "厨数",
+      "p72f5": "朝向",
+      "p72f6": "其他装修情况",
+      "p72x1": "装修情况",
+      "p73f1": "车库或车位位置",
+      "p73x1": "是否配套车库或车位",
+      "p73x2": "是否一并出租",
+      "p74f1": "其他房屋状况",
+      "p76f1": "租赁用途",
+      "p78x1": "是否同意转租",
+      "p81f1": "其他解除条件",
+      "p81x1": "发现擅自转租后的解除条件",
+      "p83f1": "租赁起始年",
+      "p83f2": "租赁起始月",
+      "p83f3": "租赁起始日",
+      "p83f4": "租赁结束年",
+      "p83f5": "租赁结束月",
+      "p83f6": "租赁结束日",
+      "p83f7": "免租天数",
+      "p83f8": "免租起始年",
+      "p83f9": "免租起始月",
+      "p83f10": "免租起始日",
+      "p83f11": "免租结束年",
+      "p83f12": "免租结束月",
+      "p83f13": "免租结束日",
+      "p83x1": "是否有免租期",
+      "p85f1": "提前通知续租的天数",
+      "p87f1": "月租金（元）",
+      "p87f2": "月租金大写",
+      "p87f3": "税费",
+      "p87x1": "租金是否含税费",
+      "p88f1": "其他支付周期",
+      "p88x1": "支付周期",
+      "p90f1": "首期租金支付时间",
+      "p91f1": "剩余每期租金支付时间",
+      "p93f1": "账户户名",
+      "p94f1": "银行账号",
+      "p95f1": "开户行",
+      "p96f1": "车位月租金（元）",
+      "p96f2": "车位租金大写",
+      "p96f3": "车位租金支付时间",
+      "p97f1": "逾期付款解除期限（天）",
+      "p99f1": "押金（元）",
+      "p99f2": "押金大写",
+      "p101x1": "押金是否计息",
+      "p104f1": "其他费用说明",
+      "p104x1": "物业费",
+      "p104x2": "水费",
+      "p104x3": "电费",
+      "p104x4": "电话费",
+      "p104x5": "电视收视费",
+      "p104x6": "网络使用费",
+      "p104x7": "供暖费",
+      "p104x8": "燃气费",
+      "p104x9": "停车管理费",
+      "p104x10": "卫生费",
+      "p104x11": "公共部位电费",
+      "p104x12": "其他",
+      "p105f1": "其他费用说明",
+      "p105x1": "物业费",
+      "p105x2": "水费",
+      "p105x3": "电费",
+      "p105x4": "电话费",
+      "p105x5": "电视收视费",
+      "p105x6": "网络使用费",
+      "p105x7": "供暖费",
+      "p105x8": "燃气费",
+      "p105x9": "停车管理费",
+      "p105x10": "卫生费",
+      "p105x11": "公共部位电费",
+      "p105x12": "其他",
+      "p107f1": "催告后仍未缴纳的期限（天）",
+      "p107x1": "乙方自行缴纳并从租金抵扣",
+      "p107x2": "乙方向甲方催告",
+      "p108f1": "押金补足期限（天）",
+      "p110f1": "交付年",
+      "p110f2": "交付月",
+      "p110f3": "交付日",
+      "p110f4": "其他交付时间",
+      "p110f5": "迟延交房解除期限（日）",
+      "p110x1": "交付时间",
+      "p113f1": "逾期返还违约金标准",
+      "p117x1": "是否同意装修",
+      "p118f1": "装修其他处理方式",
+      "p118x1": "到期装修处理方式",
+      "p125x1": "乙方能否自行维修",
+      "p129f1": "房屋出售提前通知期限（日）",
+      "p131f1": "其他保密信息",
+      "p151f1": "提前收房或退租的提前通知期限（日）",
+      "p151f2": "提前收房或退租的违约金标准",
+      "p152f1": "甲方迟延交付标准",
+      "p152f2": "甲方迟延返还押金或租金标准",
+      "p154f1": "乙方逾期支付租金、押金或费用标准",
+      "p153f1": "乙方迟延返还责任标准",
+      "p153f2": "乙方迟延返还且未付租金期限（月）",
+      "p153x1": "甲方能否自行收房并处置物品",
+      "p156x1": "损失赔偿额是否包括约定期限的租金",
+      "p173f1": "恢复原状期限（日）",
+      "p174f1": "其他终止情形",
+      "p177f1": "提供证明材料期限（日）",
+      "p182f1": "书面通知联系方式变更期限（日）",
+      "dispute": "争议解决方式",
+      "p186f1": "人民法院",
+      "p187f1": "仲裁委员会",
+      "p193f1": "总份数",
+      "p193f2": "甲方持有份数",
+      "p193f3": "乙方持有份数",
+      "p195f1": "其他约定事项",
+      "p200i1": "甲方签署人",
+      "p200i2": "乙方签署人",
+      "p201i1": "甲方法定代表人",
+      "p201i2": "乙方法定代表人",
+      "p202i1": "甲方委托代理人",
+      "p202i2": "乙方委托代理人",
+      "p203f00": "甲方签署年",
+      "p203f01": "甲方签署月",
+      "p203f02": "甲方签署日",
+      "p203f10": "乙方签署年",
+      "p203f11": "乙方签署月",
+      "p203f12": "乙方签署日",
+      "p213i1": "甲方签署人",
+      "p213i2": "乙方签署人",
+      "p214i1": "甲方法定代表人",
+      "p214i2": "乙方法定代表人",
+      "p215i1": "甲方委托代理人",
+      "p215i2": "乙方委托代理人",
+      "p216f00": "甲方签署年",
+      "p216f01": "甲方签署月",
+      "p216f02": "甲方签署日",
+      "p216f10": "乙方签署年",
+      "p216f11": "乙方签署月",
+      "p216f12": "乙方签署日",
+      "p207i1": "交割房屋坐落",
+      "p208i1": "交割房屋权属证号",
+      "inventory2c1": "冷水 · 现底数",
+      "inventory2c2": "冷水 · 已结至",
+      "inventory2c3": "冷水 · 单价",
+      "inventory2c4": "冷水 · 余额",
+      "inventory2c5": "冷水 · 备注",
+      "inventory3c1": "中水 · 现底数",
+      "inventory3c2": "中水 · 已结至",
+      "inventory3c3": "中水 · 单价",
+      "inventory3c4": "中水 · 余额",
+      "inventory3c5": "中水 · 备注",
+      "inventory4c1": "热水 · 现底数",
+      "inventory4c2": "热水 · 已结至",
+      "inventory4c3": "热水 · 单价",
+      "inventory4c4": "热水 · 余额",
+      "inventory4c5": "热水 · 备注",
+      "inventory5c1": "电 · 现底数",
+      "inventory5c2": "电 · 已结至",
+      "inventory5c3": "电 · 单价",
+      "inventory5c4": "电 · 余额",
+      "inventory5c5": "电 · 备注",
+      "inventory6c1": "暖气 · 现底数",
+      "inventory6c2": "暖气 · 已结至",
+      "inventory6c3": "暖气 · 单价",
+      "inventory6c4": "暖气 · 余额",
+      "inventory6c5": "暖气 · 备注",
+      "inventory7c1": "燃气 · 现底数",
+      "inventory7c2": "燃气 · 已结至",
+      "inventory7c3": "燃气 · 单价",
+      "inventory7c4": "燃气 · 余额",
+      "inventory7c5": "燃气 · 备注",
+      "inventory8c1": "卫生费 · 现底数",
+      "inventory8c2": "卫生费 · 已结至",
+      "inventory8c3": "卫生费 · 单价",
+      "inventory8c4": "卫生费 · 余额",
+      "inventory8c5": "卫生费 · 备注",
+      "inventory9c1": "共用电费 · 现底数",
+      "inventory9c2": "共用电费 · 已结至",
+      "inventory9c3": "共用电费 · 单价",
+      "inventory9c4": "共用电费 · 余额",
+      "inventory9c5": "共用电费 · 备注",
+      "inventory10c1": "网费 · 现底数",
+      "inventory10c2": "网费 · 已结至",
+      "inventory10c3": "网费 · 单价",
+      "inventory10c4": "网费 · 余额",
+      "inventory10c5": "网费 · 备注",
+      "inventory11c1": "电视费 · 现底数",
+      "inventory11c2": "电视费 · 已结至",
+      "inventory11c3": "电视费 · 单价",
+      "inventory11c4": "电视费 · 余额",
+      "inventory11c5": "电视费 · 备注",
+      "inventory12c1": "电话费 · 现底数",
+      "inventory12c2": "电话费 · 已结至",
+      "inventory12c3": "电话费 · 单价",
+      "inventory12c4": "电话费 · 余额",
+      "inventory12c5": "电话费 · 备注",
+      "inventory13c1": "物业费 · 现底数",
+      "inventory13c2": "物业费 · 已结至",
+      "inventory13c3": "物业费 · 单价",
+      "inventory13c4": "物业费 · 余额",
+      "inventory13c5": "物业费 · 备注",
+      "inventory14c1": "停车费 · 现底数",
+      "inventory14c2": "停车费 · 已结至",
+      "inventory14c3": "停车费 · 单价",
+      "inventory14c4": "停车费 · 余额",
+      "inventory14c5": "停车费 · 备注",
+      "inventory15c1": "其他 · 现底数",
+      "inventory15c2": "其他 · 已结至",
+      "inventory15c3": "其他 · 单价",
+      "inventory15c4": "其他 · 余额",
+      "inventory15c5": "其他 · 备注",
+      "inventory18c1": "床 · 品牌",
+      "inventory18c2": "床 · 数量",
+      "inventory18c3": "床 · 物品所属",
+      "inventory18c4": "床 · 物品状态",
+      "inventory18c5": "床 · 备注",
+      "inventory19c1": "床垫 · 品牌",
+      "inventory19c2": "床垫 · 数量",
+      "inventory19c3": "床垫 · 物品所属",
+      "inventory19c4": "床垫 · 物品状态",
+      "inventory19c5": "床垫 · 备注",
+      "inventory20c1": "床头柜 · 品牌",
+      "inventory20c2": "床头柜 · 数量",
+      "inventory20c3": "床头柜 · 物品所属",
+      "inventory20c4": "床头柜 · 物品状态",
+      "inventory20c5": "床头柜 · 备注",
+      "inventory21c1": "书桌 · 品牌",
+      "inventory21c2": "书桌 · 数量",
+      "inventory21c3": "书桌 · 物品所属",
+      "inventory21c4": "书桌 · 物品状态",
+      "inventory21c5": "书桌 · 备注",
+      "inventory22c1": "电脑桌 · 品牌",
+      "inventory22c2": "电脑桌 · 数量",
+      "inventory22c3": "电脑桌 · 物品所属",
+      "inventory22c4": "电脑桌 · 物品状态",
+      "inventory22c5": "电脑桌 · 备注",
+      "inventory23c1": "空调 · 品牌",
+      "inventory23c2": "空调 · 数量",
+      "inventory23c3": "空调 · 物品所属",
+      "inventory23c4": "空调 · 物品状态",
+      "inventory23c5": "空调 · 备注",
+      "inventory24c1": "衣柜 · 品牌",
+      "inventory24c2": "衣柜 · 数量",
+      "inventory24c3": "衣柜 · 物品所属",
+      "inventory24c4": "衣柜 · 物品状态",
+      "inventory24c5": "衣柜 · 备注",
+      "inventory25c1": "地板 · 品牌",
+      "inventory25c2": "地板 · 数量",
+      "inventory25c3": "地板 · 物品所属",
+      "inventory25c4": "地板 · 物品状态",
+      "inventory25c5": "地板 · 备注",
+      "inventory26c1": "窗户 · 品牌",
+      "inventory26c2": "窗户 · 数量",
+      "inventory26c3": "窗户 · 物品所属",
+      "inventory26c4": "窗户 · 物品状态",
+      "inventory26c5": "窗户 · 备注",
+      "inventory27c1": "阳台 · 品牌",
+      "inventory27c2": "阳台 · 数量",
+      "inventory27c3": "阳台 · 物品所属",
+      "inventory27c4": "阳台 · 物品状态",
+      "inventory27c5": "阳台 · 备注",
+      "inventory28c1": "其他 · 品牌",
+      "inventory28c2": "其他 · 数量",
+      "inventory28c3": "其他 · 物品所属",
+      "inventory28c4": "其他 · 物品状态",
+      "inventory28c5": "其他 · 备注",
+      "inventory31c1": "电视机 · 品牌",
+      "inventory31c2": "电视机 · 数量",
+      "inventory31c3": "电视机 · 物品所属",
+      "inventory31c4": "电视机 · 物品状态",
+      "inventory31c5": "电视机 · 备注",
+      "inventory32c1": "数字机顶盒 · 品牌",
+      "inventory32c2": "数字机顶盒 · 数量",
+      "inventory32c3": "数字机顶盒 · 物品所属",
+      "inventory32c4": "数字机顶盒 · 物品状态",
+      "inventory32c5": "数字机顶盒 · 备注",
+      "inventory33c1": "光猫 · 品牌",
+      "inventory33c2": "光猫 · 数量",
+      "inventory33c3": "光猫 · 物品所属",
+      "inventory33c4": "光猫 · 物品状态",
+      "inventory33c5": "光猫 · 备注",
+      "inventory34c1": "穿衣镜 · 品牌",
+      "inventory34c2": "穿衣镜 · 数量",
+      "inventory34c3": "穿衣镜 · 物品所属",
+      "inventory34c4": "穿衣镜 · 物品状态",
+      "inventory34c5": "穿衣镜 · 备注",
+      "inventory35c1": "空调 · 品牌",
+      "inventory35c2": "空调 · 数量",
+      "inventory35c3": "空调 · 物品所属",
+      "inventory35c4": "空调 · 物品状态",
+      "inventory35c5": "空调 · 备注",
+      "inventory36c1": "沙发 · 品牌",
+      "inventory36c2": "沙发 · 数量",
+      "inventory36c3": "沙发 · 物品所属",
+      "inventory36c4": "沙发 · 物品状态",
+      "inventory36c5": "沙发 · 备注",
+      "inventory37c1": "茶几 · 品牌",
+      "inventory37c2": "茶几 · 数量",
+      "inventory37c3": "茶几 · 物品所属",
+      "inventory37c4": "茶几 · 物品状态",
+      "inventory37c5": "茶几 · 备注",
+      "inventory38c1": "桌椅 · 品牌",
+      "inventory38c2": "桌椅 · 数量",
+      "inventory38c3": "桌椅 · 物品所属",
+      "inventory38c4": "桌椅 · 物品状态",
+      "inventory38c5": "桌椅 · 备注",
+      "inventory39c1": "餐具 · 品牌",
+      "inventory39c2": "餐具 · 数量",
+      "inventory39c3": "餐具 · 物品所属",
+      "inventory39c4": "餐具 · 物品状态",
+      "inventory39c5": "餐具 · 备注",
+      "inventory40c1": "鞋柜 · 品牌",
+      "inventory40c2": "鞋柜 · 数量",
+      "inventory40c3": "鞋柜 · 物品所属",
+      "inventory40c4": "鞋柜 · 物品状态",
+      "inventory40c5": "鞋柜 · 备注",
+      "inventory41c1": "防盗门 · 品牌",
+      "inventory41c2": "防盗门 · 数量",
+      "inventory41c3": "防盗门 · 物品所属",
+      "inventory41c4": "防盗门 · 物品状态",
+      "inventory41c5": "防盗门 · 备注",
+      "inventory42c1": "地板 · 品牌",
+      "inventory42c2": "地板 · 数量",
+      "inventory42c3": "地板 · 物品所属",
+      "inventory42c4": "地板 · 物品状态",
+      "inventory42c5": "地板 · 备注",
+      "inventory43c1": "窗户 · 品牌",
+      "inventory43c2": "窗户 · 数量",
+      "inventory43c3": "窗户 · 物品所属",
+      "inventory43c4": "窗户 · 物品状态",
+      "inventory43c5": "窗户 · 备注",
+      "inventory44c1": "阳台 · 品牌",
+      "inventory44c2": "阳台 · 数量",
+      "inventory44c3": "阳台 · 物品所属",
+      "inventory44c4": "阳台 · 物品状态",
+      "inventory44c5": "阳台 · 备注",
+      "inventory45c1": "其他 · 品牌",
+      "inventory45c2": "其他 · 数量",
+      "inventory45c3": "其他 · 物品所属",
+      "inventory45c4": "其他 · 物品状态",
+      "inventory45c5": "其他 · 备注",
+      "inventory48c1": "冰箱 · 品牌",
+      "inventory48c2": "冰箱 · 数量",
+      "inventory48c3": "冰箱 · 物品所属",
+      "inventory48c4": "冰箱 · 物品状态",
+      "inventory48c5": "冰箱 · 备注",
+      "inventory49c1": "燃气灶 · 品牌",
+      "inventory49c2": "燃气灶 · 数量",
+      "inventory49c3": "燃气灶 · 物品所属",
+      "inventory49c4": "燃气灶 · 物品状态",
+      "inventory49c5": "燃气灶 · 备注",
+      "inventory50c1": "抽油烟机 · 品牌",
+      "inventory50c2": "抽油烟机 · 数量",
+      "inventory50c3": "抽油烟机 · 物品所属",
+      "inventory50c4": "抽油烟机 · 物品状态",
+      "inventory50c5": "抽油烟机 · 备注",
+      "inventory51c1": "燃气热水器 · 品牌",
+      "inventory51c2": "燃气热水器 · 数量",
+      "inventory51c3": "燃气热水器 · 物品所属",
+      "inventory51c4": "燃气热水器 · 物品状态",
+      "inventory51c5": "燃气热水器 · 备注",
+      "inventory52c1": "微波炉 · 品牌",
+      "inventory52c2": "微波炉 · 数量",
+      "inventory52c3": "微波炉 · 物品所属",
+      "inventory52c4": "微波炉 · 物品状态",
+      "inventory52c5": "微波炉 · 备注",
+      "inventory53c1": "地板 · 品牌",
+      "inventory53c2": "地板 · 数量",
+      "inventory53c3": "地板 · 物品所属",
+      "inventory53c4": "地板 · 物品状态",
+      "inventory53c5": "地板 · 备注",
+      "inventory54c1": "窗户 · 品牌",
+      "inventory54c2": "窗户 · 数量",
+      "inventory54c3": "窗户 · 物品所属",
+      "inventory54c4": "窗户 · 物品状态",
+      "inventory54c5": "窗户 · 备注",
+      "inventory55c1": "水龙头 · 品牌",
+      "inventory55c2": "水龙头 · 数量",
+      "inventory55c3": "水龙头 · 物品所属",
+      "inventory55c4": "水龙头 · 物品状态",
+      "inventory55c5": "水龙头 · 备注",
+      "inventory56c1": "其他 · 品牌",
+      "inventory56c2": "其他 · 数量",
+      "inventory56c3": "其他 · 物品所属",
+      "inventory56c4": "其他 · 物品状态",
+      "inventory56c5": "其他 · 备注",
+      "inventory59c1": "马桶 · 品牌",
+      "inventory59c2": "马桶 · 数量",
+      "inventory59c3": "马桶 · 物品所属",
+      "inventory59c4": "马桶 · 物品状态",
+      "inventory59c5": "马桶 · 备注",
+      "inventory60c1": "洗衣机 · 品牌",
+      "inventory60c2": "洗衣机 · 数量",
+      "inventory60c3": "洗衣机 · 物品所属",
+      "inventory60c4": "洗衣机 · 物品状态",
+      "inventory60c5": "洗衣机 · 备注",
+      "inventory61c1": "浴霸 · 品牌",
+      "inventory61c2": "浴霸 · 数量",
+      "inventory61c3": "浴霸 · 物品所属",
+      "inventory61c4": "浴霸 · 物品状态",
+      "inventory61c5": "浴霸 · 备注",
+      "inventory62c1": "热水器 · 品牌",
+      "inventory62c2": "热水器 · 数量",
+      "inventory62c3": "热水器 · 物品所属",
+      "inventory62c4": "热水器 · 物品状态",
+      "inventory62c5": "热水器 · 备注",
+      "inventory63c1": "淋浴器 · 品牌",
+      "inventory63c2": "淋浴器 · 数量",
+      "inventory63c3": "淋浴器 · 物品所属",
+      "inventory63c4": "淋浴器 · 物品状态",
+      "inventory63c5": "淋浴器 · 备注",
+      "inventory64c1": "地板 · 品牌",
+      "inventory64c2": "地板 · 数量",
+      "inventory64c3": "地板 · 物品所属",
+      "inventory64c4": "地板 · 物品状态",
+      "inventory64c5": "地板 · 备注",
+      "inventory65c1": "窗户 · 品牌",
+      "inventory65c2": "窗户 · 数量",
+      "inventory65c3": "窗户 · 物品所属",
+      "inventory65c4": "窗户 · 物品状态",
+      "inventory65c5": "窗户 · 备注",
+      "inventory66c1": "水龙头 · 品牌",
+      "inventory66c2": "水龙头 · 数量",
+      "inventory66c3": "水龙头 · 物品所属",
+      "inventory66c4": "水龙头 · 物品状态",
+      "inventory66c5": "水龙头 · 备注",
+      "inventory67c1": "其他 · 品牌",
+      "inventory67c2": "其他 · 数量",
+      "inventory67c3": "其他 · 物品所属",
+      "inventory67c4": "其他 · 物品状态",
+      "inventory67c5": "其他 · 备注",
+      "inventory70c1": "电视遥控器 · 品牌",
+      "inventory70c2": "电视遥控器 · 数量",
+      "inventory70c3": "电视遥控器 · 物品所属",
+      "inventory70c4": "电视遥控器 · 物品状态",
+      "inventory70c5": "电视遥控器 · 备注",
+      "inventory71c1": "机顶盒遥控器 · 品牌",
+      "inventory71c2": "机顶盒遥控器 · 数量",
+      "inventory71c3": "机顶盒遥控器 · 物品所属",
+      "inventory71c4": "机顶盒遥控器 · 物品状态",
+      "inventory71c5": "机顶盒遥控器 · 备注",
+      "inventory72c1": "空调遥控器 · 品牌",
+      "inventory72c2": "空调遥控器 · 数量",
+      "inventory72c3": "空调遥控器 · 物品所属",
+      "inventory72c4": "空调遥控器 · 物品状态",
+      "inventory72c5": "空调遥控器 · 备注",
+      "inventory73c1": "电卡 · 品牌",
+      "inventory73c2": "电卡 · 数量",
+      "inventory73c3": "电卡 · 物品所属",
+      "inventory73c4": "电卡 · 物品状态",
+      "inventory73c5": "电卡 · 备注",
+      "inventory74c1": "燃气卡 · 品牌",
+      "inventory74c2": "燃气卡 · 数量",
+      "inventory74c3": "燃气卡 · 物品所属",
+      "inventory74c4": "燃气卡 · 物品状态",
+      "inventory74c5": "燃气卡 · 备注",
+      "inventory75c1": "防盗门钥匙 · 品牌",
+      "inventory75c2": "防盗门钥匙 · 数量",
+      "inventory75c3": "防盗门钥匙 · 物品所属",
+      "inventory75c4": "防盗门钥匙 · 物品状态",
+      "inventory75c5": "防盗门钥匙 · 备注",
+      "inventory76c1": "其他 · 品牌",
+      "inventory76c2": "其他 · 数量",
+      "inventory76c3": "其他 · 物品所属",
+      "inventory76c4": "其他 · 物品状态",
+      "inventory76c5": "其他 · 备注",
+      "inventory79c0": "第 1 项 · 项目",
+      "inventory79c1": "第 1 项 · 品牌",
+      "inventory79c2": "第 1 项 · 数量",
+      "inventory79c3": "第 1 项 · 物品所属",
+      "inventory79c4": "第 1 项 · 物品状态",
+      "inventory79c5": "第 1 项 · 备注",
+      "inventory80c0": "第 2 项 · 项目",
+      "inventory80c1": "第 2 项 · 品牌",
+      "inventory80c2": "第 2 项 · 数量",
+      "inventory80c3": "第 2 项 · 物品所属",
+      "inventory80c4": "第 2 项 · 物品状态",
+      "inventory80c5": "第 2 项 · 备注",
+      "inventory81c0": "第 3 项 · 项目",
+      "inventory81c1": "第 3 项 · 品牌",
+      "inventory81c2": "第 3 项 · 数量",
+      "inventory81c3": "第 3 项 · 物品所属",
+      "inventory81c4": "第 3 项 · 物品状态",
+      "inventory81c5": "第 3 项 · 备注",
+      "inventory82c0": "第 4 项 · 项目",
+      "inventory82c1": "第 4 项 · 品牌",
+      "inventory82c2": "第 4 项 · 数量",
+      "inventory82c3": "第 4 项 · 物品所属",
+      "inventory82c4": "第 4 项 · 物品状态",
+      "inventory82c5": "第 4 项 · 备注",
+      "inventory83c0": "第 5 项 · 项目",
+      "inventory83c1": "第 5 项 · 品牌",
+      "inventory83c2": "第 5 项 · 数量",
+      "inventory83c3": "第 5 项 · 物品所属",
+      "inventory83c4": "第 5 项 · 物品状态",
+      "inventory83c5": "第 5 项 · 备注"
+    },
+    "narrativeSection": "p195f1",
+    "contractDocxSha256": "f53a984d14308f096295e97552741e04a73aefbc076803e221890b0b229c2ef5",
+    "originalContract": true
+  }
+}

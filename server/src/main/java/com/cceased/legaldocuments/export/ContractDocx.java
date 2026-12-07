@@ -20,12 +20,33 @@ public final class ContractDocx {
                 .map(key -> new DocxRenderer.Section(key, layout.headings().get(key))).toList();
         var blanks = new LinkedHashMap<String, String>();
         configuration.sections().forEach(key -> blanks.put(key, ""));
-        render(layout.contractDocxSha256(), new DocxRenderer.Layout(layout.title(), sections),
+        render(layout.contractDocxSha256(), Boolean.TRUE.equals(layout.originalContract()),
+                new DocxRenderer.Layout(layout.title(), sections),
                 new DocxRenderer.VersionContent("publication-check", blanks));
     }
 
-    static byte[] render(String digest, DocxRenderer.Layout layout, DocxRenderer.VersionContent content)
-            throws IOException {
+    static byte[] render(String digest, boolean originalForm, DocxRenderer.Layout layout,
+                         DocxRenderer.VersionContent content) throws IOException {
+        return DocxPackage.replaceMainPart(asset(digest), body -> {
+            if (originalForm) OriginalContractForm.fill(body, content.sections());
+            else fill(body, layout, content.sections());
+        });
+    }
+
+    /** The same filled document text is used for preview and frozen-body readback. */
+    public static String preview(TemplateConfiguration template, Map<String, String> values) throws IOException {
+        var text = new StringBuilder();
+        DocxPackage.replaceMainPart(asset(template.layout().contractDocxSha256()), body -> {
+            OriginalContractForm.fill(body, values);
+            for (Element paragraph : DocxPackage.children(body, "p")) {
+                String line = OriginalContractForm.paragraphText(paragraph);
+                if (!line.isBlank()) text.append(line.strip()).append('\n');
+            }
+        });
+        return text.toString().stripTrailing();
+    }
+
+    private static byte[] asset(String digest) throws IOException {
         if (digest == null || !digest.matches("[0-9a-f]{64}")) {
             throw new IOException("Invalid contract layout digest");
         }
@@ -35,7 +56,7 @@ public final class ContractDocx {
             if (asset.length > DocxPackage.MAX_PACKAGE_BYTES || !digest.equals(DocxPackage.digest(asset))) {
                 throw new IOException("Approved contract layout digest does not match");
             }
-            return DocxPackage.replaceMainPart(asset, body -> fill(body, layout, content.sections()));
+            return asset;
         }
     }
 
