@@ -3,6 +3,11 @@ import { ApiFailure, DocumentApi } from '../../common/main/DocumentApi';
 import type { DraftPreview, DraftSection, ReviewerChoice } from '../../common/main/DocumentApi';
 import { errorLabel } from '../../common/main/D01Display';
 
+const INK = '#18332A';
+const MUTED = '#456258';
+const ACTION = '#234C40';
+const PALE = '#E6EEE8';
+
 @Component
 export struct GenerationPreviewEditor {
   api: DocumentApi | null = null;
@@ -12,6 +17,7 @@ export struct GenerationPreviewEditor {
   sourceRevision: number = 0;
   activeTask: string = '';
   canEdit: boolean = false;
+  courtForm: boolean = false;
   savedRevision: (revision: number) => void = () => {};
   activity: (busy: boolean, pending: boolean) => void = () => {};
   submitted: () => void = () => {};
@@ -156,32 +162,45 @@ export struct GenerationPreviewEditor {
   }
 
   build() {
-    Column({ space: 12 }) {
-      Text('预览与送审').fontSize(20).fontWeight(FontWeight.Medium)
+    Column({ space: 14 }) {
+      Text('预览与送审').fontSize(20).fontColor(INK).fontWeight(FontWeight.Medium)
       Row({ space: 8 }) {
-        Button('普通模板预览').enabled(!this.busy && !this.pending && !this.unsaved)
+        Button('普通模板预览', { type: ButtonType.Normal }).layoutWeight(1).height(46).borderRadius(9)
+          .backgroundColor(PALE).fontColor(ACTION).enabled(!this.busy && !this.pending && !this.unsaved)
           .onClick(() => { this.previewTemplate(); })
-        Button(this.pending ? '刷新生成状态' : 'AI 生成预览').enabled(!this.busy && !this.unsaved)
+        Button(this.pending ? '刷新生成状态' : 'AI 生成预览', { type: ButtonType.Normal })
+          .layoutWeight(1).height(46).borderRadius(9).backgroundColor(ACTION).fontColor(Color.White)
+          .enabled(!this.busy && !this.unsaved)
           .onClick(() => { this.generate(); })
+      }.width('100%')
+      if (this.courtForm) {
+        Text('普通预览使用已确认的表单。AI 只改写其他需要说明的内容，保存正文后才会纳入送审。')
+          .fontSize(13).lineHeight(20).fontColor(MUTED)
       }
+      if (this.notice !== '') Text(this.notice).fontSize(14).lineHeight(21).fontColor(MUTED)
       ForEach(this.sections, (section: DraftSection) => {
-        Column({ space: 5 }) {
-          Text(section.title).fontWeight(FontWeight.Medium)
+        Column({ space: 8 }) {
+          Text(section.title).fontSize(16).fontColor(ACTION).fontWeight(FontWeight.Medium)
           if (section.editable && this.canEdit) {
-            TextArea({ text: section.text, placeholder: '填写已确认的补充内容' }).height(92)
+            TextArea({ text: section.text, placeholder: '填写补充正文' }).height(112)
               .enabled(!this.busy && !this.pending).onChange((text: string) => { this.edit(section, text); })
           } else if (section.text !== '') {
-            Text(section.text)
+            Text(section.text).fontSize(15).lineHeight(24).fontColor(INK)
           }
-        }.width('100%').alignItems(HorizontalAlign.Start)
+        }.width('100%').alignItems(HorizontalAlign.Start).padding(12).borderRadius(8).backgroundColor('#F1F5F0')
       }, (section: DraftSection): string => section.code)
       if (this.sections.length > 0 && this.canEdit) {
         if (this.unsaved) {
           Row({ space: 8 }) {
-            Button('保存正文').enabled(!this.busy && !this.pending).onClick(() => { this.save(); })
-            Button('恢复已保存正文').enabled(!this.busy && !this.pending).onClick(() => { this.previewTemplate(); })
-          }
+            Button('保存正文').layoutWeight(1).height(44).backgroundColor(ACTION)
+              .enabled(!this.busy && !this.pending).onClick(() => { this.save(); })
+            Button('恢复已保存正文', { type: ButtonType.Normal }).layoutWeight(1).height(44).borderRadius(9)
+              .backgroundColor(PALE).fontColor(ACTION).enabled(!this.busy && !this.pending)
+              .onClick(() => { this.previewTemplate(); })
+          }.width('100%')
         }
+        Divider().color(PALE)
+        Text('选择审核人').fontSize(16).fontColor(INK).fontWeight(FontWeight.Medium)
         if (this.reviewers.length === 0) {
           Text('暂无可选审核人，请核对文书授权。').fontSize(14)
         }
@@ -194,13 +213,14 @@ export struct GenerationPreviewEditor {
           }
         }, (item: ReviewerChoice): string => item.reviewerId)
         Row({ space: 8 }) {
-          Button('刷新审核人').enabled(!this.busy)
+          Button('刷新审核人', { type: ButtonType.Normal }).layoutWeight(1).height(44).borderRadius(9)
+            .backgroundColor(PALE).fontColor(ACTION).enabled(!this.busy)
             .onClick(() => { this.run(async (api: DocumentApi) => { await this.loadReviewers(api); }); })
-          Button('提交审核').enabled(!this.busy && !this.pending && !this.unsaved && this.reviewer !== '')
+          Button('提交审核').layoutWeight(1).height(44).backgroundColor(ACTION)
+            .enabled(!this.busy && !this.pending && !this.unsaved && this.reviewer !== '')
             .onClick(() => { this.submit(); })
-        }
+        }.width('100%')
       }
-      if (this.notice !== '') Text(this.notice).fontSize(14)
     }.width('100%').alignItems(HorizontalAlign.Start).padding(16).borderRadius(10).backgroundColor(Color.White)
   }
 }
