@@ -147,6 +147,20 @@ public final class JdbcGrantAdministration {
         }
     }
 
+    /** Extends the grants on a new document inside the creation transaction. */
+    public static void insertInitialAdministratorGrants(Connection connection, UUID creator, UUID document,
+                                                        UUID administrator, Instant occurredAt) throws SQLException {
+        if (connection.getAutoCommit()) throw new IllegalArgumentException("Caller-owned transaction required");
+        JdbcAuditStore audit = new JdbcAuditStore();
+        for (Grant action : Grant.values()) {
+            Boolean previous = readActive(connection, document, administrator, action);
+            if (Boolean.TRUE.equals(previous)) continue;
+            save(connection, creator, document, administrator, action, true, previous == null);
+            audit.recordGrantChange(connection, new JdbcAuditStore.GrantChange(
+                    creator, document, administrator, action, previous, true, occurredAt));
+        }
+    }
+
     private static Boolean readActive(Connection connection, UUID document, UUID account, Grant action)
             throws SQLException {
         try (var select = connection.prepareStatement("SELECT active FROM DOCUMENT_GRANT"

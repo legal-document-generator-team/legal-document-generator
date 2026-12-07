@@ -50,6 +50,7 @@ public final class JdbcDraftService {
     private final DraftPatchMerger merger = new DraftPatchMerger();
     private final Clock clock;
     private final DefaultReviewer defaultReviewer;
+    private final UUID documentAdministrator;
     private final ReviewerEligibility reviewerEligibility;
 
     record DefaultReviewer(UUID creator, UUID reviewer) {
@@ -73,6 +74,12 @@ public final class JdbcDraftService {
     JdbcDraftService(JdbcSessionService.Connections connections, JdbcSessionService sessions,
                      JdbcDocumentAuthorization.RoleMapping roles, TemplateBinding templates, Clock clock,
                      JdbcReviewBodyStore reviewBodies, DefaultReviewer defaultReviewer) {
+        this(connections, sessions, roles, templates, clock, reviewBodies, defaultReviewer, null);
+    }
+
+    JdbcDraftService(JdbcSessionService.Connections connections, JdbcSessionService sessions,
+                     JdbcDocumentAuthorization.RoleMapping roles, TemplateBinding templates, Clock clock,
+                     JdbcReviewBodyStore reviewBodies, DefaultReviewer defaultReviewer, UUID documentAdministrator) {
         this.connections = Objects.requireNonNull(connections, "connections");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.authorization = new JdbcDocumentAuthorization(sessions, Objects.requireNonNull(roles, "roles"));
@@ -80,6 +87,7 @@ public final class JdbcDraftService {
         this.reviewBodies = reviewBodies;
         this.clock = Objects.requireNonNull(clock, "clock");
         this.defaultReviewer = defaultReviewer;
+        this.documentAdministrator = documentAdministrator;
         this.reviewerEligibility = new ReviewerEligibility(roles);
     }
 
@@ -125,9 +133,9 @@ public final class JdbcDraftService {
             throw new DocumentCommandException(Code.INVALID_REQUEST, "Invalid request");
         }
         return inTransaction(connection -> {
-            if (defaultReviewer != null) {
-                JdbcAccountLocks.lockConfiguredPair(connection, token, defaultReviewer.creator(), defaultReviewer.reviewer());
-            }
+            JdbcAccountLocks.lockNewDocumentParticipants(connection, token, documentAdministrator,
+                    defaultReviewer == null ? null : defaultReviewer.creator(),
+                    defaultReviewer == null ? null : defaultReviewer.reviewer());
             JdbcSessionService.Principal creator = sessions.authenticate(connection, token);
             if (!authorization.mayCreate(connection, token)) {
                 throw new DocumentCommandException(Code.ACTION_FORBIDDEN, "Action forbidden");
@@ -142,8 +150,16 @@ public final class JdbcDraftService {
                 JdbcGrantAdministration.insertInitialReviewGrants(connection, creator.userId(), draft.documentId(),
                         defaultReviewer.reviewer(), draft.createdAt());
             }
+            grantAdministrator(connection, creator.userId(), draft);
             return draft;
         });
+    }
+
+    private void grantAdministrator(Connection connection, UUID creator, CreatedDocument draft) throws SQLException {
+        if (documentAdministrator != null) {
+            JdbcGrantAdministration.insertInitialAdministratorGrants(connection, creator, draft.documentId(),
+                    documentAdministrator, draft.createdAt());
+        }
     }
 
     private static String normalizeTitle(String input) {
@@ -172,7 +188,8 @@ public final class JdbcDraftService {
                                              UUID targetTemplate, String key) {
         String keyDigest = copyKeyDigest(key);
         return inTransaction(connection -> {
-            // Authentication locks the actor row before either the idempotency lookup or document locks.
+            // Lock both accounts before the idempotency lookup and the source document locks.
+            JdbcAccountLocks.lockNewDocumentParticipants(connection, token, documentAdministrator, null, null);
             var creator = sessions.authenticate(connection, token);
             if (!authorization.mayCreate(connection, token)) {
                 throw new DocumentCommandException(Code.ACTION_FORBIDDEN, "Action forbidden");
@@ -209,6 +226,7 @@ public final class JdbcDraftService {
                 throw new DocumentCommandException(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable");
             }
             CreatedDocument draft = insertDraft(connection, token, creator.userId(), targetTemplate, null);
+            grantAdministrator(connection, creator.userId(), draft);
             try (var insert = connection.prepareStatement("""
                     INSERT INTO D01_COURT_DRAFT_SOURCE
                         (creator_id,key_digest,source_document_id,source_version_id,

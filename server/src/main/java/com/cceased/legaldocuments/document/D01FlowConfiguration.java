@@ -47,8 +47,10 @@ public class D01FlowConfiguration {
         String reviewer = environment.getProperty("legal.d01.default-reviewer-id", "");
         JdbcDraftService.DefaultReviewer defaultReviewer = creator.isBlank() && reviewer.isBlank()
                 ? null : new JdbcDraftService.DefaultReviewer(UUID.fromString(creator), UUID.fromString(reviewer));
+        String administrator = environment.getProperty("legal.documents.auto-grant-admin-id", "");
+        UUID administratorId = administrator.isBlank() ? null : UUID.fromString(administrator);
         return new JdbcDraftService(connections, sessions, roles, template, Clock.systemUTC(), reviewBodies,
-                defaultReviewer);
+                defaultReviewer, administratorId);
     }
 
     @Bean
