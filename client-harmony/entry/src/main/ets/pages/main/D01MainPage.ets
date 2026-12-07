@@ -58,6 +58,9 @@ export struct D01MainPage {
   onServiceSettings: () => void = () => {};
   registerBack: (handler: (() => boolean) | null) => void = () => {};
   private grantBusy: boolean = false;
+  private courtDraftBusy: boolean = false;
+  private courtDraftUnsaved: boolean = false;
+  private pageScroller: Scroller = new Scroller();
   private model: D01FlowModel | null = null;
   private api: DocumentApi | null = null;
   private download: ExportDownload | null = null;
@@ -299,11 +302,18 @@ export struct D01MainPage {
 
   private selectVersion(versionId: string): void {
     const current = this.current;
-    if (current === null) return;
-    this.perform(async () => {
-      await this.flow().openDocument(current.documentId, versionId);
-      this.resetDownload();
-    }, '暂时无法打开此版本。');
+    if (current === null || current.versionId === versionId || this.courtDraftBusy) return;
+    const open = (): void => {
+      this.perform(async () => {
+        await this.flow().openDocument(current.documentId, versionId);
+        this.resetDownload();
+      }, '暂时无法打开此版本。');
+    };
+    if (this.courtDraftUnsaved) {
+      this.confirmLeavingDraft('切换版本', open);
+    } else {
+      open();
+    }
   }
 
   private deriveDraft(): void {
@@ -396,7 +406,7 @@ export struct D01MainPage {
   }
 
   private goBack(): boolean {
-    if (this.busy || this.grantBusy || this.previewBusy) return true;
+    if (this.busy || this.grantBusy || this.previewBusy || this.courtDraftBusy) return true;
     this.errorText = '';
     if (this.page === 'reviews' && this.selectedTask !== null) {
       this.selectedTask = null;
@@ -411,19 +421,24 @@ export struct D01MainPage {
       return true;
     }
     if (this.sessionState === 'authenticated' && this.step !== 'documents') {
-      if ((this.step === 'draft' && this.draftState !== 'saved') || (this.step === 'elements' && this.elementsDirty)) {
-        this.getUIContext().showAlertDialog({
-          title: '草稿还有未保存的修改',
-          message: '返回列表会丢失本次未保存的修改。',
-          primaryButton: { value: '继续填写', action: () => {} },
-          secondaryButton: { value: '返回列表', action: () => { this.returnToDocuments(); } }
-        });
+      if (this.courtDraftUnsaved || (this.step === 'draft' && this.draftState !== 'saved') ||
+        (this.step === 'elements' && this.elementsDirty)) {
+        this.confirmLeavingDraft('返回列表', () => { this.returnToDocuments(); });
       } else {
         this.returnToDocuments();
       }
       return true;
     }
     return false;
+  }
+
+  private confirmLeavingDraft(label: string, proceed: () => void): void {
+    this.getUIContext().showAlertDialog({
+      title: '草稿还有未保存的修改',
+      message: '离开会丢失本次未保存的修改。',
+      primaryButton: { value: '继续填写', action: () => {} },
+      secondaryButton: { value: label, action: proceed }
+    });
   }
 
   private returnToDocuments(): void {
@@ -907,10 +922,17 @@ export struct D01MainPage {
     if (this.busy) Text('正在处理…').fontSize(14).fontColor(MUTED)
     if (this.current !== null && this.current.courtForm === true &&
       (this.current.status === 'DRAFT' || this.current.status === 'CONFIRMED')) {
-      D01CourtFormEditor({ api: this.api, documentId: this.current.documentId, versionId: this.current.versionId,
-        canEdit: this.current.canEdit === true, canGenerate: this.current.canGenerate === true,
-        submitted: () => { this.refreshCurrent(); },
-        onUnauthorized: () => { this.perform(async () => {}, '请重新登录。'); } })
+      ForEach([this.current], (current: DocumentSummary) => {
+        D01CourtFormEditor({ api: this.api, documentId: current.documentId, versionId: current.versionId,
+          canEdit: current.canEdit === true, canGenerate: current.canGenerate === true,
+          submitted: () => { this.refreshCurrent(); },
+          onUnauthorized: () => { this.perform(async () => {}, '请重新登录。'); },
+          onDraftState: (busy: boolean, unsaved: boolean) => {
+            this.courtDraftBusy = busy;
+            this.courtDraftUnsaved = unsaved;
+          },
+          onStageChanged: () => { this.pageScroller.scrollEdge(Edge.Top); } })
+      }, (current: DocumentSummary): string => current.documentId + ':' + current.versionId)
     } else if (this.step === 'draft') {
       this.draftPage()
     } else if (this.confirmed && this.step !== 'done' && this.current?.canGenerate === true) {
@@ -942,7 +964,7 @@ export struct D01MainPage {
           onBusyChange: (busy: boolean) => { this.grantBusy = busy; },
           onDeleted: (documentId: string) => { this.onDocumentDeleted(documentId); } })
       } else {
-        Scroll() {
+        Scroll(this.pageScroller) {
           Column({ space: 16 }) {
             if (this.sessionState !== 'authenticated') {
               this.loginPage()
