@@ -18,6 +18,30 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class D01CourtDraftCopyTest {
     @Test
+    void rejectedCourtDraftSaveNamesTheFieldWithoutEchoingTheInput() throws Exception {
+        try (var db = new SyntheticDatabase()) {
+            UUID version = UUID.randomUUID();
+            var date = new CourtField("claims.principal.asOfDate", "本金计算截止日期", CourtFieldType.DATE,
+                    true, List.of(), null, null);
+            var amount = new CourtField("claims.interest.amount", "利息", CourtFieldType.AMOUNT,
+                    false, List.of(), null, null);
+            var drafts = new JdbcDraftService(db::open, db.sessions, db.roles,
+                    new TestBinding(version, version, Map.of(version, compactCopyConfig(3, List.of(date, amount)))),
+                    db.clock);
+            String token = db.login();
+            var created = drafts.createDocument(token, version);
+            var failure = assertThrows(DocumentCommandException.class, () -> drafts.saveDraft(
+                    token, created.documentId(), created.versionId(), DraftPatchParser.parse("""
+                    {"expectedRevision":0,"elements":[{"code":"claims","value":{"principal":{"asOfDate":"2026-12-1"}},
+                     "source":{"kind":"MANUAL"}}]}
+                    """)));
+            assertEquals(DocumentCommandException.Code.VALIDATION_FAILED, failure.code());
+            assertEquals("草稿未保存，请核对：本金计算截止日期。", failure.getMessage());
+            assertEquals(0, drafts.readVersion(token, created.documentId(), created.versionId()).revision());
+        }
+    }
+
+    @Test
     void copiesSavedCourtValuesIntoCompactDraftAndSerializesRetries() throws Exception {
         try (var db = new SyntheticDatabase()) {
             UUID previous = UUID.randomUUID();
