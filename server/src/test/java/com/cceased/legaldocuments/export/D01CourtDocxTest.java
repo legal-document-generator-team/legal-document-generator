@@ -124,6 +124,36 @@ class D01CourtDocxTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "D01_COURT_SIGNATURE_CANDIDATE", matches = ".+")
+    void originalCourtSignatureRetainsTypographyAndDateParagraph() throws Exception {
+        Path folder = Path.of(System.getenv("D01_COURT_SIGNATURE_CANDIDATE"));
+        TemplateConfiguration config;
+        try (var input = Files.newInputStream(folder.resolve("D01-private-loan-candidate.json"))) {
+            config = new TemplateConfigLoader().load(input);
+        }
+        assertEquals(4, config.versionNo());
+        ObjectNode values = fictionalValues(config);
+        assertTrue(D01CourtContent.matchesFrozen(config, values));
+        var result = unzip(new D01CourtDocx(folder).render(config.layout().courtForm(), values));
+        String signature = java.util.Arrays.stream(result.get("word/document.xml").split("</w:p>"))
+                .filter(text -> text.contains("具状人（签字、盖章") && text.contains("日期："))
+                .findFirst().orElseThrow();
+        assertTrue(signature.contains("w:eastAsia=\"方正小标宋_GBK\""));
+        assertTrue(signature.contains("w:sz w:val=\"30\"") && signature.contains("w:left=\"5379\""));
+        assertFalse(signature.contains("<w:br") || signature.contains("________"));
+        assertTrue(result.containsKey("word/fonts/font1.odttf"));
+        var signers = (tools.jackson.databind.node.ArrayNode) values.path("signatures");
+        var second = (ObjectNode) signers.get(0).deepCopy();
+        second.put("signatory", "虚构原告甲在多名具状人和机构长名称场景下使用的测试名称");
+        signers.add(second);
+        byte[] longName = new D01CourtDocx(folder).render(config.layout().courtForm(), values);
+        String rendered = unzip(longName).get("word/document.xml");
+        assertEquals(2, rendered.split("具状人（签字、盖章", -1).length - 1);
+        assertTrue(rendered.contains(second.path("signatory").asString()));
+        Files.write(folder.resolve("fictional-signature-long.docx"), longName);
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "D01_COURT_CANDIDATE", matches = ".+")
     void rendersArchivedCourtCandidateWithFictionalNormalAndLongInputs() throws Exception {
         Path folder = Path.of(System.getenv("D01_COURT_CANDIDATE"));
