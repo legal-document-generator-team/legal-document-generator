@@ -60,6 +60,8 @@ export interface FormField {
   required: boolean;
   label?: string;
   hint?: string;
+  group?: string;
+  options?: string[];
 }
 
 export interface FormFields {

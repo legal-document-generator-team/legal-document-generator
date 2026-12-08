@@ -77,6 +77,12 @@ class D01ExportHttpTest {
         checkCourtDownload(Path.of(System.getenv("D01_COURT_COMPACT_CANDIDATE")));
     }
 
+    @Test
+    @EnabledIfEnvironmentVariable(named = "D01_COURT_SIGNATURE_CANDIDATE", matches = ".+")
+    void downloadsOriginalCourtSignatureTemplateAndAuditsItsBytesOverHttps() throws Exception {
+        checkCourtDownload(Path.of(System.getenv("D01_COURT_SIGNATURE_CANDIDATE")));
+    }
+
     private void checkCourtDownload(Path folder) throws Exception {
         TemplateConfiguration config;
         try (var input = Files.newInputStream(folder.resolve("D01-private-loan-candidate.json"))) {

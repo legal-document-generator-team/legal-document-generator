@@ -222,4 +222,17 @@ class D01ModelClientTest {
                 {"facts":"虚构事实","evidence":"","extra":"应当拒绝"}
                 """), fields));
     }
+
+    @Test
+    void sparseOriginalFormExtractionRestoresEmptyFieldsAndRejectsUnexpectedValues() {
+        var json = JsonMapper.builder().build();
+        var fields = List.of("p46f1", "inventory2c1");
+        var result = D01ModelClient.expandSparseFields(json.readTree("{\"p46f1\":\"虚构出租人\"}"), fields);
+        assertTrue(D01ModelClient.hasExactStringFields(result, fields));
+        assertEquals("", result.path("inventory2c1").asString());
+        assertThrows(D01ModelClient.Failure.class,
+                () -> D01ModelClient.expandSparseFields(json.readTree("{\"unknown\":\"虚构条款\"}"), fields));
+        assertThrows(D01ModelClient.Failure.class,
+                () -> D01ModelClient.expandSparseFields(json.readTree("{\"inventory2c1\":10}"), fields));
+    }
 }

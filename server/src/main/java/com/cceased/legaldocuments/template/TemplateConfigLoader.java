@@ -22,8 +22,9 @@ public final class TemplateConfigLoader {
             .build();
     private static final Set<String> TEMPLATE_PROPERTIES = Set.of(
             "templateId", "documentType", "versionNo", "source", "applicability", "fields", "sections", "layout");
-    private static final Set<String> LAYOUT_PROPERTIES = Set.of("title", "headings", "courtForm", "narrativeSection", "contractDocxSha256");
-    private static final Set<String> FIELD_PROPERTIES = Set.of("key", "required", "hint");
+    private static final Set<String> LAYOUT_PROPERTIES = Set.of(
+            "title", "headings", "courtForm", "narrativeSection", "contractDocxSha256", "originalContract");
+    private static final Set<String> FIELD_PROPERTIES = Set.of("key", "required", "hint", "group", "options");
 
     public TemplateConfiguration load(InputStream input) throws IOException {
         Objects.requireNonNull(input, "input");
@@ -57,8 +58,13 @@ public final class TemplateConfigLoader {
                 throw new IllegalArgumentException("Invalid template configuration");
             }
             rejectUnsupportedProperties(field, FIELD_PROPERTIES);
+            var options = field.get("options");
+            if (options != null && !options.isArray()) throw new IllegalArgumentException("Invalid field options");
+            var choices = options == null ? null : new ArrayList<String>();
+            if (options != null) options.forEach(option -> choices.add(text(option)));
             fields.add(new TemplateConfiguration.Field(text(field.get("key")), field.get("required").booleanValue(),
-                    field.has("hint") ? text(field.get("hint")) : null));
+                    field.has("hint") ? text(field.get("hint")) : null,
+                    field.has("group") ? text(field.get("group")) : null, choices));
         }
         List<String> sections = new ArrayList<>();
         for (JsonNode section : sectionsNode) {
@@ -83,8 +89,13 @@ public final class TemplateConfigLoader {
         }
         String narrative = node.has("narrativeSection") ? text(node.get("narrativeSection")) : null;
         String contractDigest = node.has("contractDocxSha256") ? text(node.get("contractDocxSha256")) : null;
+        var originalContract = node.get("originalContract");
+        if (originalContract != null && !originalContract.isBoolean()) {
+            throw new IllegalArgumentException("Invalid contract layout mode");
+        }
         return new TemplateConfiguration.Layout(text(node.get("title")), headings,
-                courtForm(node.get("courtForm")), narrative, contractDigest);
+                courtForm(node.get("courtForm")), narrative, contractDigest,
+                originalContract == null ? null : originalContract.booleanValue());
     }
 
     private static TemplateConfiguration.CourtForm courtForm(JsonNode node) {

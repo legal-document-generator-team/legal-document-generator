@@ -88,7 +88,8 @@ public final class D01PublishedTemplate implements TemplateBinding {
             JsonNode element = saved.get(field.key());
             boolean empty = element == null || element.path("value").asString().isBlank();
             if ((field.required() && empty) || (!empty && (element.path("pending").asBoolean()
-                    || element.path("sourceKind").asString().equals("UNKNOWN")))) {
+                    || element.path("sourceKind").asString().equals("UNKNOWN")
+                    || (field.options() != null && !field.options().contains(element.path("value").asString()))))) {
                 issues.add(field.key());
             }
         }

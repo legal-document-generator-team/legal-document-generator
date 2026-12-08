@@ -26,9 +26,9 @@ final class SpecifiedVersionExport {
 
     record RenderInput(UUID documentId, int versionNo, DocxRenderer.Layout layout,
                        DocxRenderer.VersionContent content, CourtForm courtForm, JsonNode structured,
-                       String documentType, String contractDocxSha256) {
+                       String documentType, String contractDocxSha256, boolean originalContract) {
         RenderInput(UUID documentId, int versionNo, DocxRenderer.Layout layout, DocxRenderer.VersionContent content) {
-            this(documentId, versionNo, layout, content, null, null, "D01", null);
+            this(documentId, versionNo, layout, content, null, null, "D01", null, false);
         }
     }
 
@@ -117,7 +117,8 @@ final class SpecifiedVersionExport {
         byte[] docx;
         try {
             if (input.contractDocxSha256() != null) {
-                docx = ContractDocx.render(input.contractDocxSha256(), input.layout(), input.content());
+                docx = ContractDocx.render(input.contractDocxSha256(), input.originalContract(),
+                        input.layout(), input.content());
             } else {
                 docx = input.courtForm() == null ? renderer.render(input.layout(), input.content())
                         : courtRenderer.render(input.courtForm(), input.structured());

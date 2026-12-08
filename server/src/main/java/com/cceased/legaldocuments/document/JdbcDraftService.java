@@ -119,7 +119,8 @@ public final class JdbcDraftService {
     }
 
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-    public record FormField(String code, boolean required, String label, String hint) {}
+    public record FormField(String code, boolean required, String label, String hint,
+                            String group, List<String> options) {}
 
     public record FormFields(UUID templateVersionId, List<FormField> fields) {}
 
@@ -462,7 +463,8 @@ public final class JdbcDraftService {
             boolean contractLayout = template.layout() != null && template.layout().contractDocxSha256() != null;
             return new FormFields(version.templateVersionId(), template.fields().stream()
                     .map(field -> new FormField(field.key(), field.required(),
-                            contractLayout ? template.layout().headings().get(field.key()) : null, field.hint()))
+                            contractLayout ? template.layout().headings().get(field.key()) : null, field.hint(),
+                            field.group(), field.options()))
                     .toList());
         });
     }

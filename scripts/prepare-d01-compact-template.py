@@ -5,6 +5,9 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+
+from lxml import etree
 
 
 ARCHIVED_DOCX = "015b20831bcbe09bb0ee466ee55076c6fb57470357843960682f1767d0039b39"
@@ -22,6 +25,9 @@ OPTIONAL = {
     "facts.overdue.exists", "facts.securityContract.signed", "facts.maximumSecurity.isMaximum",
     "facts.registration.registered", "facts.guarantee.signed", "facts.otherSecurity.exists",
 }
+WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+NS = {"w": WORD}
+MAIN_PART = "word/document.xml"
 
 
 def candidate(directory):
@@ -47,18 +53,52 @@ def candidate(directory):
     return config, asset
 
 
+def original_signature(asset, output, config):
+    form = config["layout"]["courtForm"]
+    with ZipFile(asset) as source:
+        document = etree.fromstring(source.read(MAIN_PART))
+        date, = document.xpath("//w:t[text()='日期：{{.date}}']", namespaces=NS)
+        line_break = date.getprevious()
+        if line_break is None or line_break.tag != f"{{{WORD}}}br":
+            raise ValueError("Expected the archived signature date break")
+        date.getparent().remove(line_break)
+        signer, = document.xpath(
+            "//w:t[contains(text(), '{{.signatory}}{{.mode.signatureMode}}')]", namespaces=NS
+        )
+        signer.text = signer.text.replace("{{.mode.signatureMode}}", "{{.mode.signatureLabel}}")
+        with ZipFile(output, "x") as target:
+            for name in source.namelist():
+                part = ZipInfo(name)
+                part.compress_type = ZIP_DEFLATED
+                content = (etree.tostring(document, xml_declaration=True, encoding="UTF-8", standalone=True)
+                           if name == MAIN_PART else source.read(name))
+                target.writestr(part, content)
+    digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    output.rename(output.with_name(digest + ".docx"))
+    config["versionNo"] = 4
+    form["sha256"] = digest
+    index = form["slots"].index("{{.mode.signatureMode}}")
+    form["slots"][index] = "{{.mode.signatureLabel}}"
+    form["slots"].sort()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archived_v2", type=Path)
     parser.add_argument("output", type=Path, help="New local candidate directory")
+    parser.add_argument("--original-signature", action="store_true",
+                        help="Prepare v4 using the original court signature and date layout")
     args = parser.parse_args()
     config, asset = candidate(args.archived_v2)
     args.output.mkdir(parents=True, exist_ok=False)
+    if args.original_signature:
+        original_signature(asset, args.output / "court-form-candidate.docx", config)
+    else:
+        shutil.copyfile(asset, args.output / asset.name)
     with (args.output / "D01-private-loan-candidate.json").open("x", encoding="utf-8") as stream:
         json.dump(config, stream, ensure_ascii=False, indent=2)
         stream.write("\n")
-    shutil.copyfile(asset, args.output / asset.name)
-    print(ARCHIVED_DOCX)
+    print(config["layout"]["courtForm"]["sha256"])
 
 
 if __name__ == "__main__":

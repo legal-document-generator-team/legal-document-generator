@@ -206,7 +206,8 @@ final class D01CourtDocx {
         int end = key.lastIndexOf('.');
         String modifier = end > 0 ? key.substring(end + 1) : "";
         String path = switch (modifier) {
-            case "year", "month", "day", "names", "labelled", "signatureMode" -> key.substring(0, end);
+            case "year", "month", "day", "names", "labelled", "signatureMode", "signatureLabel" ->
+                    key.substring(0, end);
             default -> key;
         };
         JsonNode value = path.startsWith(".") ? resolve(item, path.substring(1)) : resolve(root, path);
@@ -219,6 +220,7 @@ final class D01CourtDocx {
             }
             case "labelled" -> labels.get(path) + "：" + renderValue(value) + "\n";
             case "signatureMode" -> "（" + value.asString("") + "）________";
+            case "signatureLabel" -> "（" + value.asString("") + "）";
             case "names" -> principalNames(root, value);
             default -> null;
         };

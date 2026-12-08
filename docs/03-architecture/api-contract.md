@@ -50,7 +50,7 @@
 | `GET /documents` | 查询获授权文书列表、分页游标。 | 服务端过滤当前可见文书。 | SPEC-01/02 / AC01/02 |
 | `GET /documents/{documentId}/versions` | 返回获授权的版本摘要列表。 | 无权者不返回历史正文或版本清单。 | SPEC-08 / AC08 |
 | `GET /documents/{documentId}/versions/{versionId}` | 返回指定版本、当前 `revision` 及授权范围内内容。 | 文书查看权；核验版本属于文书。 | SPEC-01/02/08 / AC01/02/08 |
-| `GET /documents/{documentId}/versions/{versionId}/form-fields` | 返回指定版本绑定的 `templateVersionId` 和按模板排序的 `fields`，每项包含 `code`、`required`。 | D01 须同时具备当前 `VIEW` 与 `EDIT`；按文书与版本归属校验，从版本绑定的已发布模板读取。 | SPEC-02/03 / AC02/03 |
+| `GET /documents/{documentId}/versions/{versionId}/form-fields` | 返回指定版本绑定的 `templateVersionId` 和按模板排序的 `fields`。每项包含 `code`、`required`，可带有 `label`、`hint`。D09、D10 公开原版字段可带 `group` 和 `options`，勾选字段沿用字符串值并校验是否属于选项。 | D01 须同时具备当前 `VIEW` 与 `EDIT`；按文书与版本归属校验，从版本绑定的已发布模板读取。 | SPEC-02/03 / AC02/03 |
 | `GET /documents/{documentId}/versions/{versionId}/trace` | 返回该版本的模板版本、审核结果 / 意见和关联任务的非密钥配置；任务可分页。 | 当前文书查看权；核验版本归属。无记录时如实返回空值 / 空列表，不开放独立的管理审计。 | SPEC-07/08 / AC07/08；D-17 |
 | `GET /documents/{documentId}/eligible-reviewers` | 返回该文书合格审核人的最小识别信息，支持分页。 | 向当前获准发起生成或送审者，以及具有该文书授权管理权的有效用户开放。候选账户须有效，具审核角色与必要文书权限，D01 候选须有该文书的 `VIEW` 与 `REVIEW`。提交时重新检查资格。 | SPEC-07 / AC07；D-17、D-23 |
 | `PATCH /documents/{documentId}/versions/{versionId}/draft` | **REV**；可含 `factText`、`elements`、`manualBody`；返回新版本状态与 `revision`。 | 有编辑权、可编辑且无活动生成。D01 须同时具有当前 `VIEW` 与 `EDIT`。事实或要素/正文变更使既有确认失效并转 `DRAFT`。`manualBody` 仅用于终态版本派生的新草稿。 | SPEC-02/03/08 / AC02/03/08 |

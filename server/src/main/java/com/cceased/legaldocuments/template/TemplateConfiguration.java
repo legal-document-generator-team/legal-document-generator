@@ -49,6 +49,8 @@ public record TemplateConfiguration(String templateId, String documentType, int 
             if (layout.courtForm() != null && !"D01".equals(documentType)) throw invalid();
             if (layout.contractDocxSha256() != null && (!Set.of("D09", "D10").contains(documentType)
                     || fields.stream().anyMatch(field -> !sectionKeys.contains(field.key())))) throw invalid();
+            if (Boolean.TRUE.equals(layout.originalContract())
+                    && (layout.contractDocxSha256() == null || !fieldKeys.equals(sectionKeys))) throw invalid();
         }
         fields = List.copyOf(fields);
         sections = List.copyOf(sections);
@@ -58,14 +60,25 @@ public record TemplateConfiguration(String templateId, String documentType, int 
         return Set.of("D01", "D09", "D10").contains(documentType);
     }
 
-    public record Field(String key, boolean required, @JsonInclude(JsonInclude.Include.NON_NULL) String hint) {
+    public record Field(String key, boolean required, @JsonInclude(JsonInclude.Include.NON_NULL) String hint,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) String group,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) List<String> options) {
         public Field(String key, boolean required) {
             this(key, required, null);
+        }
+        public Field(String key, boolean required, String hint) {
+            this(key, required, hint, null, null);
         }
 
         public Field {
             requireNonBlank(key);
             if (hint != null) requireText(hint);
+            if (group != null) requireText(group);
+            if (options != null) {
+                options = List.copyOf(options);
+                options.forEach(TemplateConfiguration::requireNonBlank);
+                if (options.isEmpty() || new HashSet<>(options).size() != options.size()) throw invalid();
+            }
         }
     }
 
@@ -73,7 +86,13 @@ public record TemplateConfiguration(String templateId, String documentType, int 
     public record Layout(String title, Map<String, String> headings,
                          @JsonInclude(JsonInclude.Include.NON_NULL) CourtForm courtForm,
                          @JsonInclude(JsonInclude.Include.NON_NULL) String narrativeSection,
-                         @JsonInclude(JsonInclude.Include.NON_NULL) String contractDocxSha256) {
+                         @JsonInclude(JsonInclude.Include.NON_NULL) String contractDocxSha256,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Boolean originalContract) {
+        public Layout(String title, Map<String, String> headings, CourtForm courtForm, String narrativeSection,
+                      String contractDocxSha256) {
+            this(title, headings, courtForm, narrativeSection, contractDocxSha256, null);
+        }
+
         public Layout(String title, Map<String, String> headings, CourtForm courtForm, String narrativeSection) {
             this(title, headings, courtForm, narrativeSection, null);
         }

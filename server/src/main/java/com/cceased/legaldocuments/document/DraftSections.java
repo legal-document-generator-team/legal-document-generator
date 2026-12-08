@@ -1,6 +1,8 @@
 package com.cceased.legaldocuments.document;
 
 import com.cceased.legaldocuments.template.TemplateConfiguration;
+import com.cceased.legaldocuments.export.ContractDocx;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -81,10 +83,16 @@ public final class DraftSections {
             for (var group : D01CourtPresentation.groups(template, JSON.valueToTree(values), true)) {
                 sections.add(new Section(group.code(), group.title(), group.text(), false));
             }
-            String noteTitle = template.layout().courtForm().fields().stream()
-                    .filter(field -> "facts.otherMatters".equals(field.path())).findFirst()
-                    .map(TemplateConfiguration.CourtField::label).orElse("其他事项");
-            sections.add(new Section(COURT_NOTE, noteTitle, note(template, values), true));
+            sections.add(new Section(COURT_NOTE, labels.getOrDefault("facts.otherMatters", "其他事项"),
+                    note(template, values), true));
+        } else if (Boolean.TRUE.equals(template.layout().originalContract())) {
+            var displayed = new LinkedHashMap<>(values);
+            if (editable != null) displayed.put(editable, JSON.getNodeFactory().stringNode(""));
+            sections.add(new Section("contractBody", template.layout().title(), contractBody(template, displayed), false));
+            if (editable != null) {
+                sections.add(new Section(editable, template.layout().headings().get(editable),
+                        note(template, values), true));
+            }
         } else {
             for (String key : template.sections()) {
                 sections.add(new Section(key, template.layout().headings().get(key),
@@ -92,6 +100,20 @@ public final class DraftSections {
             }
         }
         return new Preview(snapshotId, revision, List.copyOf(sections));
+    }
+
+    static String contractBody(TemplateConfiguration template, Map<String, JsonNode> values) {
+        var fields = new LinkedHashMap<String, String>();
+        for (var entry : values.entrySet()) {
+            if (!entry.getValue().isString()) throw invalid();
+            fields.put(entry.getKey(), entry.getValue().stringValue());
+        }
+        try {
+            return ContractDocx.preview(template, fields);
+        } catch (IOException failure) {
+            throw new DocumentCommandException(DocumentCommandException.Code.TEMPLATE_NOT_APPLICABLE,
+                    "Contract form is unavailable");
+        }
     }
 
     private static DocumentCommandException invalid() {
