@@ -28,6 +28,7 @@ class QuoteLocatorTest {
     @Test
     void neverCutsAGroupedNumberOrAnExpandedCodePoint() {
         assertEquals(List.of(), QuoteLocator.find("余额２５，０００ 元", "5,000元"));
+        assertEquals(List.of(), QuoteLocator.find("余额２ ５，０００ 元", "5,000元"));
         assertEquals(List.of(), QuoteLocator.find("余额３，０００ 元", "３"));
         assertEquals(List.of(), QuoteLocator.find("规格①㍿", "会社"));
         assertEquals(List.of(new QuoteLocator.Hit(1, 3)), QuoteLocator.find("例𠀀。", "𠀀"));

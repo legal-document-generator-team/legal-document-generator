@@ -30,7 +30,9 @@ final class QuoteLocator {
             if ((index > 0 && first.equals(text.origins().get(index - 1)))
                     || (endIndex < text.text().length() && last.equals(text.origins().get(endIndex)))) continue;
             var hit = new Hit(first.start(), last.end());
-            if (!D01CourtExcerpts.cutsDigits(source, hit.start(), hit.end() - hit.start())) hits.add(hit);
+            // Whitespace or compatibility punctuation can also separate digits of the same number.
+            if (!D01CourtExcerpts.cutsDigits(source, hit.start(), hit.end() - hit.start())
+                    && !D01CourtExcerpts.cutsDigits(text.text(), index, needle.length())) hits.add(hit);
         }
         return hits;
     }
