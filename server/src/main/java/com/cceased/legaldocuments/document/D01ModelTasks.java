@@ -422,12 +422,9 @@ final class D01ModelTasks {
     }
 
     static JsonNode extractResult(JsonNode output, String input, long revision, TemplateConfiguration config) {
-        boolean court = config.layout().courtForm() != null;
-        List<String> keys = court ? D01CourtContent.extractablePaths(config)
-                : config.fields().stream().map(TemplateConfiguration.Field::key).toList();
-        if (!D01ModelClient.hasExactStringFields(output, court ? D01CourtContent.courtExtractionPaths(config) : keys)) {
-            return null;
-        }
+        if (config.layout().courtForm() != null) return D01CourtExcerpts.result(output, input, revision, config);
+        List<String> keys = config.fields().stream().map(TemplateConfiguration.Field::key).toList();
+        if (!D01ModelClient.hasExactStringFields(output, keys)) return null;
         var result = JSON.createObjectNode().put("sourceRevision", revision);
         var elements = result.putArray("elements");
         for (String key : keys) {
@@ -436,49 +433,7 @@ final class D01ModelTasks {
             if (!value.isEmpty() && start < 0) return null;
             addCandidate(elements, key, value, start);
         }
-        if (court) {
-            var core = result.putArray("courtPrefillElements");
-            for (String key : D01CourtContent.corePrefillPaths(config)) {
-                String value = output.path(key).stringValue();
-                int start = coreQuoteStart(key, value, input);
-                if (start >= 0) addCandidate(core, key, value, start);
-            }
-        }
         return result;
-    }
-
-    private static int coreQuoteStart(String key, String value, String input) {
-        if (value.isBlank()) return -1;
-        int found = -1;
-        for (int start = input.indexOf(value); start >= 0; start = input.indexOf(value, start + value.length())) {
-            String before = input.substring(Math.max(0, start - 28), start);
-            String after = input.substring(start + value.length(), Math.min(input.length(), start + value.length() + 28));
-            boolean matches = switch (key) {
-                case "parties.plaintiff.0.name" -> hasPartyRole("原告", value, before, after);
-                case "parties.defendant.0.name" -> hasPartyRole("被告", value, before, after);
-                case "claims.principal.amount" -> before.matches(
-                        "(?s).*(?:(?:尚欠|未还|剩余)(?:借款)?本金|本金余额)\\s*[:：]?\\s*")
-                        && !after.matches("(?s)^\\s*(?:[0-9.万亿元角分]|[,，][0-9]).*");
-                case "claims.principal.asOfDate" -> before.matches("(?s).*(?:截至|截止至?|本金计算截止日期)\\s*[:：]?\\s*")
-                        && !after.matches("(?s)^[0-9].*")
-                        && (after.matches("(?s)^[^。；;\\n]*(?:尚欠|未还|剩余)(?:借款)?本金.*")
-                        || before.matches("(?s).*(?:尚欠|未还|剩余)(?:借款)?本金[^。；;\\n]*")
-                        || before.matches("(?s).*本金计算截止日期\\s*[:：]?\\s*"));
-                default -> false;
-            };
-            if (matches) {
-                if (found >= 0) return -1;
-                found = start;
-            }
-        }
-        return found;
-    }
-
-    private static boolean hasPartyRole(String role, String value, String before, String after) {
-        return !value.matches("(?s).*[、，,；;。\\n].*")
-                && !after.matches("(?s)^\\s*(?:、|(?:和|与|及)(?!原告|被告)).*")
-                && (before.matches("(?s).*" + role + "\\s*(?:为|是|系|[:：])?\\s*")
-                || after.matches("(?s)^\\s*(?:为|是|系)\\s*" + role + "(?!之一).*"));
     }
 
     private static void addCandidate(ArrayNode target, String key, String value, int start) {

@@ -13,6 +13,7 @@ export interface ElementSource {
 export interface CandidateElement {
   code: string;
   value: string;
+  suggestedValue?: string;
   source: ElementSource;
   pending?: boolean;
 }

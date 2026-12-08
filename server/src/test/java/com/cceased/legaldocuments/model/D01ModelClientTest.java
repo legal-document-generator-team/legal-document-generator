@@ -20,6 +20,26 @@ import tools.jackson.databind.json.JsonMapper;
 
 class D01ModelClientTest {
     @Test
+    void courtExtractionSendsTheBoundFieldSchemaAndAllowsFreeExcerpts() {
+        var json = JsonMapper.builder().build();
+        var client = D01ModelClient.configured(environment("https://api.deepseek.com/chat/completions",
+                "LEGAL_D01_DEEPSEEK_API_KEY"));
+        var field = new TemplateConfiguration.CourtField(
+                "facts.testOnlyNewField", "新发布模板的附加字段", TemplateConfiguration.CourtFieldType.TEXT,
+                false, List.of(), null, null);
+        var form = new TemplateConfiguration.CourtForm("1".repeat(64), List.of("{{facts.testOnlyNewField}}"),
+                List.of(field));
+        var template = new TemplateConfiguration("synthetic-court", "D01", 4, "虚构来源", "虚构用途", List.of(),
+                List.of("facts"), new TemplateConfiguration.Layout("测试起诉状", Map.of("facts", "案情"), form));
+        var messages = json.readTree(client.courtExtractionPayload(template, "虚构案情。")).path("messages");
+        var input = json.readTree(messages.path(1).path("content").asString());
+        assertEquals("虚构案情。", input.path("input").asString());
+        assertEquals("facts.testOnlyNewField", input.path("fields").path(0).path("path").asString());
+        assertEquals("新发布模板的附加字段", input.path("fields").path(0).path("label").asString());
+        assertTrue(messages.path(0).path("content").asString().contains("只给出 quote"));
+    }
+
+    @Test
     void d10ExtractionExplainsFieldBoundariesAndChecksTheFinalSentence() throws IOException {
         var json = JsonMapper.builder().build();
         var client = D01ModelClient.configured(environment("https://api.deepseek.com/chat/completions",

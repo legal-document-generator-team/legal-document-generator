@@ -49,7 +49,7 @@ test('court prefill parses exact UTF-16 quotations and applies the chosen subset
   assert.equal(values['facts.loan.agreedAmount'], undefined);
 });
 
-test('court prefill rejects unsupported values, stale quotes, and guesses about multiple parties', () => {
+test('court prefill preserves unsupported excerpts without accepting stale quotes or changing ambiguous party rows', () => {
   const text = '原告虚构甲、虚构丙。还款后大约欠3万多，日期为2026年2月30日。';
   const wrongQuote = quoted(text, 'facts.loan.agreedAmount', '3万多');
   wrongQuote.source.startUtf16--;
@@ -59,7 +59,49 @@ test('court prefill rejects unsupported values, stale quotes, and guesses about 
     quoted(text, 'claims.principal.asOfDate', '2026年2月30日'),
     wrongQuote,
   ]);
-  assert.deepEqual(result, []);
+  assert.deepEqual(result.map(({ value, canApply }) => [value, canApply]),
+    [['虚构甲', false], ['3万多', false], ['2026年2月30日', false]]);
+});
+
+test('court prefill maps cited addresses, spaced dates and declared choices while retaining unmatched facts', () => {
+  const text = '原告住所地为虚构清河路12号。被告住所地为虚构平安路28号。'
+    + '截至 2026 年 12 月 7 日尚欠本金25,000 元。不主张利息。对账保留了微信记录。';
+  const form = fields.concat([
+    { path: 'parties.plaintiff.*.domicile', label: '住所地', type: 'TEXT' },
+    { path: 'parties.defendant.*.domicile', label: '住所地', type: 'TEXT' },
+    { path: 'claims.interest.requested', label: '是否主张利息', type: 'CHOICE', options: ['是', '否'] },
+    { path: 'claims.interest.amount', label: '利息金额', type: 'AMOUNT', when: 'claims.interest.requested',
+      equalsValue: '是' },
+  ]);
+  const candidates = [
+    quoted(text, 'parties.plaintiff.0.domicile', '虚构清河路12号'),
+    quoted(text, 'parties.defendant.0.domicile', '虚构平安路28号'),
+    quoted(text, 'claims.principal.asOfDate', '2026 年 12 月 7 日'),
+    quoted(text, 'claims.principal.amount', '25,000 元'),
+    { ...quoted(text, 'claims.interest.requested', '不主张利息'), suggestedValue: '否' },
+    quoted(text, 'claims.interest.amount', '25,000 元'),
+    quoted(text, '', '对账保留了微信记录'),
+  ];
+  const result = courtPrefill(form, emptyParties, text, candidates);
+  const values = Object.fromEntries(adoptCourtPrefill(emptyParties, result, result.map(({ path }) => path), form)
+    .map(({ path, value }) => [path, value]));
+  assert.equal(values['parties.plaintiff.0.domicile'], '虚构清河路12号');
+  assert.equal(values['parties.defendant.0.domicile'], '虚构平安路28号');
+  assert.equal(values['claims.principal.asOfDate'], '2026-12-07');
+  assert.equal(values['claims.principal.amount'], '25000');
+  assert.equal(values['claims.interest.requested'], '否');
+  assert.equal(values['claims.interest.amount'], undefined);
+  assert.equal(result.at(-1).value, '对账保留了微信记录');
+  assert.equal(result.at(-1).canApply, false);
+  assert.equal(values[result.at(-1).path], undefined);
+});
+
+test('conflicting model values for one field stay in review with neither selected for import', () => {
+  const text = '先写尚欠本金5万元，后写尚欠本金3万元。';
+  const result = courtPrefill(fields, [], text, ['5万元', '3万元'].map(
+    (value) => quoted(text, 'claims.principal.amount', value)));
+  assert.equal(result.length, 2);
+  assert.ok(result.every(({ canApply }) => !canApply));
 });
 
 test('court prefill keeps string precision for large currency amounts', () => {
