@@ -96,7 +96,16 @@ final class D01FactExtraction {
                 }
             }
             var result = snapshot();
-            for (var candidate : D01CourtExcerpts.mapped(mappings, facts, source, template)) {
+            var candidates = D01CourtExcerpts.mapped(mappings, facts, source, template);
+            var derived = D01Derivations.derive(template, candidates, facts, source);
+            if (!derived.isEmpty()) result.set("derivedElements", JSON.valueToTree(derived));
+            var extracted = candidates.stream().filter(candidate -> {
+                String path = candidate.path("code").asString("");
+                return !D01Derivations.LENDER.equals(path) && !D01Derivations.BORROWER.equals(path);
+            }).toList();
+            var gaps = D01CourtGaps.analyze(template, extracted, derived);
+            if (!gaps.isEmpty()) result.set("gaps", gaps);
+            for (var candidate : extracted) {
                 String path = candidate.path("code").asString("");
                 result.withArray(path.startsWith("facts.") && !candidate.has("suggestedValue")
                         ? "elements" : "courtPrefillElements").add(candidate);

@@ -34,6 +34,15 @@
 - 仍通过指定版 `GET /documents/{documentId}/versions/{versionId}` 读取文书，`courtForm` 指示该版是否绑定民间借贷法院版。`GET .../court-form-fields` 需目标文书的 `VIEW`，提供发布版字段、条件、选项及当前可编辑值。草稿保存仍通过 `PATCH .../draft` 整组提交 `elements`。法院版以单个组为一个 `code/value/source` 元素，`value` 保留结构及十进制金额。
 - 法院版提取按摘录、独立查漏、匹配表单三阶段运行。前两阶段只接收案情及已校验原文，最后一阶段使用该版绑定的字段定义。`GET /ai-tasks/{taskId}` 的 `result.sourceFacts` 保存带编号的原文摘录及 UTF-16 证据区间，`coverage` 标明原文分段的 `FACTS`、`NO_FACTS` 或 `PENDING` 状态。`complete` 表示该任务已完成查漏和匹配。中断任务可读取同修订的已有摘录，用户可显式提交新提取任务重试。
 - `result.elements` 与 `result.courtPrefillElements` 继续提供表单候选。每条新候选以 `factIds` 引用已校验的事实，保留原文和来源区间。缺少确定匹配的事实在核对页保留，可由用户勾选追加进补充事实。采用建议时按原修订号保存，仍须显式校验确认。
+
+#### D01 派生与缺项提示影响评估（FIX-3 / FIX-4，契约评审草案）
+
+- 影响 `GET /ai-tasks/{taskId}` 的法院版成功提取结果，以及鸿蒙核对页。拟增加两个可选数组 `result.derivedElements` 和 `result.gaps`。旧客户端的 `readTask` 使用 `JSON.parse` 后按属性读取，能继续读取既有结构。新客户端对缺少这两个数组的历史结果使用空数组。权限、修订一致性、任务状态和保存格式沿用既有契约。
+- `derivedElements` 项包含发布表单 `code`、规范化字符串 `value`、固定 `origin: "DERIVED"`、规则名 `rule` 及 `basedOn` 原文事实编号数组。时点规则附带 ISO 日期 `asOf`。期限起始日附带 `inferred: true`。核对页展示依据，候选初始不勾选。原文候选的 `INPUT` 和 UTF-16 证据校验继续独立使用。
+- `gaps` 项包含已适用的发布字段 `path`、`label` 和 `reason`。`REQUIRED_MISSING` 按绑定模板的必填条件判断。`CONFIRM_DEFAULT` 仅用于名单中的可选是/否选择，并带 `defaultValue: "否"` 与 `origin: "DEFAULT"`，用户点选才采用。若诉讼费用或调解意愿在绑定版本标为选填，使用 `NOT_MENTIONED` 提醒人工填写。涉及必填与人工询问的项不带默认值。
+- v2、v3 模板配置均有上述派生目标路径。借款日由已验原文引用与相应借款表述确定。v2 没有“是否主张利息”栏，金额规则可用明确表述“不主张利息”的已验事实。v3 诉讼费用和调解意愿为选填，管辖约定选项为“有、无”，因此管辖约定不提供固定值“否”。旧客户端忽略新增数组时，仍可核对原文事实，角色推导建议由新客户端显示。
+- V5 的 `AI_TASK.result_json` 为 MySQL 原生 `JSON`。任务存储使用参数绑定写入 JSON，当前无应用层列长度限制或迁移需求，部署仍受 MySQL 文档／包大小配置约束。新增派生条目受规则数限制，缺项条目受绑定字段和每组最多 25 行的既有约束。部署库大结果写入和历史客户端设备联调待验证。
+- 关联 SPEC-03 / AC03、SPEC-04 / AC04 与 T04、T15-D01。按 T14/T16-D01 的兼容责任由吕确认模板及契约影响，马协调 T04，陈和陶核对任务与客户端。此节及候选分支保留供评审，确认后才合并。
 - `POST .../court-form-drafts` 针对旧模板绑定的指定已通过版本，需录入角色、来源 `VIEW` 及同版通过决定和冻结正文，请求体为 `templateVersionId`，请求头需 `Idempotency-Key`。201 返回普通新建草稿回执。同一操作者使用同键及同一源和目标重试会取得原回执，换源或目标时返回 `409 IDEMPOTENCY_KEY_REUSED`。目标须为当前开放的法院版发布模板。
 - 此入口也支持把已保存草稿复制到精简版。请求额外提交 `expectedRevision`，要求来源为同一法院模板的旧发布版可编辑草稿、没有活动生成，且操作者具备创建权和来源 `VIEW`、`EDIT`。目标必须是当前已发布并选用的精简版。同键和同修订重放返回原创建回执，换源、目标或修订返回 `409 IDEMPOTENCY_KEY_REUSED`。新键指定旧修订返回 `409 REVISION_CONFLICT`。案情、有效字段及来源关联原子写入，复制后以新草稿的修订号重新校验和确认。
 - 精简版以法院字段表中的 `claims.interest.requested` 标识。明确选择「是」才要求利息计算详情。未决定时可以保存旧稿带入的利息值，确认必须给出明确选择。低频开关允许留空，有条件明细按发布版规则检查。

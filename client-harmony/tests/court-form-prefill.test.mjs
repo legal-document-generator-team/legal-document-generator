@@ -8,7 +8,7 @@ const moduleUrl = (source) => 'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64');
 const draftUrl = moduleUrl(await readFile(new URL('CourtFormDraft.ets', sourceDirectory), 'utf8'));
 const source = await readFile(new URL('CourtFormPrefill.ets', sourceDirectory), 'utf8');
-const { adoptCourtPrefill, courtPrefill, courtFactReview } =
+const { adoptCourtPrefill, courtPrefill, courtFactReview, courtGapReview, initiallySelectedCourtPrefill } =
   await import(moduleUrl(source.replace("'./CourtFormDraft'", JSON.stringify(draftUrl))));
 
 const fields = [
@@ -27,6 +27,57 @@ function quoted(text, code, value) {
   const startUtf16 = text.indexOf(value);
   return { code, value, source: { kind: 'INPUT', startUtf16, endUtf16: startUtf16 + value.length } };
 }
+
+test('shows required and optional questions and applies a default only after explicit selection', () => {
+  const guarantee = { path: 'facts.guarantee.signed', label: '是否签订保证合同', type: 'CHOICE',
+    required: false, options: ['是', '否'] };
+  const costs = { ...guarantee, path: 'claims.litigationCosts', label: '诉讼费用', required: true };
+  const mediation = { ...guarantee, path: 'mediation.willingness', label: '调解意愿', options: ['是', '否', '暂不确定'] };
+  const signDate = { path: 'facts.guarantee.signDate', label: '保证合同日期', type: 'DATE', required: true,
+    options: [], when: guarantee.path, equalsValue: '是' };
+  const template = [guarantee, costs, mediation, signDate];
+  const gaps = [
+    { path: guarantee.path, reason: 'CONFIRM_DEFAULT', defaultValue: '否', origin: 'DEFAULT' },
+    { path: costs.path, reason: 'REQUIRED_MISSING', defaultValue: '否' },
+    { path: mediation.path, reason: 'NOT_MENTIONED' },
+  ];
+  const review = courtGapReview(template, [], gaps);
+  assert.deepEqual(review.questions, [
+    { path: costs.path, label: costs.label, reason: 'REQUIRED_MISSING' },
+    { path: mediation.path, label: mediation.label, reason: 'NOT_MENTIONED' },
+  ]);
+  assert.equal(review.defaults[0].kind, 'DEFAULT');
+  assert.deepEqual(initiallySelectedCourtPrefill(review.defaults), []);
+  assert.deepEqual(adoptCourtPrefill([], review.defaults, [], template), []);
+  assert.deepEqual(adoptCourtPrefill([], review.defaults, [guarantee.path], template),
+    [{ path: guarantee.path, value: '否' }]);
+  const filled = [{ path: guarantee.path, value: '否' }];
+  const checked = courtGapReview(template, filled, gaps.concat({ path: signDate.path, reason: 'REQUIRED_MISSING' }));
+  assert.equal(checked.defaults.length, 0);
+  assert.equal(checked.questions.some(({path}) => path === signDate.path), false);
+});
+
+test('requires a separate choice for a derived provision date and keeps the quoted evidence', () => {
+  const text = '２０２６ 年 1 月 10 日借款，借款当天付清。';
+  const field = { path: 'facts.provision.date', label: '借款提供日期', type: 'DATE' };
+  const dateCandidate = quoted(text, field.path, '２０２６ 年 1 月 10 日');
+  dateCandidate.factIds = ['f1', 'f2'];
+  const facts = [
+    { id: 'f1', label: '借款日', evidence: [{ quote: dateCandidate.value, ...dateCandidate.source }] },
+    { id: 'f2', label: '支付', evidence: [{ quote: '借款当天', startUtf16: text.indexOf('借款当天'),
+      endUtf16: text.indexOf('借款当天') + '借款当天'.length }] },
+  ];
+  const derived = [{ origin: 'DERIVED', rule: 'PROVISION_ON_LOAN_DATE', code: field.path,
+    value: '2026-01-10', basedOn: ['f1', 'f2'] }];
+  const reviewed = courtFactReview([field], [], text, [dateCandidate], facts, true, derived);
+  assert.equal(reviewed[0].kind, 'DERIVED');
+  assert.match(reviewed[0].context, /借款当天/);
+  assert.deepEqual(initiallySelectedCourtPrefill(reviewed), []);
+  assert.deepEqual(adoptCourtPrefill([], reviewed, [], [field]), []);
+  assert.deepEqual(adoptCourtPrefill([], reviewed, [field.path], [field]), [{ path: field.path, value: '2026-01-10' }]);
+  assert.equal(courtFactReview([field], [], text, [], facts, true,
+    [{ ...derived[0], basedOn: ['unknown'] }]).some(({kind}) => kind === 'DERIVED'), false);
+});
 
 test('court prefill parses exact UTF-16 quotations and applies the chosen subset without overwriting manual values', () => {
   const text = '📄原告虚构甲向被告虚构乙提供借款，双方约定5万元，截至2026年12月1日尚欠本金3万元。';

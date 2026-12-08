@@ -83,6 +83,20 @@ test('registration carries no session and does not create one', async () => {
   assert.equal(session.getToken('https://example.test'), '');
 });
 
+test('reads advisory arrays without putting them in the quotation list and defaults historical results to empty arrays', async () => {
+  const derived = [{ code: 'facts.term.isDue', value: '是', origin: 'DERIVED', rule: 'DEADLINE_BEFORE_AS_OF',
+    basedOn: ['f1'], asOf: '2026-12-07' }];
+  const gaps = [{ path: 'facts.guarantee.signed', label: '保证合同', reason: 'CONFIRM_DEFAULT',
+    defaultValue: '否', origin: 'DEFAULT' }];
+  const { api } = makeApi(async (_, index) => jsonResponse({ data: { status: 'SUCCEEDED', result: {
+    sourceRevision: 4, elements: [], ...(index === 1 ? { derivedElements: derived, gaps } : {})
+  } } }));
+  assert.deepEqual(await api.getCourtExtractionReview('fake-task', 4),
+    { candidates: [], facts: [], coverage: [], derived, gaps, complete: true });
+  assert.deepEqual(await api.getCourtExtractionReview('fake-task', 4),
+    { candidates: [], facts: [], coverage: [], derived: [], gaps: [], complete: true });
+});
+
 test('template preview, AI preview, and explicit draft save carry the same revision and snapshot', async () => {
   const expectedRevision = 5;
   const snapshotId = 'snapshot-1';
