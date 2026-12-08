@@ -120,6 +120,61 @@ class D01FactExtractionTest {
     }
 
     @Test
+    void acceptsQuotesAndMappedValuesWithoutSpacesAndReturnsOriginalCoordinates() {
+        var outcome = D01FactExtraction.run(SOURCE, 11, template(), (phase, input, checkpoint) -> switch (phase) {
+            case EXTRACT -> facts(EXPECTED.stream()
+                    .map(cue -> new Cue(cue.label(), cue.segment(), cue.quote().replace(" ", ""))).toList());
+            case AUDIT -> audited(input, facts(List.of()));
+            case MAP -> {
+                var output = mappings(input);
+                for (var mapping : output.withArray("mappings")) {
+                    if (mapping instanceof ObjectNode item && item.has("value")) {
+                        item.put("value", item.path("value").asString().replace(" ", ""));
+                    }
+                }
+                yield output;
+            }
+        });
+        assertNull(outcome.failure());
+        var recovered = outcome.result().path("sourceFacts");
+        assertEquals(EXPECTED.size(), recovered.size());
+        for (int index = 0; index < EXPECTED.size(); index++) {
+            var evidence = recovered.path(index).path("evidence").path(0);
+            assertEquals(EXPECTED.get(index).quote(), evidence.path("quote").asString());
+            assertEquals(EXPECTED.get(index).quote(), SOURCE.substring(evidence.path("startUtf16").asInt(),
+                    evidence.path("endUtf16").asInt()));
+        }
+        var candidates = List.of(outcome.result().path("elements"), outcome.result().path("courtPrefillElements"))
+                .stream().flatMap(JsonNode::valueStream).toList();
+        assertEquals(16, candidates.size());
+        for (var candidate : candidates) {
+            var origin = candidate.path("source");
+            assertEquals(candidate.path("value").asString(), SOURCE.substring(origin.path("startUtf16").asInt(),
+                    origin.path("endUtf16").asInt()));
+        }
+    }
+
+    @Test
+    void disambiguatesNormalizedContextAndIgnoresOneThatContainsBothOccurrences() {
+        String source = "借款日 ２０２６ 年 1 月 10 日，签字日 2026 年 1 月 10 日。";
+        var outcome = D01FactExtraction.run(source, 1, template(), (phase, input, checkpoint) -> {
+            if (phase == CourtPhase.AUDIT) return audited(input, facts(List.of()));
+            if (phase == CourtPhase.MAP) return JSON.createObjectNode().set("mappings", JSON.createArrayNode());
+            var output = facts(List.of(new Cue("签字日", "s1", "2026年1月10日"),
+                    new Cue("重复日期", "s1", "2026年1月10日")));
+            ((ObjectNode) output.path("facts").path(0).path("evidence").path(0)).put("context", "签字日2026年1月10日");
+            ((ObjectNode) output.path("facts").path(1).path("evidence").path(0))
+                    .put("context", "借款日2026年1月10日,签字日2026年1月10日");
+            return output;
+        });
+        var recovered = outcome.result().path("sourceFacts");
+        assertEquals(1, recovered.size());
+        var evidence = recovered.path(0).path("evidence").path(0);
+        assertEquals(source.lastIndexOf("2026"), evidence.path("startUtf16").asInt());
+        assertEquals("2026 年 1 月 10 日", evidence.path("quote").asString());
+    }
+
+    @Test
     void keepsGroundedFactsAndTheMissingSegmentsWhenAuditOmitsASectionOrTimesOut() {
         for (boolean timeout : List.of(false, true)) {
             var phases = new ArrayList<CourtPhase>();

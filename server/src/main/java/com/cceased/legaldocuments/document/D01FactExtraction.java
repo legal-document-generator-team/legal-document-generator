@@ -152,30 +152,18 @@ final class D01FactExtraction {
     private Reference verify(JsonNode reference) {
         var segment = segments.get(reference.path("segmentId").asString(""));
         String quote = reference.path("quote").asString("");
-        if (segment == null || quote.isBlank()) return null;
+        if (segment == null) return null;
         String text = segment.text();
-        int start = occurrence(text, quote, 0);
-        if (start < 0) return null;
-        if (occurrence(text, quote, start + 1) >= 0) {
-            String context = reference.path("context").asString("");
-            if (context.isBlank()) return null;
-            int contextStart = text.indexOf(context);
-            int within = occurrence(context, quote, 0);
-            if (contextStart < 0 || text.indexOf(context, contextStart + 1) >= 0 || within < 0
-                    || occurrence(context, quote, within + 1) >= 0) return null;
-            start = contextStart + within;
-            if (D01CourtExcerpts.cutsDigits(text, start, quote.length())) return null;
+        var hits = QuoteLocator.find(text, quote);
+        if (hits.size() > 1) {
+            var contexts = QuoteLocator.find(text, reference.path("context").asString(""));
+            if (contexts.size() != 1) return null;
+            hits = hits.stream().filter(contexts.getFirst()::contains).toList();
         }
-        int absolute = start + segment.offset();
-        return new Reference(segment.id(), quote, absolute, absolute + quote.length());
-    }
-
-    private static int occurrence(String text, String quote, int from) {
-        int start = text.indexOf(quote, from);
-        while (start >= 0 && D01CourtExcerpts.cutsDigits(text, start, quote.length())) {
-            start = text.indexOf(quote, start + 1);
-        }
-        return start;
+        if (hits.size() != 1) return null;
+        var hit = hits.getFirst();
+        return new Reference(segment.id(), text.substring(hit.start(), hit.end()),
+                segment.offset() + hit.start(), segment.offset() + hit.end());
     }
 
     private void recordCoverage(JsonNode output, List<String> targets, Set<String> invalid) {

@@ -37,9 +37,10 @@ final class D01CourtExcerpts {
                 suggested = selection(field, item.path("options"), located.quote());
                 if (suggested == null) continue;
             } else if (field.type() == CourtFieldType.TEXT && item.path("parts").isArray()) {
-                var parts = item.path("parts").valueStream().map(value -> value.asString("")).distinct().toList();
-                if (parts.isEmpty() || parts.stream().anyMatch(part -> locate(evidence, part) == null)) continue;
-                suggested = String.join("\n", parts);
+                var parts = item.path("parts").valueStream().map(value -> locate(evidence, value.asString(""))).toList();
+                if (parts.isEmpty() || parts.contains(null)) continue;
+                suggested = parts.stream().map(D01FactExtraction.Reference::quote).distinct()
+                        .collect(Collectors.joining("\n"));
             } else {
                 located = locate(evidence, item.path("value").asString(""));
                 if (located == null || cutsNumber(field, input, located.startUtf16(), located.quote().length())) {
@@ -61,12 +62,15 @@ final class D01CourtExcerpts {
         if (value.isBlank()) return null;
         D01FactExtraction.Reference located = null;
         for (var reference : evidence) {
-            int offset = reference.quote().indexOf(value);
-            if (offset < 0) continue;
-            if (reference.quote().indexOf(value, offset + 1) >= 0) return null;
-            int start = reference.startUtf16() + offset;
-            if (located != null && located.startUtf16() != start) return null;
-            located = new D01FactExtraction.Reference(reference.segmentId(), value, start, start + value.length());
+            var hits = QuoteLocator.find(reference.quote(), value);
+            if (hits.isEmpty()) continue;
+            if (hits.size() > 1) return null;
+            var hit = hits.getFirst();
+            int start = reference.startUtf16() + hit.start();
+            int end = reference.startUtf16() + hit.end();
+            if (located != null && (located.startUtf16() != start || located.endUtf16() != end)) return null;
+            located = new D01FactExtraction.Reference(reference.segmentId(),
+                    reference.quote().substring(hit.start(), hit.end()), start, end);
         }
         return located;
     }
@@ -139,8 +143,11 @@ final class D01CourtExcerpts {
         return switch (field.type()) {
             case DATE, PARTIAL_DATE, AMOUNT, RATE -> {
                 int end = start + length;
+                int next = end;
+                while (next < input.length() && QuoteLocator.ignored(input.charAt(next))) next++;
                 yield cutsDigits(input, start, length) || (field.type() == CourtFieldType.AMOUNT
-                        && Character.isDigit(input.charAt(end - 1)) && input.substring(end).matches("(?s)^\\s*[万亿].*"));
+                        && Character.isDigit(input.charAt(end - 1)) && next < input.length()
+                        && "万亿".indexOf(input.charAt(next)) >= 0);
             }
             default -> false;
         };
