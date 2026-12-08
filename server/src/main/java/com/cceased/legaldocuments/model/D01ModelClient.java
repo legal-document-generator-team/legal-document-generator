@@ -163,6 +163,9 @@ public final class D01ModelClient {
             case AUDIT -> """
                     独立逐句比对原文和已摘录事实。尤其检查同句中遗漏的另一方信息、动作、否定表述或单独事件。
                     facts 只返回新发现或原引用不足的事实，不照抄已有结果。
+                    若提供 rejected，仅在 repairSegmentIds 所列段落修复对应事实，保留该项 label 并重交完整 evidence。
+                    NOT_FOUND 表示摘录在原文中找不到，请从原句逐字复制。AMBIGUOUS 表示摘录出现多处，请提供唯一的连续原文 context。
+                    找不到可验证的依据时将该段标为 PENDING。其余目标段落仍按常规查漏。
                     coverage 对每个目标段落说明 FACTS（有事实且已覆盖）、NO_FACTS（没有有用事实）
                     或 PENDING（尚无法完整核对）。确定没有遗漏后才使用 FACTS 或 NO_FACTS。
                     返回 JSON {"facts":[],"coverage":[{"segmentId":"s1","status":"FACTS"}]}。

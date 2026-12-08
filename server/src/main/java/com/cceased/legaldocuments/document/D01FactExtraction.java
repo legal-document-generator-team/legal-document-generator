@@ -9,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -28,6 +29,15 @@ final class D01FactExtraction {
     record Fact(String id, String label, List<Reference> evidence) {}
     private record Segment(String id, String text, int offset) {}
     private record Citation(String label, Set<Reference> evidence) {}
+    private enum RejectionReason { NOT_FOUND, AMBIGUOUS }
+    private record Rejection(String segmentId, String label, RejectionReason reason) {}
+    private record Verification(Reference reference, RejectionReason reason) {}
+    private record CheckedFacts(Set<Rejection> rejected, Set<Citation> accepted) {
+        boolean repairs(Rejection rejection) {
+            return accepted.stream().anyMatch(citation -> citation.label().equals(rejection.label())
+                    && citation.evidence().stream().anyMatch(ref -> ref.segmentId().equals(rejection.segmentId())));
+        }
+    }
 
     private final String source;
     private final Map<String, Segment> segments;
@@ -51,17 +61,23 @@ final class D01FactExtraction {
     private Outcome run(TemplateConfiguration template, Exchange exchange) {
         var batches = batches();
         try {
+            var extractRejections = new LinkedHashMap<List<String>, Set<Rejection>>();
             for (var batch : batches) {
                 var payload = sourcePayload(batch);
                 var extracted = exchange.request(CourtPhase.EXTRACT, payload, snapshot());
-                recordFacts(requiredArray(extracted, "facts"), batch);
+                extractRejections.put(batch, recordFacts(requiredArray(extracted, "facts"), batch).rejected());
             }
+            var repair = new LinkedHashSet<Rejection>();
             for (var batch : batches) {
-                var payload = sourcePayload(batch);
-                payload.set("facts", JSON.valueToTree(facts.values()));
-                var checked = exchange.request(CourtPhase.AUDIT, payload, snapshot());
-                Set<String> invalid = recordFacts(requiredArray(checked, "facts"), batch);
-                recordCoverage(requiredArray(checked, "coverage"), batch, invalid);
+                var rejected = extractRejections.get(batch);
+                var retried = rejected.stream().map(Rejection::segmentId).collect(Collectors.toSet());
+                // The normal audit also repairs failed extracts, so those targets get no extra attempt.
+                audit(batch, rejected, exchange).stream()
+                        .filter(item -> !retried.contains(item.segmentId())).forEach(repair::add);
+            }
+            if (!repair.isEmpty()) {
+                var targets = repair.stream().map(Rejection::segmentId).distinct().toList();
+                audit(targets, repair, exchange);
             }
             if (coverage.containsValue("PENDING")) return incomplete("INCOMPLETE_COVERAGE");
             var ids = List.copyOf(facts.keySet());
@@ -92,6 +108,21 @@ final class D01FactExtraction {
         }
     }
 
+    private Set<Rejection> audit(List<String> targets, Set<Rejection> rejected, Exchange exchange) {
+        var payload = sourcePayload(targets);
+        payload.set("facts", JSON.valueToTree(facts.values()));
+        if (!rejected.isEmpty()) {
+            payload.set("rejected", JSON.valueToTree(rejected));
+            payload.set("repairSegmentIds", JSON.valueToTree(rejected.stream().map(Rejection::segmentId).distinct().toList()));
+        }
+        var response = exchange.request(CourtPhase.AUDIT, payload, snapshot());
+        var checked = recordFacts(requiredArray(response, "facts"), targets);
+        var invalid = checked.rejected().stream().map(Rejection::segmentId).collect(Collectors.toSet());
+        rejected.stream().filter(item -> !checked.repairs(item)).map(Rejection::segmentId).forEach(invalid::add);
+        recordCoverage(requiredArray(response, "coverage"), targets, invalid);
+        return checked.rejected();
+    }
+
     private Outcome incomplete(String failure) {
         return new Outcome(snapshot(), failure);
     }
@@ -118,26 +149,36 @@ final class D01FactExtraction {
         return payload;
     }
 
-    private Set<String> recordFacts(JsonNode output, List<String> targets) {
-        var invalid = new LinkedHashSet<String>();
+    private CheckedFacts recordFacts(JsonNode output, List<String> targets) {
+        var rejected = new LinkedHashSet<Rejection>();
+        var accepted = new LinkedHashSet<Citation>();
         for (var item : output) {
             var references = item.path("evidence");
             var targeted = references.valueStream().map(reference -> reference.path("segmentId").asString(""))
                     .filter(targets::contains).toList();
             if (targeted.isEmpty()) continue;
-            var evidence = new ArrayList<Reference>();
-            boolean allVerified = true;
+            var evidence = new LinkedHashSet<Reference>();
+            var issues = new LinkedHashSet<RejectionReason>();
             for (var reference : references) {
-                Reference verified = verify(reference);
-                if (verified != null && !evidence.contains(verified)) evidence.add(verified);
-                else if (verified == null) allVerified = false;
+                var verified = verify(reference);
+                if (verified.reference() != null) evidence.add(verified.reference());
+                else issues.add(verified.reason());
             }
             String label = item.path("label").asString("").strip();
-            if (!allVerified || label.isEmpty() || label.length() > 160) {
-                invalid.addAll(targeted);
+            if (label.isEmpty() || label.length() > 160) {
+                label = "";
+                issues.add(RejectionReason.NOT_FOUND);
+            }
+            if (!issues.isEmpty()) {
+                for (String segmentId : targeted) {
+                    for (var issue : issues) rejected.add(new Rejection(segmentId, label, issue));
+                }
                 continue;
             }
-            if (evidence.isEmpty() || !cited.add(new Citation(label, Set.copyOf(evidence)))) continue;
+            if (evidence.isEmpty()) continue;
+            var citation = new Citation(label, Set.copyOf(evidence));
+            accepted.add(citation);
+            if (!cited.add(citation)) continue;
             String id = "f" + (facts.size() + 1);
             facts.put(id, new Fact(id, label, List.copyOf(evidence)));
             for (var reference : evidence) {
@@ -146,24 +187,25 @@ final class D01FactExtraction {
                 }
             }
         }
-        return invalid;
+        return new CheckedFacts(rejected, accepted);
     }
 
-    private Reference verify(JsonNode reference) {
+    private Verification verify(JsonNode reference) {
         var segment = segments.get(reference.path("segmentId").asString(""));
         String quote = reference.path("quote").asString("");
-        if (segment == null) return null;
+        if (segment == null) return new Verification(null, RejectionReason.NOT_FOUND);
         String text = segment.text();
         var hits = QuoteLocator.find(text, quote);
+        if (hits.isEmpty()) return new Verification(null, RejectionReason.NOT_FOUND);
         if (hits.size() > 1) {
             var contexts = QuoteLocator.find(text, reference.path("context").asString(""));
-            if (contexts.size() != 1) return null;
+            if (contexts.size() != 1) return new Verification(null, RejectionReason.AMBIGUOUS);
             hits = hits.stream().filter(contexts.getFirst()::contains).toList();
         }
-        if (hits.size() != 1) return null;
+        if (hits.size() != 1) return new Verification(null, RejectionReason.AMBIGUOUS);
         var hit = hits.getFirst();
-        return new Reference(segment.id(), text.substring(hit.start(), hit.end()),
-                segment.offset() + hit.start(), segment.offset() + hit.end());
+        return new Verification(new Reference(segment.id(), text.substring(hit.start(), hit.end()),
+                segment.offset() + hit.start(), segment.offset() + hit.end()), null);
     }
 
     private void recordCoverage(JsonNode output, List<String> targets, Set<String> invalid) {

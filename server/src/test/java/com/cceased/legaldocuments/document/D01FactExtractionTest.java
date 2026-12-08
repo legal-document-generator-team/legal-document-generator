@@ -202,6 +202,67 @@ class D01FactExtractionTest {
     }
 
     @Test
+    void normalAuditRepairsExtractRejectionAndKeepsTheOriginalCallCount() {
+        String source = "原告住示例路 1 号。被告住虚构路 2 号。";
+        var phases = new ArrayList<CourtPhase>();
+        var outcome = D01FactExtraction.run(source, 1, template(), (phase, input, checkpoint) -> {
+            phases.add(phase);
+            return switch (phase) {
+                case EXTRACT -> facts(List.of(new Cue("原告住所", "s1", "示例路 1 号"),
+                        new Cue("被告住所", "s2", "编造的地址")));
+                case AUDIT -> {
+                    assertFalse(input.has("fields"));
+                    assertEquals(JSON.readTree("""
+                            [{"segmentId":"s2","label":"被告住所","reason":"NOT_FOUND"}]
+                            """), input.path("rejected"));
+                    assertEquals("s2", input.path("repairSegmentIds").path(0).asString());
+                    yield audited(input, facts(List.of(new Cue("被告住所", "s2", "虚构路 2 号"))));
+                }
+                case MAP -> emptyMappings();
+            };
+        });
+        assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.MAP), phases);
+        assertNull(outcome.failure());
+        assertTrue(outcome.result().path("complete").asBoolean());
+        assertEquals(2, outcome.result().path("sourceFacts").size());
+    }
+
+    @Test
+    void auditRejectionGetsOnlyOneTargetedRepairAndPreservesGroundedFactsOnFailure() {
+        String source = "原告住示例路。收款 5,000 元，归还 5,000 元。";
+        for (boolean corrected : List.of(false, true)) {
+            var phases = new ArrayList<CourtPhase>();
+            var outcome = D01FactExtraction.run(source, 1, template(), (phase, input, checkpoint) -> {
+                phases.add(phase);
+                if (phase == CourtPhase.EXTRACT) return facts(List.of(new Cue("原告住所", "s1", "示例路")));
+                if (phase == CourtPhase.MAP) return emptyMappings();
+                assertFalse(input.has("fields"));
+                if (!input.has("rejected")) {
+                    return audited(input, facts(List.of(new Cue("还款", "s2", "5,000 元"))));
+                }
+                assertEquals(1, input.path("targetSegmentIds").size());
+                assertEquals("s2", input.path("targetSegmentIds").path(0).asString());
+                assertEquals("AMBIGUOUS", input.path("rejected").path(0).path("reason").asString());
+                String quote = corrected ? "归还 5,000 元" : "5,000 元";
+                return audited(input, facts(List.of(new Cue("还款", "s2", quote))));
+            });
+            assertEquals(corrected ? List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.AUDIT, CourtPhase.MAP)
+                    : List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.AUDIT), phases);
+            assertEquals(corrected, outcome.result().path("complete").asBoolean());
+            assertEquals(corrected ? null : "INCOMPLETE_COVERAGE", outcome.failure());
+            assertEquals(corrected ? 2 : 1, outcome.result().path("sourceFacts").size());
+            assertEquals(corrected ? "FACTS" : "PENDING",
+                    outcome.result().path("coverage").path(1).path("status").asString());
+        }
+    }
+
+    private static ObjectNode emptyMappings() {
+        var result = JSON.createObjectNode();
+        result.putArray("mappings");
+        return result;
+    }
+
+    @Test
     void longSourceUsesSeparateTargetsAndAllowsCrossSegmentEvidenceWithoutCuttingTheAmount() {
         String source = "甲".repeat(2300) + "。汇款人民币 30,000 元。";
         var phases = new ArrayList<CourtPhase>();
