@@ -1,10 +1,10 @@
 import { util } from '@kit.ArkTS';
 import { ApiFailure, DocumentApi } from '../../common/main/DocumentApi';
-import type { CourtCoverage, CourtField, CourtInput } from '../../common/main/DocumentApi';
+import type { CourtCoverage, CourtField, CourtFieldGap, CourtInput } from '../../common/main/DocumentApi';
 import { GenerationPreviewEditor } from './GenerationPreviewEditor';
 import { appliesToCourtField, CourtDateInputError, courtFieldPath, courtFieldReuse, courtRows, encodeCourtFields,
   showsCourtField } from '../../common/main/CourtFormDraft';
-import { adoptCourtPrefill, courtFactReview } from '../../common/main/CourtFormPrefill';
+import { adoptCourtPrefill, courtFactReview, courtGapReview, initiallySelectedCourtPrefill } from '../../common/main/CourtFormPrefill';
 import type { CourtPrefill } from '../../common/main/CourtFormPrefill';
 import { DraftSaveFailure } from '../../common/main/DraftEditSession';
 import { canShareLoanAmount, compactDetail, compactSection, compactTotalSuggestion, INTEREST_REQUESTED,
@@ -98,6 +98,7 @@ export struct D01CourtFormEditor {
   @State private candidates: CourtPrefill[] = [];
   @State private selected: string[] = [];
   @State private coverageGaps: CourtCoverage[] = [];
+  @State private fieldQuestions: CourtFieldGap[] = [];
   @State private extractionComplete: boolean = true;
   private extractionKey: string = '';
   private extractionRevision: number = -1;
@@ -194,6 +195,7 @@ export struct D01CourtFormEditor {
     this.candidates = [];
     this.selected = [];
     this.coverageGaps = [];
+    this.fieldQuestions = [];
     this.extractionComplete = true;
     this.extractionTask = '';
     this.extractionKey = '';
@@ -231,7 +233,8 @@ export struct D01CourtFormEditor {
   private async extract(resume: boolean): Promise<void> {
     clearTimeout(this.saveTimer);
     clearTimeout(this.pollTimer);
-    if (!resume && this.extractionComplete && this.candidates.length > 0 && this.extractionRevision === this.revision &&
+    if (!resume && this.extractionComplete && (this.candidates.length > 0 || this.fieldQuestions.length > 0) &&
+      this.extractionRevision === this.revision &&
       this.factText === this.savedFactText) {
       this.stage = 'review';
       return;
@@ -268,10 +271,12 @@ export struct D01CourtFormEditor {
         this.extractionComplete = review.complete;
         this.coverageGaps = review.coverage.filter((item: CourtCoverage): boolean => item.status === 'PENDING');
         this.candidates = courtFactReview(this.fields, this.inputs, this.savedFactText, review.candidates,
-          review.facts, review.complete);
-        this.selected = this.candidates.filter((item: CourtPrefill) => item.canApply && item.current.trim() === '')
-          .map((item: CourtPrefill) => item.path);
-        if (this.candidates.length > 0 || !this.extractionComplete) {
+          review.facts, review.complete, review.derived);
+        const gaps = courtGapReview(this.fields, this.inputs, review.complete ? review.gaps : []);
+        this.fieldQuestions = gaps.questions;
+        this.candidates = this.candidates.concat(gaps.defaults);
+        this.selected = initiallySelectedCourtPrefill(this.candidates);
+        if (this.candidates.length > 0 || this.fieldQuestions.length > 0 || !this.extractionComplete) {
           this.stage = 'review';
         } else {
           this.message = '没有找到可核对的原文摘录，可补充案情或直接填写。';
@@ -777,6 +782,12 @@ export struct D01CourtFormEditor {
           this.extract(false);
         })
       }
+      if (this.fieldQuestions.length > 0) {
+        Text('请补充以下信息').fontSize(14).fontColor(ACTION_COLOR)
+        ForEach(this.fieldQuestions, (gap: CourtFieldGap) => {
+          Text(gap.label + (gap.reason === 'REQUIRED_MISSING' ? '（必填）' : '（选填）')).fontSize(14)
+        }, (gap: CourtFieldGap): string => gap.path)
+      }
       ForEach(this.candidates, (item: CourtPrefill) => {
         Column({ space: 6 }) {
           Row({ space: 8 }) {
@@ -789,8 +800,10 @@ export struct D01CourtFormEditor {
             Text(item.label).fontSize(16).fontWeight(FontWeight.Medium).layoutWeight(1)
           }.width('100%')
           if (item.canApply) {
-            Text('原文「' + item.context + '」').fontSize(13)
-            Text('提取值 ' + item.value).fontSize(15)
+            if (item.context !== '') Text('原文「' + item.context + '」').fontSize(13)
+            Text((item.kind === 'DEFAULT' ? '待确认默认值 ' : item.kind === 'DERIVED' ? '推导值 ' : '提取值 ') +
+              item.value).fontSize(15)
+            if (item.asOf !== undefined) Text('计算截至 ' + item.asOf).fontSize(13)
           } else {
             Text(item.value).fontSize(15).copyOption(CopyOptions.LocalDevice)
             if (item.context !== '') Text('原文「' + item.context + '」').fontSize(13)
