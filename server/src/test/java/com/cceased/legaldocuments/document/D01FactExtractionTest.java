@@ -313,6 +313,23 @@ class D01FactExtractionTest {
         }
     }
 
+    @Test
+    void relativeProvisionDateRequiresAnActualPaymentStatement() {
+        for (String clause : List.of("虚构甲于借款当日未支付 30,000 元",
+                "虚构甲未在借款当日支付 30,000 元", "双方约定虚构甲于借款当日支付 30,000 元")) {
+            String source = "2026 年 1 月 10 日，虚构乙向虚构甲借款。" + clause + "。";
+            var outcome = D01FactExtraction.run(source, 11, derivationTemplate(), (phase, input, checkpoint) -> switch (phase) {
+                case EXTRACT -> facts(List.of(new Cue("借款日", "s1", "2026 年 1 月 10 日"),
+                        new Cue("付款表述", "s2", "借款当日")));
+                case AUDIT -> audited(input, facts(List.of()));
+                case MAP -> emptyMappings();
+            });
+            assertNull(outcome.failure());
+            assertFalse(outcome.result().path("derivedElements").valueStream()
+                    .anyMatch(item -> "facts.provision.date".equals(item.path("code").asString())), clause);
+        }
+    }
+
     private static TemplateConfiguration derivationTemplate() {
         var base = template();
         var fields = new ArrayList<>(base.layout().courtForm().fields());

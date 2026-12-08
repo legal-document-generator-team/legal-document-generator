@@ -35,10 +35,12 @@ final class D01Derivations {
             + "月" + SPACE + DAY + "{1,2}" + SPACE + "日|[-－]" + SPACE + DAY + "{1,2}" + SPACE
             + "[-－]" + SPACE + DAY + "{1,2})";
     private static final String NAME = "[\\p{IsHan}a-zA-Z· ]";
-    private static final Pattern DATE_OF_LOAN = Pattern.compile("(?<value>" + BORROWING_DATE + ")"
+    private static final Pattern DATE_OF_LOAN = Pattern.compile("(?<![0-9０-９])(?<value>" + BORROWING_DATE + ")"
             + SPACE + "[，,]?" + SPACE + NAME + "{1,24}向" + NAME + "{1,24}借款");
+    private static final String PAYMENT_TEXT = "(?:(?!未|没|不|约定|拟|计划|应当|若|如果|失败)[^。；;！？\\n])";
     private static final Pattern SAME_DAY_PAYMENT = Pattern.compile(
-            "(?<value>借款当[日天])[^。，,；;！？\\n]{0,28}(?:支付|提供|转账|放款)");
+            "(?<=^|[。；;！？\\n])" + PAYMENT_TEXT + "{0,45}(?<value>借款当[日天])" + PAYMENT_TEXT
+            + "{0,28}(?:支付|提供|转账|放款)" + PAYMENT_TEXT + "{0,45}(?=[。；;！？\\n]|$)");
     private static final Pattern BALANCE = Pattern.compile("(?:尚欠|未还|剩余)(?:借款)?本金" + SPACE
             + "(?<value>(?:人民币" + SPACE + ")?" + DAY + "+(?:[,，.．]" + DAY + "+)*"
             + SPACE + "[万元亿]*)(?=[^0-9０-９,，.．]|$)");
@@ -177,10 +179,10 @@ final class D01Derivations {
         var matches = new LinkedHashMap<String, Set<String>>();
         for (var fact : facts.values()) {
             for (var ref : fact.evidence()) {
-                int from = Math.max(0, ref.startUtf16() - 22);
+                int from = Math.max(0, ref.startUtf16() - 45);
                 // Keep the matching window bounded around the verified excerpt.
-                int to = Math.min(source.length(), ref.endUtf16() + 60);
-                var matcher = pattern.matcher(source).region(from, to);
+                int to = Math.min(source.length(), ref.endUtf16() + 80);
+                var matcher = pattern.matcher(source).region(from, to).useAnchoringBounds(false).useTransparentBounds(true);
                 while (matcher.find()) {
                     if (matcher.start("value") < ref.startUtf16() || matcher.end("value") > ref.endUtf16()) continue;
                     String value = parse.apply(matcher.group("value"));
