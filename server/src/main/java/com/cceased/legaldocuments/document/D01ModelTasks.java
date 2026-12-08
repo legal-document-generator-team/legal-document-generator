@@ -430,10 +430,18 @@ final class D01ModelTasks {
         }
         var result = JSON.createObjectNode().put("sourceRevision", revision);
         var elements = result.putArray("elements");
+        boolean discardedFact = false;
+        boolean groundedFact = false;
         for (String key : keys) {
             String value = output.path(key).stringValue();
             int start = input.indexOf(value);
-            if (!value.isEmpty() && start < 0) return null;
+            if (!value.isEmpty() && start < 0) {
+                if (!court) return null;
+                // Keep the field pending when the model did not quote the saved text.
+                discardedFact = true;
+                value = "";
+            }
+            groundedFact |= !value.isEmpty();
             addCandidate(elements, key, value, start);
         }
         if (court) {
@@ -443,6 +451,7 @@ final class D01ModelTasks {
                 int start = coreQuoteStart(key, value, input);
                 if (start >= 0) addCandidate(core, key, value, start);
             }
+            if (discardedFact && !groundedFact && core.isEmpty()) return null;
         }
         return result;
     }
