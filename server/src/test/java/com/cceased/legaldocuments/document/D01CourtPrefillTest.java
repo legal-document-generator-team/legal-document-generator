@@ -39,6 +39,30 @@ class D01CourtPrefillTest {
     }
 
     @Test
+    void keepsGroundedCourtCandidatesWhenAnotherFactIsParaphrased() {
+        String input = "原告虚构甲向被告虚构乙出借5万元。截至2026年12月1日尚欠本金3万元。";
+        var output = result("虚构甲", "虚构乙", "3万元", "2026年12月1日")
+                .put("facts.loan.agreedAmount", "人民币50,000元");
+
+        var result = D01ModelTasks.extractResult(output, input, 8, COURT);
+
+        assertNotNull(result);
+        assertEquals(8, result.path("sourceRevision").asLong());
+        var unsupported = result.path("elements").path(0);
+        assertEquals("facts.loan.agreedAmount", unsupported.path("code").asString());
+        assertEquals("", unsupported.path("value").asString());
+        assertEquals("UNKNOWN", unsupported.path("source").path("kind").asString());
+        var candidates = result.path("courtPrefillElements");
+        assertEquals(4, candidates.size());
+        for (var candidate : candidates) {
+            var source = candidate.path("source");
+            assertEquals("INPUT", source.path("kind").asString());
+            assertEquals(candidate.path("value").asString(),
+                    input.substring(source.path("startUtf16").asInt(), source.path("endUtf16").asInt()));
+        }
+    }
+
+    @Test
     void rejectsRoleGuessesMultipleNamesTruncatedAmountsAndUnrelatedDates() {
         String input = "原告虚构甲、虚构丙，借款人虚构乙。2026-12-10约定借款金额5万元。尚欠本金3万元。";
         var result = D01ModelTasks.extractResult(result("虚构甲", "虚构乙", "3", "2026-12-1"),
