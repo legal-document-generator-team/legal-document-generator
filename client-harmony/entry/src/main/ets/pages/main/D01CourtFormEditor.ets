@@ -262,12 +262,12 @@ export struct D01CourtFormEditor {
           return;
         }
         this.candidates = courtPrefill(this.fields, this.inputs, this.savedFactText, candidates);
-        this.selected = this.candidates.filter((item: CourtPrefill) => item.current.trim() === '')
+        this.selected = this.candidates.filter((item: CourtPrefill) => item.canApply && item.current.trim() === '')
           .map((item: CourtPrefill) => item.path);
         if (this.candidates.length > 0) {
           this.stage = 'review';
         } else {
-          this.message = '没有可预填的字段，可补充案情或直接填写。';
+          this.message = '没有找到可核对的原文摘录，可补充案情或直接填写。';
         }
       } catch (error) {
         if (error instanceof ApiFailure && error.status === 200) {
@@ -288,7 +288,7 @@ export struct D01CourtFormEditor {
         this.message = '草稿内容已变动，请重新提取后核对。';
         return;
       }
-      const updated = adoptCourtPrefill(this.inputs, this.candidates, this.selected);
+      const updated = adoptCourtPrefill(this.inputs, this.candidates, this.selected, this.fields);
       const saved = await this.api.saveCourtFields(this.documentId, this.versionId, this.revision,
         encodeCourtFields(this.fields, updated));
       this.inputs = updated;
@@ -752,19 +752,24 @@ export struct D01CourtFormEditor {
   reviewPanel() {
     Column({ space: 12 }) {
       Text('核对提取结果').fontSize(18).fontWeight(FontWeight.Medium)
-      Text('勾选要带入表单的内容。').fontSize(14)
+      Text('勾选要带入表单的内容。暂未匹配栏位的摘录可复制。').fontSize(14)
       ForEach(this.candidates, (item: CourtPrefill) => {
         Column({ space: 6 }) {
           Row({ space: 8 }) {
-            if (item.current.trim() === '') {
+            if (item.canApply && item.current.trim() === '') {
               Checkbox({ name: item.path, group: 'courtPrefill' }).select(this.selected.includes(item.path))
                 .accessibilityText('采用' + item.label).enabled(!this.busy)
                 .onChange((checked: boolean) => { this.toggleCandidate(item.path, checked); })
             }
             Text(item.label).fontSize(16).fontWeight(FontWeight.Medium).layoutWeight(1)
           }.width('100%')
-          Text('原文「' + item.context + '」').fontSize(13)
-          Text('提取值 ' + item.value).fontSize(15)
+          if (item.canApply) {
+            Text('原文「' + item.context + '」').fontSize(13)
+            Text('提取值 ' + item.value).fontSize(15)
+          } else {
+            Text(item.value).fontSize(15).copyOption(CopyOptions.LocalDevice)
+            Text('原文「' + item.context + '」').fontSize(13)
+          }
           if (item.current.trim() !== '') Text('保留已填写内容 ' + item.current).fontSize(13).fontColor(ACTION_COLOR)
         }.width('100%').alignItems(HorizontalAlign.Start).padding(12).backgroundColor('#E9EEE9').borderRadius(8)
       }, (item: CourtPrefill): string => item.path)
