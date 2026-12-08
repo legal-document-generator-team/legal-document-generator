@@ -1,10 +1,10 @@
 import { util } from '@kit.ArkTS';
 import { ApiFailure, DocumentApi } from '../../common/main/DocumentApi';
-import type { CourtField, CourtInput } from '../../common/main/DocumentApi';
+import type { CourtCoverage, CourtField, CourtInput } from '../../common/main/DocumentApi';
 import { GenerationPreviewEditor } from './GenerationPreviewEditor';
 import { appliesToCourtField, CourtDateInputError, courtFieldPath, courtFieldReuse, courtRows, encodeCourtFields,
   showsCourtField } from '../../common/main/CourtFormDraft';
-import { adoptCourtPrefill, courtPrefill } from '../../common/main/CourtFormPrefill';
+import { adoptCourtPrefill, courtFactReview } from '../../common/main/CourtFormPrefill';
 import type { CourtPrefill } from '../../common/main/CourtFormPrefill';
 import { DraftSaveFailure } from '../../common/main/DraftEditSession';
 import { canShareLoanAmount, compactDetail, compactSection, compactTotalSuggestion, INTEREST_REQUESTED,
@@ -54,7 +54,7 @@ const CLAIM_GROUP: CourtGroup = { path: 'claims', label: '诉讼请求', repeat:
 
 const ACTION_COLOR: string = '#234C40';
 const PREFILL_POLL_DELAY: number = 2000;
-const PREFILL_AUTO_POLLS: number = 15;
+const PREFILL_AUTO_POLLS: number = 120;
 
 @Component
 export struct D01CourtFormEditor {
@@ -97,6 +97,8 @@ export struct D01CourtFormEditor {
   @State private extractionTask: string = '';
   @State private candidates: CourtPrefill[] = [];
   @State private selected: string[] = [];
+  @State private coverageGaps: CourtCoverage[] = [];
+  @State private extractionComplete: boolean = true;
   private extractionKey: string = '';
   private extractionRevision: number = -1;
   private pollsLeft: number = 0;
@@ -191,6 +193,8 @@ export struct D01CourtFormEditor {
     this.message = '';
     this.candidates = [];
     this.selected = [];
+    this.coverageGaps = [];
+    this.extractionComplete = true;
     this.extractionTask = '';
     this.extractionKey = '';
     clearTimeout(this.pollTimer);
@@ -227,7 +231,7 @@ export struct D01CourtFormEditor {
   private async extract(resume: boolean): Promise<void> {
     clearTimeout(this.saveTimer);
     clearTimeout(this.pollTimer);
-    if (!resume && this.candidates.length > 0 && this.extractionRevision === this.revision &&
+    if (!resume && this.extractionComplete && this.candidates.length > 0 && this.extractionRevision === this.revision &&
       this.factText === this.savedFactText) {
       this.stage = 'review';
       return;
@@ -249,10 +253,10 @@ export struct D01CourtFormEditor {
           this.documentId, this.versionId, this.revision, this.extractionKey);
       }
       try {
-        const candidates = await api.getExtractionResult(this.extractionTask, this.revision, true);
+        const review = await api.getCourtExtractionReview(this.extractionTask, this.revision);
         if (!this.visible || this.stage !== 'describe') return;
-        if (candidates === null) {
-          this.message = this.pollsLeft > 0 ? '正在提取案情…' : '提取仍在运行，可继续查询或直接填写。';
+        if (review === null) {
+          this.message = this.pollsLeft > 0 ? '正在摘录、查漏并匹配表单…' : '提取仍在运行，可继续查询或直接填写。';
           if (this.pollsLeft > 0) {
             this.pollsLeft--;
             this.pollTimer = setTimeout(() => {
@@ -261,10 +265,13 @@ export struct D01CourtFormEditor {
           }
           return;
         }
-        this.candidates = courtPrefill(this.fields, this.inputs, this.savedFactText, candidates);
+        this.extractionComplete = review.complete;
+        this.coverageGaps = review.coverage.filter((item: CourtCoverage): boolean => item.status === 'PENDING');
+        this.candidates = courtFactReview(this.fields, this.inputs, this.savedFactText, review.candidates,
+          review.facts, review.complete);
         this.selected = this.candidates.filter((item: CourtPrefill) => item.canApply && item.current.trim() === '')
           .map((item: CourtPrefill) => item.path);
-        if (this.candidates.length > 0) {
+        if (this.candidates.length > 0 || !this.extractionComplete) {
           this.stage = 'review';
         } else {
           this.message = '没有找到可核对的原文摘录，可补充案情或直接填写。';
@@ -289,6 +296,10 @@ export struct D01CourtFormEditor {
         return;
       }
       const updated = adoptCourtPrefill(this.inputs, this.candidates, this.selected, this.fields);
+      if ((updated.find((item: CourtInput): boolean => item.path === 'facts.otherMatters')?.value.length ?? 0) > 12000) {
+        this.message = '补充事实超过该栏长度，请少选几条后再保存。';
+        return;
+      }
       const saved = await this.api.saveCourtFields(this.documentId, this.versionId, this.revision,
         encodeCourtFields(this.fields, updated));
       this.inputs = updated;
@@ -752,13 +763,27 @@ export struct D01CourtFormEditor {
   reviewPanel() {
     Column({ space: 12 }) {
       Text('核对提取结果').fontSize(18).fontWeight(FontWeight.Medium)
-      Text('勾选要带入表单的内容。暂未匹配栏位的摘录可复制。').fontSize(14)
+      Text('勾选要带入表单的内容。无对应栏位的摘录可复制或勾选追加到补充事实。').fontSize(14)
+      if (!this.extractionComplete) {
+        Text(this.coverageGaps.length > 0
+          ? '案情查漏尚未完成。请核对以下原文段落，或重新提取。'
+          : '案情已摘录，表单匹配尚未完成。可以先核对摘录或重新提取。').fontSize(14).fontColor(ACTION_COLOR)
+        ForEach(this.coverageGaps, (gap: CourtCoverage) => {
+          Text(this.savedFactText.slice(gap.startUtf16, gap.endUtf16).trim()).fontSize(14)
+            .copyOption(CopyOptions.LocalDevice)
+        }, (gap: CourtCoverage): string => gap.segmentId)
+        Button('重新提取').height(44).enabled(!this.busy).onClick(() => {
+          this.stage = 'describe';
+          this.extract(false);
+        })
+      }
       ForEach(this.candidates, (item: CourtPrefill) => {
         Column({ space: 6 }) {
           Row({ space: 8 }) {
-            if (item.canApply && item.current.trim() === '') {
+            if ((item.canApply && item.current.trim() === '') || item.canSupplement === true) {
               Checkbox({ name: item.path, group: 'courtPrefill' }).select(this.selected.includes(item.path))
-                .accessibilityText('采用' + item.label).enabled(!this.busy)
+                .accessibilityText((item.canSupplement === true ? '追加补充事实 ' : '采用 ') + item.label)
+                .enabled(!this.busy)
                 .onChange((checked: boolean) => { this.toggleCandidate(item.path, checked); })
             }
             Text(item.label).fontSize(16).fontWeight(FontWeight.Medium).layoutWeight(1)
@@ -768,7 +793,8 @@ export struct D01CourtFormEditor {
             Text('提取值 ' + item.value).fontSize(15)
           } else {
             Text(item.value).fontSize(15).copyOption(CopyOptions.LocalDevice)
-            Text('原文「' + item.context + '」').fontSize(13)
+            if (item.context !== '') Text('原文「' + item.context + '」').fontSize(13)
+            if (item.canSupplement === true) Text('可追加到其他需要说明的内容').fontSize(13)
           }
           if (item.current.trim() !== '') Text('保留已填写内容 ' + item.current).fontSize(13).fontColor(ACTION_COLOR)
         }.width('100%').alignItems(HorizontalAlign.Start).padding(12).backgroundColor('#E9EEE9').borderRadius(8)

@@ -32,7 +32,8 @@
 ### D01 法院版接口增量（待项目契约评审）
 
 - 仍通过指定版 `GET /documents/{documentId}/versions/{versionId}` 读取文书，`courtForm` 指示该版是否绑定民间借贷法院版。`GET .../court-form-fields` 需目标文书的 `VIEW`，提供发布版字段、条件、选项及当前可编辑值。草稿保存仍通过 `PATCH .../draft` 整组提交 `elements`。法院版以单个组为一个 `code/value/source` 元素，`value` 保留结构及十进制金额。
-- 法院版提取任务成功时，`GET /ai-tasks/{taskId}` 的 `result.elements` 继续提供已匹配的案情事实候选，`result.courtPrefillElements` 同时提供其余表单候选及未匹配的原文摘录。每项的 `value` 保留连续原文，`source` 提供 UTF-16 区间。`code` 为当前发布模板的适用路径，缺少可靠匹配时为空。单选和多选可附 `suggestedValue`，其值来自该版字段的允许选项。采用建议时按原修订号保存，仍须显式校验确认。
+- 法院版提取按摘录、独立查漏、匹配表单三阶段运行。前两阶段只接收案情及已校验原文，最后一阶段使用该版绑定的字段定义。`GET /ai-tasks/{taskId}` 的 `result.sourceFacts` 保存带编号的原文摘录及 UTF-16 证据区间，`coverage` 标明原文分段的 `FACTS`、`NO_FACTS` 或 `PENDING` 状态。`complete` 表示该任务已完成查漏和匹配。中断任务可读取同修订的已有摘录，用户可显式提交新提取任务重试。
+- `result.elements` 与 `result.courtPrefillElements` 继续提供表单候选。每条新候选以 `factIds` 引用已校验的事实，保留原文和来源区间。缺少确定匹配的事实在核对页保留，可由用户勾选追加进补充事实。采用建议时按原修订号保存，仍须显式校验确认。
 - `POST .../court-form-drafts` 针对旧模板绑定的指定已通过版本，需录入角色、来源 `VIEW` 及同版通过决定和冻结正文，请求体为 `templateVersionId`，请求头需 `Idempotency-Key`。201 返回普通新建草稿回执。同一操作者使用同键及同一源和目标重试会取得原回执，换源或目标时返回 `409 IDEMPOTENCY_KEY_REUSED`。目标须为当前开放的法院版发布模板。
 - 此入口也支持把已保存草稿复制到精简版。请求额外提交 `expectedRevision`，要求来源为同一法院模板的旧发布版可编辑草稿、没有活动生成，且操作者具备创建权和来源 `VIEW`、`EDIT`。目标必须是当前已发布并选用的精简版。同键和同修订重放返回原创建回执，换源、目标或修订返回 `409 IDEMPOTENCY_KEY_REUSED`。新键指定旧修订返回 `409 REVISION_CONFLICT`。案情、有效字段及来源关联原子写入，复制后以新草稿的修订号重新校验和确认。
 - 精简版以法院字段表中的 `claims.interest.requested` 标识。明确选择「是」才要求利息计算详情。未决定时可以保存旧稿带入的利息值，确认必须给出明确选择。低频开关允许留空，有条件明细按发布版规则检查。

@@ -83,8 +83,10 @@ public final class DraftSections {
             for (var group : D01CourtPresentation.groups(template, JSON.valueToTree(values), true)) {
                 sections.add(new Section(group.code(), group.title(), group.text(), false));
             }
-            sections.add(new Section(COURT_NOTE, labels.getOrDefault("facts.otherMatters", "其他事项"),
-                    note(template, values), true));
+            String noteLabel = template.layout().courtForm().fields().stream()
+                    .filter(field -> field.path().equals("facts." + COURT_NOTE)).findFirst()
+                    .map(TemplateConfiguration.CourtField::label).orElse("其他事项");
+            sections.add(new Section(COURT_NOTE, noteLabel, note(template, values), true));
         } else if (Boolean.TRUE.equals(template.layout().originalContract())) {
             var displayed = new LinkedHashMap<>(values);
             if (editable != null) displayed.put(editable, JSON.getNodeFactory().stringNode(""));

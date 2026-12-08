@@ -10,6 +10,7 @@ import com.cceased.legaldocuments.document.D01ModelTaskStore.Status;
 import com.cceased.legaldocuments.document.D01ModelTaskStore.Task;
 import com.cceased.legaldocuments.document.DocumentCommandException.Code;
 import com.cceased.legaldocuments.model.D01ModelClient;
+import com.cceased.legaldocuments.model.D01ModelClient.CourtPhase;
 import com.cceased.legaldocuments.review.JdbcReviewService;
 import com.cceased.legaldocuments.review.ReviewerEligibility;
 import com.cceased.legaldocuments.template.TemplateConfiguration;
@@ -32,6 +33,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @ConditionalOnProperty(name = {"legal.auth.enabled", "legal.d01.flow.enabled"}, havingValue = "true")
@@ -201,18 +203,32 @@ final class D01ModelTasks {
     // and a durable attempt commit before network I/O. Expired/uncertain attempts are never replayed.
     @Scheduled(fixedDelay = 1000)
     void runNext() {
-        runNext((extract, template, input) -> model.complete(extract, template, input), model);
+        runNext((extract, template, input) -> model.complete(extract, template, input), model,
+                model == null ? null : model::courtFactStage);
     }
 
     void runNext(ModelCompletion completion) {
-        runNext(completion, null);
+        runNext(completion, null, null);
     }
 
-    private void runNext(ModelCompletion completion, D01ModelClient provider) {
+    void runNext(ModelCompletion completion, CourtCompletion court) {
+        runNext(completion, null, court);
+    }
+
+    private void runNext(ModelCompletion completion, D01ModelClient provider, CourtCompletion court) {
         UUID id = transaction(tasks::next);
         if (id == null) return;
-        Claim claim = transaction(connection -> claim(connection, id));
+        Claim claim = transaction(connection -> claim(connection, id, court != null));
         if (claim == null) return;
+        if (court != null && claim.task().kind() == Kind.EXTRACT && claim.template().layout().courtForm() != null) {
+            var outcome = D01FactExtraction.run(claim.input(), claim.task().sourceRevision(), claim.template(),
+                    (phase, input, progress) -> {
+                        beginCourtStage(claim, phase, progress);
+                        return court.complete(phase, input);
+                    });
+            finishCourtExtraction(claim, outcome);
+            return;
+        }
         JsonNode result;
         try {
             result = provider != null && claim.task().kind() == Kind.PREVIEW
@@ -232,12 +248,17 @@ final class D01ModelTasks {
         });
     }
 
-    private Claim claim(Connection connection, UUID id) throws SQLException {
+    private Claim claim(Connection connection, UUID id, boolean stagedCourt) throws SQLException {
         Locked locked = lock(connection, id);
         if (locked == null) return null;
         Task task = locked.task();
         if (task.status() == Status.RUNNING && task.expired()) {
-            terminate(connection, locked, Status.TIMED_OUT, "OUTCOME_UNKNOWN");
+            if (task.kind() == Kind.EXTRACT && task.result() != null && task.result().has("sourceFacts")
+                    && checkCurrent(connection, locked) == null) {
+                tasks.finish(connection, task, Status.TIMED_OUT, "OUTCOME_UNKNOWN", task.result());
+            } else {
+                terminate(connection, locked, Status.TIMED_OUT, "OUTCOME_UNKNOWN");
+            }
             return null;
         }
         if (task.status() != Status.QUEUED) return null;
@@ -278,10 +299,54 @@ final class D01ModelTasks {
             terminate(connection, locked, Status.FAILED, "RESULT_VALIDATION_FAILED");
             return null;
         }
-        tasks.recordAttempt(connection, task.deployment());
+        if (!(stagedCourt && task.kind() == Kind.EXTRACT && config.layout().courtForm() != null)) {
+            tasks.recordAttempt(connection, task.deployment());
+        }
         UUID attempt = UUID.randomUUID();
         tasks.start(connection, task.id(), attempt, model.timeoutSeconds());
         return new Claim(task, attempt, config, input);
+    }
+
+    private void beginCourtStage(Claim claim, CourtPhase phase, ObjectNode progress) {
+        String rejected = transaction(connection -> {
+            Locked locked = lock(connection, claim.task().id());
+            if (!currentAttempt(locked, claim) || locked.task().expired()) return "OUTCOME_UNKNOWN";
+            String invalid = checkCurrent(connection, locked);
+            if (invalid != null) return invalid;
+            tasks.recordAttempt(connection, locked.task().deployment());
+            tasks.checkpoint(connection, locked.task(), progress.put("phase", phase.name()), model.timeoutSeconds());
+            return null;
+        });
+        if (rejected != null) throw new D01ModelClient.Failure(rejected);
+    }
+
+    private void finishCourtExtraction(Claim claim, D01FactExtraction.Outcome outcome) {
+        transaction(connection -> {
+            Locked locked = lock(connection, claim.task().id());
+            if (!currentAttempt(locked, claim)) return null;
+            String invalid = checkCurrent(connection, locked);
+            if (invalid != null) {
+                terminate(connection, locked, Status.FAILED, invalid);
+                return null;
+            }
+            String failure = outcome.failure();
+            boolean timedOut = locked.task().expired() || "MODEL_TIMEOUT".equals(failure)
+                    || "OUTCOME_UNKNOWN".equals(failure);
+            if (timedOut) {
+                outcome.result().put("complete", false);
+                tasks.finish(connection, locked.task(), Status.TIMED_OUT,
+                        failure == null ? "OUTCOME_UNKNOWN" : failure, outcome.result());
+            } else {
+                tasks.finish(connection, locked.task(), failure == null ? Status.SUCCEEDED : Status.FAILED,
+                        failure, outcome.result());
+            }
+            return null;
+        });
+    }
+
+    private static boolean currentAttempt(Locked locked, Claim claim) {
+        return locked != null && locked.task().status() == Status.RUNNING
+                && claim.attempt().equals(locked.task().attempt());
     }
 
     private void complete(Connection connection, Claim claim, JsonNode output, String failure) throws SQLException {
@@ -430,18 +495,10 @@ final class D01ModelTasks {
         if (!D01ModelClient.hasExactStringFields(output, keys)) return null;
         var result = JSON.createObjectNode().put("sourceRevision", revision);
         var elements = result.putArray("elements");
-        boolean discardedFact = false;
-        boolean groundedFact = false;
         for (String key : keys) {
             String value = output.path(key).stringValue();
             int start = input.indexOf(value);
-            if (!value.isEmpty() && start < 0) {
-                if (!court) return null;
-                // Keep the field pending when the model did not quote the saved text.
-                discardedFact = true;
-                value = "";
-            }
-            groundedFact |= !value.isEmpty();
+            if (!value.isEmpty() && start < 0) return null;
             addCandidate(elements, key, value, start);
         }
         return result;
@@ -491,6 +548,10 @@ final class D01ModelTasks {
 
     interface ModelCompletion {
         JsonNode complete(boolean extract, TemplateConfiguration template, String input);
+    }
+
+    interface CourtCompletion {
+        JsonNode complete(CourtPhase phase, ObjectNode input);
     }
 
     @FunctionalInterface

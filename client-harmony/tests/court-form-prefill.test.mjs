@@ -8,7 +8,8 @@ const moduleUrl = (source) => 'data:text/javascript;base64,' +
   Buffer.from(stripTypeScriptTypes(source, { mode: 'strip' })).toString('base64');
 const draftUrl = moduleUrl(await readFile(new URL('CourtFormDraft.ets', sourceDirectory), 'utf8'));
 const source = await readFile(new URL('CourtFormPrefill.ets', sourceDirectory), 'utf8');
-const { adoptCourtPrefill, courtPrefill } = await import(moduleUrl(source.replace("'./CourtFormDraft'", JSON.stringify(draftUrl))));
+const { adoptCourtPrefill, courtPrefill, courtFactReview } =
+  await import(moduleUrl(source.replace("'./CourtFormDraft'", JSON.stringify(draftUrl))));
 
 const fields = [
   { path: 'parties.plaintiff.*.name', label: '姓名或名称', type: 'TEXT' },
@@ -39,7 +40,7 @@ test('court prefill parses exact UTF-16 quotations and applies the chosen subset
   const inputs = [...emptyParties, { path: 'parties.defendant.0.name', value: '手填名称' }];
   const result = courtPrefill(fields, inputs, text, candidates);
   assert.deepEqual(result.map(({value}) => value), ['虚构甲', '虚构乙', '30000', '2026-12-01', '50000']);
-  assert.equal(result[1].current, '手填名称');
+  assert.equal(result[1].canApply, false);
   assert.match(result[2].context, /尚欠本金3万元/);
   const values = Object.fromEntries(adoptCourtPrefill(inputs, result, result.slice(0, 4).map(({path}) => path))
     .map(({path, value}) => [path, value]));
@@ -47,6 +48,25 @@ test('court prefill parses exact UTF-16 quotations and applies the chosen subset
   assert.equal(values['parties.defendant.0.name'], '手填名称');
   assert.equal(values['claims.principal.amount'], '30000');
   assert.equal(values['facts.loan.agreedAmount'], undefined);
+});
+
+test('maps addresses for same-role parties only when their known names match the cited identity', () => {
+  const text = '原告虚构甲，住所地为清和路12号。原告虚构乙，住所地为安平路28号。';
+  const inputs = [...emptyParties, { path: 'parties.plaintiff.0.name', value: '虚构甲' },
+    { path: 'parties.plaintiff.1.name', value: '虚构乙' }];
+  const form = fields.concat([{ path: 'parties.plaintiff.*.domicile', label: '住所地', type: 'TEXT' }]);
+  const models = [
+    quoted(text, 'parties.plaintiff.0.name', '虚构甲'),
+    quoted(text, 'parties.plaintiff.0.domicile', '清和路12号'),
+    quoted(text, 'parties.plaintiff.1.name', '虚构乙'),
+    quoted(text, 'parties.plaintiff.1.domicile', '安平路28号')
+  ];
+  const reviewed = courtPrefill(form, inputs, text, models);
+  assert.equal(reviewed.find(({ path }) => path === 'parties.plaintiff.0.domicile').value, '清和路12号');
+  assert.equal(reviewed.find(({ path }) => path === 'parties.plaintiff.1.domicile').value, '安平路28号');
+  models[2] = quoted(text, 'parties.plaintiff.1.name', '虚构甲');
+  assert.equal(courtPrefill(form, inputs, text, models).some(
+    ({ path, canApply }) => path === 'parties.plaintiff.1.domicile' && canApply), false);
 });
 
 test('court prefill preserves unsupported excerpts without accepting stale quotes or changing ambiguous party rows', () => {
@@ -102,6 +122,35 @@ test('conflicting model values for one field stay in review with neither selecte
     (value) => quoted(text, 'claims.principal.amount', value)));
   assert.equal(result.length, 2);
   assert.ok(result.every(({ canApply }) => !canApply));
+});
+
+test('review keeps the original evidence, explicitly appends unmatched facts, and never duplicates existing text', () => {
+  const text = '虚构甲于2026 年 7 月 15 日归还本金5,000 元。原告住所地为示例市清和路12号。';
+  const repayment = '虚构甲于2026 年 7 月 15 日归还本金5,000 元';
+  const address = '示例市清和路12号';
+  const form = fields.concat([
+    { path: 'parties.plaintiff.*.domicile', label: '住所地', type: 'TEXT' },
+    { path: 'facts.otherMatters', label: '其他需要说明的内容', type: 'TEXT' },
+  ]);
+  const evidence = (quote) => ({ quote, startUtf16: text.indexOf(quote), endUtf16: text.indexOf(quote) + quote.length });
+  const facts = [
+    { id: 'f1', label: '还款经过', evidence: [evidence(repayment)] },
+    { id: 'f2', label: '住所', evidence: [evidence(address)] },
+    { id: 'f3', label: '伪造摘录', evidence: [{ quote: '错误', startUtf16: 0, endUtf16: 2 }] },
+  ];
+  const candidates = [{ ...quoted(text, 'parties.plaintiff.0.domicile', address), factIds: ['f2'] }];
+  const start = [...emptyParties, { path: 'facts.otherMatters', value: '已经手填的案情。' }];
+  const reviewed = courtFactReview(form, start, text, candidates, facts, true);
+  assert.equal(reviewed.length, 2);
+  assert.match(reviewed[0].context, /原告住所地为示例市清和路12号/);
+  assert.equal(reviewed[1].canSupplement, true);
+  assert.equal(courtFactReview(form, start, text, [], facts, false).some((item) => item.canSupplement), false);
+
+  const selected = ['parties.plaintiff.0.domicile', 'source.f1'];
+  const adopted = adoptCourtPrefill(start, reviewed, selected, form);
+  assert.equal(adopted.find((item) => item.path.endsWith('.domicile')).value, address);
+  assert.equal(adopted.find((item) => item.path === 'facts.otherMatters').value, '已经手填的案情。\n' + repayment);
+  assert.deepEqual(adoptCourtPrefill(adopted, reviewed, selected, form), adopted);
 });
 
 test('court prefill keeps string precision for large currency amounts', () => {
