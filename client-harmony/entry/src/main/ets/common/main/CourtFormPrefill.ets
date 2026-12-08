@@ -1,4 +1,5 @@
-import type { CourtDerivedElement, CourtField, CourtInput, CourtSourceFact, CourtSourceReference } from './DocumentApi';
+import type { CourtDerivedElement, CourtField, CourtFieldGap, CourtInput, CourtSourceFact,
+  CourtSourceReference } from './DocumentApi';
 import type { CandidateElement } from './ElementReviewModel';
 import { appliesToCourtField, courtRows } from './CourtFormDraft';
 
@@ -203,6 +204,43 @@ export function courtFactReview(fields: CourtField[], inputs: CourtInput[], desc
 export function initiallySelectedCourtPrefill(reviewed: CourtPrefill[]): string[] {
   return reviewed.filter((item: CourtPrefill) => item.kind === 'EXTRACTED' && item.canApply && item.current.trim() === '')
     .map((item: CourtPrefill) => item.path);
+}
+
+export interface CourtGapReview {
+  questions: CourtFieldGap[];
+  defaults: CourtPrefill[];
+}
+
+export function courtGapReview(fields: CourtField[], inputs: CourtInput[], gaps: CourtFieldGap[]): CourtGapReview {
+  const questions: CourtFieldGap[] = [];
+  const defaults: CourtPrefill[] = [];
+  const seen = new Set<string>();
+  for (const gap of gaps) {
+    if (seen.has(gap.path) || inputs.some((input: CourtInput) => input.path === gap.path && input.value.trim() !== '')) {
+      continue;
+    }
+    const field = boundField(fields, gap.path);
+    if (field === undefined) continue;
+    const match = /^(.*?)\.([0-9]+)\./.exec(gap.path);
+    const row = match === null ? 0 : Number(match[2]);
+    const condition = field.when?.replace('.*.', '.' + row.toString() + '.');
+    const currentCondition = inputs.find((input: CourtInput) => input.path === condition)?.value.trim() ?? '';
+    if (currentCondition !== '' && !appliesToCourtField(field, row, inputs, fields)) continue;
+    seen.add(gap.path);
+    const group = match?.[1];
+    const title = group === 'parties.plaintiff' ? '原告' : group === 'parties.defendant' ? '被告' :
+      group === 'parties.thirdParty' ? '第三人' : group === 'signatures' ? '签署人' : '';
+    const label = title === '' ? field.label : title + ' ' + (row + 1).toString() + ' · ' + field.label;
+    if ((gap.reason === 'REQUIRED_MISSING' && field.required) || gap.reason === 'NOT_MENTIONED') {
+      questions.push({ path: gap.path, label, reason: gap.reason });
+    } else if (gap.reason === 'CONFIRM_DEFAULT' && gap.origin === 'DEFAULT' && gap.defaultValue === '否' &&
+      !field.required && field.type === 'CHOICE' && field.options.length === 2 &&
+      field.options.includes('是') && field.options.includes('否')) {
+      defaults.push({ kind: 'DEFAULT', path: gap.path, label, value: gap.defaultValue, context: '', current: '',
+        canApply: true });
+    }
+  }
+  return { questions, defaults };
 }
 
 export function adoptCourtPrefill(inputs: CourtInput[], reviewed: CourtPrefill[], selected: string[],

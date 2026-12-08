@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -199,12 +200,16 @@ public final class D01CourtContent {
     private static void checkField(JsonNode data, CourtField field, String path, int row,
                                    boolean confirmation, List<String> issues) {
         JsonNode current = value(data, path);
-        boolean applies = field.when() == null || field.equalsValue().equals(value(data,
-                field.when().replace(".*.", "." + row + ".")).asString(""));
+        boolean applies = applies(field, row, key -> value(data, key));
         boolean filled = !current.isMissingNode() && !current.isNull()
                 && (!current.isString() || !current.stringValue().isBlank())
                 && (!current.isArray() || !current.isEmpty());
         if (confirmation && ((applies && field.required() && !filled) || (!applies && filled))) issues.add(path);
+    }
+
+    static boolean applies(CourtField field, int row, Function<String, JsonNode> lookup) {
+        return field.when() == null || field.equalsValue().equals(lookup.apply(
+                field.when().replace(".*.", "." + row + ".")).asString(""));
     }
 
     private static void checkReferences(JsonNode data, boolean confirmation, List<String> issues) {

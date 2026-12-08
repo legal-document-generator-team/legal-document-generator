@@ -329,6 +329,47 @@ class D01FactExtractionTest {
     }
 
     @Test
+    void reportsApplicableGapsAndLimitsDefaultsToOptionalYesNoFields() {
+        var base = derivationTemplate();
+        for (boolean required : List.of(true, false)) {
+            var fields = new ArrayList<>(base.layout().courtForm().fields());
+            fields.add(new CourtField("claims.litigationCosts", "是否主张诉讼费用", CHOICE, required,
+                    List.of("是", "否"), null, null));
+            fields.add(new CourtField("mediation.willingness", "调解意愿", CHOICE, required,
+                    List.of("是", "否", "暂不确定"), null, null));
+            fields.add(field("facts.guarantee.signed", CHOICE, "是", "否"));
+            fields.add(new CourtField("facts.securityContract.signed", "是否签署担保合同", CHOICE, true,
+                    List.of("是", "否"), null, null));
+            fields.add(new CourtField("facts.guarantee.signDate", "保证合同日期", DATE, true, List.of(),
+                    "facts.guarantee.signed", "是"));
+            fields.add(field("jurisdiction.hasAgreement", CHOICE, "有", "无"));
+            var court = new CourtForm("1".repeat(64), List.of("{{facts.evidenceList}}"), fields);
+            var config = new TemplateConfiguration(base.templateId(), "D01", 3, "虚构来源", "测试", List.of(),
+                    base.sections(), new TemplateConfiguration.Layout("起诉状", base.layout().headings(), court));
+            var outcome = D01FactExtraction.run(SOURCE, 11, config, (phase, input, checkpoint) -> switch (phase) {
+                case EXTRACT -> facts(EXPECTED);
+                case AUDIT -> audited(input, facts(List.of()));
+                case MAP -> mappings(input);
+            });
+            assertNull(outcome.failure());
+            var gaps = outcome.result().path("gaps").valueStream()
+                    .collect(Collectors.toMap(item -> item.path("path").asString(), item -> item));
+            for (String path : List.of("claims.litigationCosts", "mediation.willingness")) {
+                assertEquals(required ? "REQUIRED_MISSING" : "NOT_MENTIONED", gaps.get(path).path("reason").asString());
+                assertFalse(gaps.get(path).has("defaultValue"));
+            }
+            assertEquals("CONFIRM_DEFAULT", gaps.get("facts.guarantee.signed").path("reason").asString());
+            assertEquals("DEFAULT", gaps.get("facts.guarantee.signed").path("origin").asString());
+            assertEquals("否", gaps.get("facts.guarantee.signed").path("defaultValue").asString());
+            assertEquals("REQUIRED_MISSING", gaps.get("facts.securityContract.signed").path("reason").asString());
+            assertFalse(gaps.get("facts.securityContract.signed").has("defaultValue"));
+            assertFalse(gaps.containsKey("facts.guarantee.signDate"));
+            assertFalse(gaps.containsKey("jurisdiction.hasAgreement"));
+            assertFalse(gaps.containsKey("claims.totalAmount"));
+        }
+    }
+
+    @Test
     void longSourceUsesSeparateTargetsAndAllowsCrossSegmentEvidenceWithoutCuttingTheAmount() {
         String source = "甲".repeat(2300) + "。汇款人民币 30,000 元。";
         var phases = new ArrayList<CourtPhase>();
