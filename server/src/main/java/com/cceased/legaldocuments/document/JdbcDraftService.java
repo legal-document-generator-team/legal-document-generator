@@ -433,9 +433,12 @@ public final class JdbcDraftService {
             if (patch.elements().present()) {
                 var template = templates.find(connection, current.templateVersionId());
                 if (template.isPresent() && template.get().layout() != null
-                        && template.get().layout().courtForm() != null
-                        && !D01CourtContent.issues(template.get(), merged.draft().elements(), false).isEmpty()) {
-                    throw new DocumentCommandException(Code.VALIDATION_FAILED, "Court form field is invalid");
+                        && template.get().layout().courtForm() != null) {
+                    var issues = D01CourtContent.issues(template.get(), merged.draft().elements(), false);
+                    if (!issues.isEmpty()) {
+                        throw new DocumentCommandException(Code.VALIDATION_FAILED,
+                                D01CourtContent.draftIssueMessage(template.get(), issues));
+                    }
                 }
             }
             DocumentVersionStatus status = merged.contentChanged() ? DocumentVersionStatus.DRAFT : current.status();

@@ -8,6 +8,7 @@ export interface CourtPrefill {
   value: string;
   context: string;
   current: string;
+  canApply: boolean;
 }
 
 function amount(raw: string): string {
@@ -23,7 +24,7 @@ function amount(raw: string): string {
 }
 
 function date(raw: string, partial: boolean): string {
-  const full = /^([0-9]{4})(?:-([0-9]{1,2})-([0-9]{1,2})|年([0-9]{1,2})月([0-9]{1,2})日)$/.exec(raw);
+  const full = /^([0-9]{4})\s*(?:-\s*([0-9]{1,2})\s*-\s*([0-9]{1,2})|年\s*([0-9]{1,2})\s*月\s*([0-9]{1,2})\s*日)$/.exec(raw);
   if (full !== null) {
     const normalized = full[1] + '-' + (full[2] ?? full[4]).padStart(2, '0') + '-' +
       (full[3] ?? full[5]).padStart(2, '0');
@@ -31,20 +32,40 @@ function date(raw: string, partial: boolean): string {
     return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === normalized ? normalized : '';
   }
   if (!partial) return '';
-  const month = /^([0-9]{4})(?:-([0-9]{1,2})|年([0-9]{1,2})月)$/.exec(raw);
+  const month = /^([0-9]{4})\s*(?:-\s*([0-9]{1,2})|年\s*([0-9]{1,2})\s*月)$/.exec(raw);
   if (month === null) return '';
   const digits = (month[2] ?? month[3]).padStart(2, '0');
   return digits >= '01' && digits <= '12' ? month[1] + '-' + digits : '';
 }
 
-function normalizedValue(field: CourtField, quote: string): string {
+function normalizedValue(field: CourtField, quote: string, suggested?: string): string {
   switch (field.type) {
     case 'AMOUNT': return amount(quote.trim());
     case 'DATE': return date(quote.trim(), false);
     case 'PARTIAL_DATE': return date(quote.trim(), true);
+    case 'RATE': {
+      const rate = quote.trim().replace(/[%％]$/, '').trim();
+      return /^(0|[1-9][0-9]{0,15})(\.[0-9]{1,4})?$/.test(rate) ? rate : '';
+    }
+    case 'CHOICE':
+    case 'MULTIPLE': {
+      const value = suggested ?? quote;
+      const choices = value.split('\n');
+      if (field.type === 'CHOICE' && choices.length !== 1) return '';
+      return choices.every((option: string): boolean => field.options.includes(option)) ? value : '';
+    }
     case 'TEXT': return quote;
     default: return '';
   }
+}
+
+function boundField(fields: CourtField[], path: string): CourtField | undefined {
+  if (path.includes('*')) return undefined;
+  return fields.find((item: CourtField) => item.path === path.replace(/\.[0-9]+\./, '.*.'));
+}
+
+function unlinked(start: number, end: number, value: string, context: string): CourtPrefill {
+  return { path: 'excerpt.' + start + '.' + end, label: '原文摘录', value, context, current: '', canApply: false };
 }
 
 export function courtPrefill(fields: CourtField[], inputs: CourtInput[],
@@ -57,33 +78,57 @@ export function courtPrefill(fields: CourtField[], inputs: CourtInput[],
       !Number.isInteger(end) || start < 0 || end <= start || end > description.length ||
       description.slice(start, end) !== candidate.value || candidate.value.trim() === '') continue;
 
-    const row = /^(parties\.(?:plaintiff|defendant))\.0\.name$/.exec(candidate.code);
+    const context = description.slice(Math.max(0, start - 30), Math.min(description.length, end + 30));
+    const row = /^(.*?)\.([0-9]+)\./.exec(candidate.code);
+    const field = boundField(fields, candidate.code);
+    let value = field === undefined ? '' : normalizedValue(field, candidate.value, candidate.suggestedValue);
     if (row !== null) {
       const rows = courtRows(row[1], inputs);
-      if (rows.length !== 1 || rows[0] !== 0) continue;
+      if (rows.length !== 1 || rows[0].toString() !== row[2]) value = '';
     }
-    const path = row === null ? candidate.code : row[1] + '.*.name';
-    const field = fields.find((item: CourtField) => item.path === path);
-    if (field === undefined || !appliesToCourtField(field, 0, inputs, fields) ||
-      reviewed.some((item: CourtPrefill) => item.path === candidate.code)) continue;
-    const value = normalizedValue(field, candidate.value);
-    if (value === '') continue;
+    if (field === undefined || value === '' || field.type === 'REFERENCES') {
+      reviewed.push(unlinked(start, end, candidate.value, context));
+      continue;
+    }
 
-    const partyLabel = row === null ? '' : row[1] === 'parties.plaintiff' ? '原告 · ' : '被告 · ';
+    const partyLabel = row?.[1] === 'parties.plaintiff' ? '原告 · ' :
+      row?.[1] === 'parties.defendant' ? '被告 · ' : row?.[1] === 'parties.thirdParty' ? '第三人 · ' : '';
     reviewed.push({
       path: candidate.code,
       label: partyLabel + field.label,
       value,
-      context: description.slice(Math.max(0, start - 12), Math.min(description.length, end + 12)),
-      current: inputs.find((input: CourtInput) => input.path === candidate.code)?.value ?? ''
+      context,
+      current: inputs.find((input: CourtInput) => input.path === candidate.code)?.value ?? '',
+      canApply: true
     });
   }
-  return reviewed;
+  const unique: CourtPrefill[] = [];
+  for (let index = 0; index < reviewed.length; index++) {
+    const item = reviewed[index];
+    if (item.canApply && reviewed.some((other: CourtPrefill): boolean =>
+      other.path === item.path && other.value !== item.value)) {
+      unique.push({ path: 'conflict.' + index, label: item.label + ' · 待人工核对', value: item.value,
+        context: item.context, current: item.current, canApply: false });
+    } else if (!unique.some((other: CourtPrefill): boolean => other.path === item.path)) {
+      unique.push(item);
+    }
+  }
+  return unique;
 }
 
-export function adoptCourtPrefill(inputs: CourtInput[], reviewed: CourtPrefill[], selected: string[]): CourtInput[] {
-  const newValues = reviewed.filter((item: CourtPrefill) => selected.includes(item.path) &&
-    !inputs.some((input: CourtInput) => input.path === item.path && input.value.trim() !== ''));
-  return inputs.filter((input: CourtInput) => !newValues.some((item: CourtPrefill) => item.path === input.path))
-    .concat(newValues.map((item: CourtPrefill): CourtInput => ({ path: item.path, value: item.value })));
+export function adoptCourtPrefill(inputs: CourtInput[], reviewed: CourtPrefill[], selected: string[],
+  fields: CourtField[] = []): CourtInput[] {
+  const proposed = reviewed.filter((item: CourtPrefill) => item.canApply && selected.includes(item.path) &&
+    !inputs.some((input: CourtInput) => input.path === item.path && input.value.trim() !== ''))
+    .map((item: CourtPrefill): CourtInput => ({ path: item.path, value: item.value }));
+  const prospective = inputs.filter((input: CourtInput) => !proposed.some((item: CourtInput) => item.path === input.path))
+    .concat(proposed);
+  const newValues = proposed.filter((item: CourtInput): boolean => {
+    if (fields.length === 0) return true;
+    const field = boundField(fields, item.path);
+    const row = /\.([0-9]+)\./.exec(item.path);
+    return field !== undefined && appliesToCourtField(field, row === null ? 0 : Number(row[1]), prospective, fields);
+  });
+  return inputs.filter((input: CourtInput) => !newValues.some((item: CourtInput) => item.path === input.path))
+    .concat(newValues);
 }

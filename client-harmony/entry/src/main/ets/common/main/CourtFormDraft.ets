@@ -106,6 +106,34 @@ export function showsCourtField(field: CourtField, row: number, inputs: CourtInp
     (showOptional || field.required || inputValue(courtFieldPath(field.path, row), inputs).trim() !== '');
 }
 
+export class CourtDateInputError extends Error {
+  path: string;
+
+  constructor(path: string, field: CourtField) {
+    const examples = field.type === 'PARTIAL_DATE' ? '2026-12 或 2026-12-01' : '2026-12-01';
+    super(field.label + '：请输入有效日期，例如 ' + examples + '。');
+    this.path = path;
+  }
+}
+
+function encodeCourtDate(field: CourtField, input: CourtInput): string {
+  const pattern = field.type === 'PARTIAL_DATE' ? /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/ :
+    /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
+  const parts = pattern.exec(input.value.trim());
+  if (parts === null) throw new CourtDateInputError(input.path, field);
+
+  const month = Number(parts[2]);
+  const dayText = parts[3] ?? '';
+  const day = dayText === '' ? 1 : Number(dayText);
+  const calendar = new Date(0);
+  calendar.setUTCFullYear(Number(parts[1]), month - 1, day);
+  if (calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) {
+    throw new CourtDateInputError(input.path, field);
+  }
+  const yearMonth = parts[1] + '-' + parts[2].padStart(2, '0');
+  return JSON.stringify(dayText === '' ? yearMonth : yearMonth + '-' + dayText.padStart(2, '0'));
+}
+
 export function encodeCourtFields(fields: CourtField[], inputs: CourtInput[]): string {
   const tree = new JsonTree();
   for (const input of inputs) {
@@ -126,6 +154,8 @@ export function encodeCourtFields(fields: CourtField[], inputs: CourtInput[]): s
       const pattern = new RegExp('^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,' + digits.toString() + '})?$');
       if (!pattern.test(input.value)) throw new Error('请核对' + definition.label + '的数字格式');
       encoded = input.value;
+    } else if (definition.type === 'DATE' || definition.type === 'PARTIAL_DATE') {
+      encoded = encodeCourtDate(definition, input);
     } else if (definition.type === 'MULTIPLE' || definition.type === 'REFERENCES') {
       encoded = JSON.stringify(input.value.split('\n'));
     }

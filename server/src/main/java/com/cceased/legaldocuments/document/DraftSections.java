@@ -80,12 +80,8 @@ public final class DraftSections {
         String editable = narrativeKey(template);
         var sections = new ArrayList<Section>();
         if (template.layout().courtForm() != null) {
-            var labels = new LinkedHashMap<String, String>();
-            template.layout().courtForm().fields().forEach(field -> labels.put(field.path(), field.label()));
-            for (var input : D01CourtContent.inputs(template, JSON.valueToTree(values))) {
-                if ("facts.otherMatters".equals(input.path())) continue;
-                String label = labels.get(input.path().replaceAll("\\.[0-9]+\\.", ".*."));
-                sections.add(new Section(input.path(), label, input.value(), false));
+            for (var group : D01CourtPresentation.groups(template, JSON.valueToTree(values), true)) {
+                sections.add(new Section(group.code(), group.title(), group.text(), false));
             }
             sections.add(new Section(COURT_NOTE, labels.getOrDefault("facts.otherMatters", "其他事项"),
                     note(template, values), true));

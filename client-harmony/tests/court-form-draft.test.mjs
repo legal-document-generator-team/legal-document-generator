@@ -71,3 +71,29 @@ test('court fields keep decimal digits, repeat order and only the selected branc
   assert.equal(JSON.parse(result)[1].value.presence, '否');
   assert.throws(() => encodeCourtFields(schema, [{ path: 'facts.amount', value: '1.003' }]), /金额/);
 });
+
+test('court dates pad single digits without changing the day or adding one to a partial date', () => {
+  const fields = [
+    { path: 'signatures.*.date', label: '签署日期', type: 'DATE' },
+    { path: 'facts.contract.date', label: '合同日期', type: 'PARTIAL_DATE' },
+    { path: 'claims.principal.asOfDate', label: '本金计算截止日期', type: 'DATE' }
+  ];
+  const patch = (date, partial) => JSON.parse(encodeCourtFields(fields, [
+    { path: 'signatures.0.date', value: date }, { path: 'facts.contract.date', value: partial },
+    { path: 'claims.principal.asOfDate', value: '2026-9-2' }
+  ]));
+  const saved = patch('2026-12-1', '2026-3');
+  assert.equal(saved[0].value[0].date, '2026-12-01');
+  assert.equal(saved[2].value.principal.asOfDate, '2026-09-02');
+  assert.equal(patch(' 2024-2-29 ', '2026-3')[0].value[0].date, '2024-02-29');
+  assert.equal(patch('2026-12-01', '2026-3')[1].value.contract.date, '2026-03');
+  assert.equal(patch('2026-12-01', '2026-3-7')[1].value.contract.date, '2026-03-07');
+});
+
+test('invalid dates identify the exact row in the form instead of being sent to the server', () => {
+  const fields = [{ path: 'signatures.*.date', label: '签署日期', type: 'DATE' }];
+  const path = 'signatures.1.date';
+  for (const value of ['2026-2-29', '2026-12', '2026-13-1', '2026-04-31', '2026-12-0', '2026/12/1']) {
+    assert.throws(() => encodeCourtFields(fields, [{ path, value }]), { path, message: /签署日期.*有效日期/ });
+  }
+});

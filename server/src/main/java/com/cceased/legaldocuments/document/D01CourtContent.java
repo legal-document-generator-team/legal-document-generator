@@ -22,7 +22,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** Validates the court form groups against the exact published field definition. */
 public final class D01CourtContent {
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final int MAX_ROWS = 25;
+    static final int MAX_ROWS = 25;
     static final String INTEREST_REQUESTED = "claims.interest.requested";
 
     private D01CourtContent() {}
@@ -37,29 +37,10 @@ public final class D01CourtContent {
         public String toString() { return "CourtFormInput[path=" + path + "]"; }
     }
 
-    private static final Set<String> EXTRACTABLE_PATHS = Set.of(
-            "facts.contract.lender", "facts.contract.borrower", "facts.loan.agreedAmount",
-            "facts.loan.actualAmount", "facts.term.startDate", "facts.term.endDate", "facts.provision.date",
-            "facts.provision.amount", "facts.repayment.principalPaid", "facts.repayment.interestPaid",
-            "facts.otherMatters", "facts.evidenceList");
-
-    public static List<String> extractablePaths(TemplateConfiguration template) {
-        return template.layout().courtForm().fields().stream().map(CourtField::path)
-                .filter(EXTRACTABLE_PATHS::contains).toList();
-    }
-
-    private static final Set<String> CORE_PREFILL_PATHS = Set.of("parties.plaintiff.*.name",
-            "parties.defendant.*.name", "claims.principal.amount", "claims.principal.asOfDate");
-
-    public static List<String> corePrefillPaths(TemplateConfiguration template) {
-        return template.layout().courtForm().fields().stream().map(CourtField::path)
-                .filter(CORE_PREFILL_PATHS::contains).map(path -> path.replace(".*.", ".0.")).toList();
-    }
-
-    public static List<String> courtExtractionPaths(TemplateConfiguration template) {
-        var paths = new ArrayList<>(extractablePaths(template));
-        paths.addAll(corePrefillPaths(template));
-        return List.copyOf(paths);
+    public static List<CourtField> extractionFields(TemplateConfiguration template) {
+        return template.layout().courtForm().fields().stream()
+                .filter(field -> !field.path().endsWith(".id") && field.type() != CourtFieldType.REFERENCES)
+                .toList();
     }
 
     public static List<Input> inputs(TemplateConfiguration template, JsonNode data) {
@@ -123,6 +104,18 @@ public final class D01CourtContent {
         }
         check(template, data, confirmation, issues);
         return issues.stream().distinct().toList();
+    }
+
+    static String draftIssueMessage(TemplateConfiguration template, List<String> issues) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        template.layout().courtForm().fields().forEach(field -> fields.put(field.path(), field.label()));
+        var labels = issues.stream().map(path -> {
+            String exact = fields.get(path.replaceAll("\\.[0-9]+\\.", ".*."));
+            if (exact != null) return exact;
+            return template.layout().headings().get(path.split("\\.", 2)[0]);
+        }).filter(java.util.Objects::nonNull).distinct().toList();
+        if (labels.isEmpty()) return "法院表单有内容无法保存，请核对各栏目的填写格式。";
+        return "草稿未保存，请核对：" + String.join("、", labels) + "。";
     }
 
     public static Map<String, JsonNode> freeze(TemplateConfiguration template, ArrayNode elements) {
