@@ -163,8 +163,10 @@ final class D01FactExtraction {
         var accepted = new LinkedHashSet<Citation>();
         for (var item : output) {
             var references = item.path("evidence");
-            var targeted = references.valueStream().map(reference -> reference.path("segmentId").asString(""))
-                    .filter(targets::contains).toList();
+            var citedSegments = references.valueStream().map(reference -> reference.path("segmentId").asString(""))
+                    .filter(segments::containsKey).distinct().toList();
+            // A citation with no usable segment has to be repaired within the current targets.
+            var targeted = citedSegments.isEmpty() ? targets : citedSegments.stream().filter(targets::contains).toList();
             if (targeted.isEmpty()) continue;
             var evidence = new LinkedHashSet<Reference>();
             var issues = new LinkedHashSet<RejectionReason>();
@@ -173,6 +175,7 @@ final class D01FactExtraction {
                 if (verified.reference() != null) evidence.add(verified.reference());
                 else issues.add(verified.reason());
             }
+            if (evidence.isEmpty()) issues.add(RejectionReason.NOT_FOUND);
             String label = item.path("label").asString("").strip();
             if (label.isEmpty() || label.length() > 160) {
                 label = "";
@@ -184,7 +187,6 @@ final class D01FactExtraction {
                 }
                 continue;
             }
-            if (evidence.isEmpty()) continue;
             var citation = new Citation(label, Set.copyOf(evidence));
             accepted.add(citation);
             if (!cited.add(citation)) continue;

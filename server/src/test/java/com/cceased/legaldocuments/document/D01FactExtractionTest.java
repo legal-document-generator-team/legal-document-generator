@@ -202,6 +202,25 @@ class D01FactExtractionTest {
     }
 
     @Test
+    void requestsRepairWhenAFactHasNoUsableSegmentToVerify() {
+        for (boolean missingEvidence : List.of(true, false)) {
+            var outcome = D01FactExtraction.run("原告住示例路。", 1, template(), (phase, input, checkpoint) -> {
+                if (phase == CourtPhase.EXTRACT) {
+                    var extracted = facts(List.of(new Cue("原告住所", "s99", "示例路")));
+                    if (missingEvidence) ((ObjectNode) extracted.path("facts").path(0)).putArray("evidence");
+                    return extracted;
+                }
+                if (phase == CourtPhase.MAP) return emptyMappings();
+                assertEquals("s1", input.path("repairSegmentIds").path(0).asString());
+                assertEquals("NOT_FOUND", input.path("rejected").path(0).path("reason").asString());
+                return audited(input, facts(List.of(new Cue("原告住所", "s1", "示例路"))));
+            });
+            assertNull(outcome.failure());
+            assertEquals(1, outcome.result().path("sourceFacts").size());
+        }
+    }
+
+    @Test
     void normalAuditRepairsExtractRejectionAndKeepsTheOriginalCallCount() {
         String source = "原告住示例路 1 号。被告住虚构路 2 号。";
         var phases = new ArrayList<CourtPhase>();
