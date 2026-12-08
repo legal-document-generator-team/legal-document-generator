@@ -1,0 +1,163 @@
+[
+  {
+    "id": "spaced-fictional-loan",
+    "source": "原告虚构甲，住所地为示例市清和路 12 号。被告虚构乙，住所地为示例市安平路 28 号。两人均为自然人。\n2026 年 1 月 10 日，虚构乙向虚构甲借款人民币 30,000 元，并出具借条，约定于 2026 年 6 月 30 日前归还，双方未约定利息。\n虚构甲于借款当日通过银行转账一次性支付 30,000 元。虚构乙于 2026 年 7 月 15 日归还本金 5,000 元，截至 2026 年 12 月 7 日尚欠本金 25,000 元。\n虚构甲请求判令虚构乙偿还借款本金人民币 25,000 元，不主张利息。证据包括借条、借款转账记录和还款转账记录。虚构甲本人签字，签署日期为 2026 年 12 月 7 日。",
+    "facts": [
+      {"label":"原告名称","quote":"虚构甲","context":"原告虚构甲"},
+      {"label":"被告名称","quote":"虚构乙","context":"被告虚构乙"},
+      {"label":"原告住所","quote":"示例市清和路 12 号"},
+      {"label":"被告住所","quote":"示例市安平路 28 号"},
+      {"label":"当事人属性","quote":"两人均为自然人"},
+      {"label":"借款日","quote":"2026 年 1 月 10 日"},
+      {"label":"借款双方","quote":"虚构乙向虚构甲"},
+      {"label":"借款金额","quote":"人民币 30,000 元","context":"借款人民币 30,000 元"},
+      {"label":"借据","quote":"出具借条"},
+      {"label":"到期日","quote":"2026 年 6 月 30 日"},
+      {"label":"利率","quote":"双方未约定利息"},
+      {"label":"放款时点","quote":"借款当日"},
+      {"label":"放款金额","quote":"一次性支付 30,000 元"},
+      {"label":"还款日","quote":"2026 年 7 月 15 日"},
+      {"label":"还款金额","quote":"归还本金 5,000 元"},
+      {"label":"本金余额","quote":"尚欠本金 25,000 元"},
+      {"label":"余额时点","quote":"2026 年 12 月 7 日","context":"尚欠本金 25,000 元"},
+      {"label":"本金诉请","quote":"偿还借款本金人民币 25,000 元"},
+      {"label":"利息诉请","quote":"不主张利息"},
+      {"label":"借条证据","quote":"借条","context":"证据包括借条"},
+      {"label":"借款转账证据","quote":"借款转账记录"},
+      {"label":"还款转账证据","quote":"还款转账记录"},
+      {"label":"签署日期","quote":"2026 年 12 月 7 日","context":"签署日期为 2026 年 12 月 7 日"}
+    ],
+    "mappings": [
+      {"path":"parties.plaintiff.0.name","value":"虚构甲","factLabels":["原告名称"]},
+      {"path":"parties.defendant.0.name","value":"虚构乙","factLabels":["被告名称"]},
+      {"path":"parties.plaintiff.0.domicile","value":"示例市清和路 12 号","factLabels":["原告住所"]},
+      {"path":"parties.defendant.0.domicile","value":"示例市安平路 28 号","factLabels":["被告住所"]},
+      {"path":"parties.plaintiff.0.kind","factLabels":["当事人属性"],"options":["natural"]},
+      {"path":"parties.defendant.0.kind","factLabels":["当事人属性"],"options":["natural"]},
+      {"path":"facts.loan.agreedAmount","value":"人民币 30,000 元","factLabels":["借款金额"]},
+      {"path":"facts.loan.actualAmount","value":"30,000 元","factLabels":["放款金额"]},
+      {"path":"facts.term.endDate","value":"2026 年 6 月 30 日","factLabels":["到期日"]},
+      {"path":"facts.repayment.principalPaid","value":"5,000 元","factLabels":["还款金额"]},
+      {"path":"claims.principal.amount","value":"25,000 元","factLabels":["本金诉请"]},
+      {"path":"claims.principal.asOfDate","value":"2026 年 12 月 7 日","factLabels":["余额时点"]},
+      {"path":"claims.interest.requested","factLabels":["利息诉请"],"options":["否"]},
+      {"path":"facts.interest.hasAgreedRate","factLabels":["利率"],"options":["无约定利率"]},
+      {"path":"facts.contract.lender","value":"虚构甲","factLabels":["借款双方"]},
+      {"path":"facts.contract.borrower","value":"虚构乙","factLabels":["借款双方"]},
+      {"path":"facts.evidenceList","factLabels":["借条证据","借款转账证据","还款转账证据"],"parts":["借条","借款转账记录","还款转账记录"]},
+      {"path":"signatures.0.date","value":"2026 年 12 月 7 日","factLabels":["签署日期"]}
+    ],
+    "expected": [
+      {"path":"parties.plaintiff.0.domicile","value":"示例市清和路 12 号","type":"A"},
+      {"path":"parties.defendant.0.domicile","value":"示例市安平路 28 号","type":"A"},
+      {"path":"facts.loan.agreedAmount","value":"30000","type":"A"},
+      {"path":"facts.loan.actualAmount","value":"30000","type":"A"},
+      {"path":"facts.repayment.principalPaid","value":"5000","type":"A"},
+      {"path":"claims.principal.amount","value":"25000","type":"A"},
+      {"path":"facts.term.endDate","value":"2026-06-30","type":"A"},
+      {"path":"signatures.0.date","value":"2026-12-07","type":"A"},
+      {"path":"facts.evidenceList","value":"借条\n借款转账记录\n还款转账记录","type":"A"},
+      {"path":"facts.provision.date","value":"2026-01-10","type":"B"},
+      {"path":"parties.plaintiff.0.kind","value":"natural","type":"C"},
+      {"path":"parties.defendant.0.kind","value":"natural","type":"C"},
+      {"path":"facts.contract.lender","value":"虚构甲","type":"C"},
+      {"path":"facts.contract.borrower","value":"虚构乙","type":"C"},
+      {"path":"facts.term.isDue","value":"是","type":"D"},
+      {"path":"facts.overdue.exists","value":"是","type":"D"},
+      {"path":"claims.totalAmount","value":"25000.00","type":"D"},
+      {"path":"facts.repayment.interestPaid","value":"0","type":"D"},
+      {"path":"facts.term.startDate","value":"2026-01-10","type":"D"},
+      {"path":"facts.guarantee.signed","value":"CONFIRM_DEFAULT:否","type":"E"},
+      {"path":"claims.litigationCosts","value":"NOT_MENTIONED","type":"E"},
+      {"path":"mediation.willingness","value":"NOT_MENTIONED","type":"E"}
+    ]
+  },
+  {
+    "id": "compact-no-spaces",
+    "source": "原告虚构丙于2026年3月2日转账人民币8,000元给被告虚构丁。虚构丙请求偿还本金8,000元。",
+    "facts": [
+      {"label":"放款日期","quote":"2026年3月2日"},
+      {"label":"放款金额","quote":"人民币8,000元"},
+      {"label":"本金诉请","quote":"偿还本金8,000元"}
+    ],
+    "mappings": [
+      {"path":"facts.provision.date","value":"2026年3月2日","factLabels":["放款日期"]},
+      {"path":"facts.loan.actualAmount","value":"8,000元","factLabels":["放款金额"]},
+      {"path":"claims.principal.amount","value":"8,000元","factLabels":["本金诉请"]}
+    ],
+    "expected": [
+      {"path":"facts.provision.date","value":"2026-03-02","type":"A"},
+      {"path":"facts.loan.actualAmount","value":"8000","type":"A"},
+      {"path":"claims.principal.amount","value":"8000","type":"A"}
+    ]
+  },
+  {
+    "id": "two-defendants",
+    "source": "原告虚构戊，被告虚构己、虚构庚。两名被告均为自然人。两名被告共同收取转账12，000元。",
+    "facts": [
+      {"label":"第一被告","quote":"虚构己"},
+      {"label":"第二被告","quote":"虚构庚"},
+      {"label":"两名被告类型","quote":"两名被告均为自然人"},
+      {"label":"放款金额","quote":"12，000元"}
+    ],
+    "mappings": [
+      {"path":"parties.defendant.0.name","value":"虚构己","factLabels":["第一被告"]},
+      {"path":"parties.defendant.1.name","value":"虚构庚","factLabels":["第二被告"]},
+      {"path":"parties.defendant.0.kind","factLabels":["两名被告类型"],"options":["natural"]},
+      {"path":"parties.defendant.1.kind","factLabels":["两名被告类型"],"options":["natural"]},
+      {"path":"facts.loan.actualAmount","value":"12,000元","factLabels":["放款金额"]}
+    ],
+    "expected": [
+      {"path":"parties.defendant.0.name","value":"虚构己","type":"C"},
+      {"path":"parties.defendant.1.name","value":"虚构庚","type":"C"},
+      {"path":"parties.defendant.0.kind","value":"natural","type":"C"},
+      {"path":"parties.defendant.1.kind","value":"natural","type":"C"},
+      {"path":"facts.loan.actualAmount","value":"12000","type":"A"}
+    ]
+  },
+  {
+    "id": "unanchored-today-yesterday",
+    "source": "虚构甲今天提交起诉状。虚构乙昨日收到转账人民币 3,000 元。",
+    "facts": [
+      {"label":"相对签署日期","quote":"今天"},
+      {"label":"相对放款日期","quote":"昨日"},
+      {"label":"放款金额","quote":"人民币 3,000 元"}
+    ],
+    "mappings": [
+      {"path":"signatures.0.date","value":"今天","factLabels":["相对签署日期"]},
+      {"path":"facts.provision.date","value":"昨日","factLabels":["相对放款日期"]},
+      {"path":"facts.loan.actualAmount","value":"人民币 3,000 元","factLabels":["放款金额"]}
+    ],
+    "expected": [
+      {"path":"facts.provision.date","value":"REQUIRED_MISSING","type":"B"},
+      {"path":"signatures.0.date","value":"REQUIRED_MISSING","type":"B"},
+      {"path":"facts.loan.actualAmount","value":"3000","type":"A"}
+    ]
+  },
+  {
+    "id": "unsupported-dotted-date",
+    "source": "虚构甲于2026.1.10转账给虚构乙。",
+    "facts": [
+      {"label":"放款日期","quote":"2026.1.10"}
+    ],
+    "mappings": [
+      {"path":"facts.provision.date","value":"2026.1.10","factLabels":["放款日期"]}
+    ],
+    "expected": [
+      {"path":"facts.provision.date","value":"2026-01-10","type":"A"}
+    ]
+  },
+  {
+    "id": "unsupported-uppercase-amount",
+    "source": "虚构乙收到款项叁万元整。",
+    "facts": [
+      {"label":"放款金额","quote":"叁万元整"}
+    ],
+    "mappings": [
+      {"path":"facts.loan.actualAmount","value":"叁万元整","factLabels":["放款金额"]}
+    ],
+    "expected": [
+      {"path":"facts.loan.actualAmount","value":"30000","type":"A"}
+    ]
+  }
+]
