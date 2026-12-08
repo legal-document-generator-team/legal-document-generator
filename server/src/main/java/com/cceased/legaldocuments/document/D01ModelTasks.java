@@ -427,10 +427,18 @@ final class D01ModelTasks {
         if (!D01ModelClient.hasExactStringFields(output, keys)) return null;
         var result = JSON.createObjectNode().put("sourceRevision", revision);
         var elements = result.putArray("elements");
+        boolean discardedFact = false;
+        boolean groundedFact = false;
         for (String key : keys) {
             String value = output.path(key).stringValue();
             int start = input.indexOf(value);
-            if (!value.isEmpty() && start < 0) return null;
+            if (!value.isEmpty() && start < 0) {
+                if (!court) return null;
+                // Keep the field pending when the model did not quote the saved text.
+                discardedFact = true;
+                value = "";
+            }
+            groundedFact |= !value.isEmpty();
             addCandidate(elements, key, value, start);
         }
         return result;

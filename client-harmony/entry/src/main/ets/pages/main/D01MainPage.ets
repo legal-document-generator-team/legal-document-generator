@@ -892,43 +892,43 @@ export struct D01MainPage {
 
   @Builder
   resultPage() {
-    Text(documentState(this.current?.status ?? '')).fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
-    if ((this.model?.reviewTaskId ?? '') !== '') {
-      Text('审核任务 ' + this.flow().reviewTaskId).fontSize(13).fontColor(MUTED)
-    }
-    if (this.current?.status === 'PENDING_REVIEW') {
-      Text('文书已交给指定审核人。').fontSize(15).fontColor(MUTED)
-      Button('刷新审核结果').height(46).enabled(!this.busy).backgroundColor(GREEN)
-        .onClick(() => { this.refreshCurrent(); })
-    }
-    if (this.current?.status === 'APPROVED' && (this.current?.documentType ?? 'D01') === 'D01' &&
-      this.current?.courtForm !== true &&
-      this.templates.some((item: PublishedTemplateChoice): boolean => item.courtForm === true)) {
-      Button('复制为法院版草稿').height(48).width('100%').enabled(!this.busy)
-        .onClick(() => { this.copyCourtDraft(); })
-    }
-    if (this.current?.status === 'APPROVED' && this.current?.canExport) {
-      if (this.downloadStage === 'idle' || this.downloadStage === 'failed') {
-        Button('下载文书').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
-          .onClick(() => { this.startDownload(); })
+    Column({ space: 10 }) {
+      Text(documentState(this.current?.status ?? '')).fontSize(20).fontWeight(FontWeight.Medium).fontColor(INK)
+      if (this.current?.status === 'PENDING_REVIEW') {
+        Text('文书已交给指定审核人。').fontSize(15).fontColor(MUTED)
+        Button('刷新审核结果', { type: ButtonType.Normal }).height(44).borderRadius(9)
+          .enabled(!this.busy).backgroundColor('#E4EBE4').fontColor(GREEN)
+          .onClick(() => { this.refreshCurrent(); })
       }
-      if (this.downloadStage === 'downloaded') {
-        Button('保存文件').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
-          .onClick(() => { this.saveDownload(); })
+      if (this.current?.status === 'APPROVED' && (this.current?.documentType ?? 'D01') === 'D01' &&
+        this.current?.courtForm !== true &&
+        this.templates.some((item: PublishedTemplateChoice): boolean => item.courtForm === true)) {
+        Button('复制为法院版草稿').height(48).width('100%').enabled(!this.busy)
+          .onClick(() => { this.copyCourtDraft(); })
       }
-      if (this.downloadStage === 'saved') {
-        Button('打开文件').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
-          .onClick(() => { this.openDownload(); })
+      if (this.current?.status === 'APPROVED' && this.current?.canExport) {
+        if (this.downloadStage === 'idle' || this.downloadStage === 'failed') {
+          Button('下载文书').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+            .onClick(() => { this.startDownload(); })
+        }
+        if (this.downloadStage === 'downloaded') {
+          Button('保存文件').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+            .onClick(() => { this.saveDownload(); })
+        }
+        if (this.downloadStage === 'saved') {
+          Button('打开文件').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+            .onClick(() => { this.openDownload(); })
+        }
+        if (this.downloadMessage !== '') Text(this.downloadMessage).fontSize(15).fontColor(MUTED)
       }
-      if (this.downloadMessage !== '') Text(this.downloadMessage).fontSize(15).fontColor(MUTED)
-    }
+    }.width('100%').alignItems(HorizontalAlign.Start).padding(16).backgroundColor(Color.White).borderRadius(12)
   }
 
   @Builder
   documentPage() {
     this.header(this.current?.label ?? '文书详情', true)
     if (this.current !== null) {
-      Text(versionLabel(this.current.versionNo) + ' · ' + documentState(this.current.status))
+      Text(versionLabel(this.current.versionNo) + (this.step === 'done' ? '' : ' · ' + documentState(this.current.status)))
         .fontSize(14).fontColor(MUTED)
     }
     this.feedback()
@@ -975,13 +975,18 @@ export struct D01MainPage {
     } else if (this.step === 'elements') {
       this.elementsPage()
     } else {
-      if (this.reviewedBody !== '') Text(this.reviewedBody).width('100%').padding(12)
+      this.resultPage()
       if ((this.current?.status === 'REJECTED' || this.current?.status === 'APPROVED') &&
         this.current?.canEdit === true) {
         Button(this.current?.status === 'REJECTED' ? '修订退回文书' : '复制为新草稿')
           .enabled(!this.busy).onClick(() => { this.deriveDraft(); })
       }
-      this.resultPage()
+      if (this.reviewedBody !== '') {
+        Column({ space: 10 }) {
+          Text('送审正文').fontSize(17).fontWeight(FontWeight.Medium).fontColor(GREEN)
+          Text(this.reviewedBody).fontSize(15).lineHeight(25).fontColor(INK).width('100%')
+        }.width('100%').alignItems(HorizontalAlign.Start).padding(16).backgroundColor(Color.White).borderRadius(12)
+      }
     }
   }
 

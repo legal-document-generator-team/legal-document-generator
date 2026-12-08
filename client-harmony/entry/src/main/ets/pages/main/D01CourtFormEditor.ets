@@ -2,7 +2,7 @@ import { util } from '@kit.ArkTS';
 import { ApiFailure, DocumentApi } from '../../common/main/DocumentApi';
 import type { CourtField, CourtInput } from '../../common/main/DocumentApi';
 import { GenerationPreviewEditor } from './GenerationPreviewEditor';
-import { appliesToCourtField, courtFieldPath, courtFieldReuse, courtRows, encodeCourtFields,
+import { appliesToCourtField, CourtDateInputError, courtFieldPath, courtFieldReuse, courtRows, encodeCourtFields,
   showsCourtField } from '../../common/main/CourtFormDraft';
 import { adoptCourtPrefill, courtPrefill } from '../../common/main/CourtFormPrefill';
 import type { CourtPrefill } from '../../common/main/CourtFormPrefill';
@@ -77,6 +77,7 @@ export struct D01CourtFormEditor {
   @State private ready: boolean = false;
   @State private message: string = '';
   @State private problems: string[] = [];
+  @State private dateErrorPath: string = '';
   @State private activeGroup: string = '';
   @State private currentSection: string = 'parties';
   @State private issueTarget: string = '';
@@ -128,11 +129,17 @@ export struct D01CourtFormEditor {
     if (this.busy) return;
     this.busy = true;
     this.message = '';
+    this.dateErrorPath = '';
     try {
       await action();
     } catch (error) {
       if (error instanceof ApiFailure && error.status === 401) this.onUnauthorized();
-      if ((error instanceof ApiFailure || error instanceof DraftSaveFailure) && error.status === 409) {
+      if (error instanceof CourtDateInputError) {
+        this.dateErrorPath = error.path;
+        this.message = error.message;
+        if (!this.problems.includes(error.path)) this.problems = this.problems.concat(error.path);
+        this.openIssue(error.path);
+      } else if ((error instanceof ApiFailure || error instanceof DraftSaveFailure) && error.status === 409) {
         this.message = '服务器上的草稿已更新。本页输入已保留，请核对最新草稿后再合并。';
       } else {
         this.message = error instanceof Error ? error.message : '当前操作失败';
@@ -311,6 +318,10 @@ export struct D01CourtFormEditor {
     this.inputs = this.inputs.filter((input: CourtInput) => input.path !== path).concat([{ path, value }]);
     this.dirty = true;
     this.problems = this.problems.filter((problem: string): boolean => problem !== path);
+    if (this.dateErrorPath === path) {
+      this.dateErrorPath = '';
+      this.message = '';
+    }
   }
 
   private canChangeFields(): boolean {
@@ -609,7 +620,9 @@ export struct D01CourtFormEditor {
     Column({ space: 4 }) {
       Text((this.sharedLoan && path === LOAN_AMOUNTS[0] ? '约定、实付与交付金额' : field.label) +
         (field.required ? '（必填）' : '')).fontSize(14)
-      if (this.problems.includes(path)) Text('请核对该项').fontSize(13).fontColor('#A52E29')
+      if (this.problems.includes(path)) {
+        Text(this.dateErrorPath === path ? this.message : '请核对该项').fontSize(13).fontColor('#A52E29')
+      }
       if (field.type === 'CHOICE') {
         Select(field.options.map((option: string): SelectOption => ({
           value: option === 'natural' ? '自然人' : option === 'organization' ? '法人或非法人组织' : option
@@ -947,7 +960,7 @@ export struct D01CourtFormEditor {
       if (this.canGenerate && this.snapshot !== '' && !this.dirty) {
         GenerationPreviewEditor({ api: this.api, documentId: this.documentId, versionId: this.versionId,
           sourceRevision: this.revision, snapshotId: this.snapshot, activeTask: this.generationTask,
-          canEdit: this.canEdit,
+          canEdit: this.canEdit, courtForm: true,
           savedRevision: (revision: number) => { this.revision = revision; },
           activity: (busy: boolean, pending: boolean) => {
             this.previewBusy = busy || pending;
@@ -962,7 +975,7 @@ export struct D01CourtFormEditor {
   build() {
     Column({ space: 10 }) {
       if (!this.compact) Text('民间借贷纠纷民事起诉状').fontSize(19).fontWeight(FontWeight.Bold)
-      if (this.message !== '') Text(this.message).fontSize(14)
+      if (this.message !== '' && this.dateErrorPath === '') Text(this.message).fontSize(14)
       if (!this.ready) {
         Button('重新读取法院表单').enabled(!this.busy).onClick(() => { this.load(); })
       } else if (this.stage === 'describe') {

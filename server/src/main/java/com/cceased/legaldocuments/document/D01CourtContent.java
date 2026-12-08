@@ -106,6 +106,18 @@ public final class D01CourtContent {
         return issues.stream().distinct().toList();
     }
 
+    static String draftIssueMessage(TemplateConfiguration template, List<String> issues) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        template.layout().courtForm().fields().forEach(field -> fields.put(field.path(), field.label()));
+        var labels = issues.stream().map(path -> {
+            String exact = fields.get(path.replaceAll("\\.[0-9]+\\.", ".*."));
+            if (exact != null) return exact;
+            return template.layout().headings().get(path.split("\\.", 2)[0]);
+        }).filter(java.util.Objects::nonNull).distinct().toList();
+        if (labels.isEmpty()) return "法院表单有内容无法保存，请核对各栏目的填写格式。";
+        return "草稿未保存，请核对：" + String.join("、", labels) + "。";
+    }
+
     public static Map<String, JsonNode> freeze(TemplateConfiguration template, ArrayNode elements) {
         if (!issues(template, elements, true).isEmpty()) {
             throw new DocumentCommandException(DocumentCommandException.Code.VALIDATION_FAILED,
