@@ -1,8 +1,9 @@
-import type { CourtField, CourtInput, CourtSourceFact, CourtSourceReference } from './DocumentApi';
+import type { CourtDerivedElement, CourtField, CourtInput, CourtSourceFact, CourtSourceReference } from './DocumentApi';
 import type { CandidateElement } from './ElementReviewModel';
 import { appliesToCourtField, courtRows } from './CourtFormDraft';
 
 export interface CourtPrefill {
+  kind: 'EXTRACTED' | 'DERIVED' | 'DEFAULT';
   path: string;
   label: string;
   value: string;
@@ -11,6 +12,7 @@ export interface CourtPrefill {
   canApply: boolean;
   canSupplement?: boolean;
   factIds?: string[];
+  asOf?: string;
 }
 
 const OTHER_MATTERS: string = 'facts.otherMatters';
@@ -43,12 +45,13 @@ function date(raw: string, partial: boolean): string {
 }
 
 function normalizedValue(field: CourtField, quote: string, suggested?: string): string {
+  const numeric = quote.normalize('NFKC').replace(/[\u200b\ufeff]/g, '').trim();
   switch (field.type) {
-    case 'AMOUNT': return amount(quote.trim());
-    case 'DATE': return date(quote.trim(), false);
-    case 'PARTIAL_DATE': return date(quote.trim(), true);
+    case 'AMOUNT': return amount(numeric);
+    case 'DATE': return date(numeric, false);
+    case 'PARTIAL_DATE': return date(numeric, true);
     case 'RATE': {
-      const rate = quote.trim().replace(/[%％]$/, '').trim();
+      const rate = numeric.replace(/%$/, '').trim();
       return /^(0|[1-9][0-9]{0,15})(\.[0-9]{1,4})?$/.test(rate) && Number(rate) <= 100 ? rate : '';
     }
     case 'CHOICE':
@@ -69,7 +72,8 @@ function boundField(fields: CourtField[], path: string): CourtField | undefined 
 }
 
 function unlinked(start: number, end: number, value: string, context: string): CourtPrefill {
-  return { path: 'excerpt.' + start + '.' + end, label: '原文摘录', value, context, current: '', canApply: false };
+  return { kind: 'EXTRACTED', path: 'excerpt.' + start + '.' + end, label: '原文摘录', value, context,
+    current: '', canApply: false };
 }
 
 function hasOriginalEvidence(candidate: CandidateElement, description: string): boolean {
@@ -114,6 +118,7 @@ export function courtPrefill(fields: CourtField[], inputs: CourtInput[],
     const partyLabel = row?.[1] === 'parties.plaintiff' ? '原告 · ' :
       row?.[1] === 'parties.defendant' ? '被告 · ' : row?.[1] === 'parties.thirdParty' ? '第三人 · ' : '';
     reviewed.push({
+      kind: 'EXTRACTED',
       path: candidate.code,
       label: partyLabel + field.label,
       value,
@@ -128,7 +133,7 @@ export function courtPrefill(fields: CourtField[], inputs: CourtInput[],
     const item = reviewed[index];
     if (item.canApply && reviewed.some((other: CourtPrefill): boolean =>
       other.path === item.path && other.value !== item.value)) {
-      unique.push({ path: 'conflict.' + index, label: item.label + ' · 待人工核对', value: item.value,
+      unique.push({ kind: 'EXTRACTED', path: 'conflict.' + index, label: item.label + ' · 待人工核对', value: item.value,
         context: item.context, current: item.current, canApply: false, factIds: item.factIds });
     } else if (!unique.some((other: CourtPrefill): boolean => other.path === item.path)) {
       unique.push(item);
@@ -138,7 +143,8 @@ export function courtPrefill(fields: CourtField[], inputs: CourtInput[],
 }
 
 export function courtFactReview(fields: CourtField[], inputs: CourtInput[], description: string,
-  candidates: CandidateElement[], facts: CourtSourceFact[], complete: boolean): CourtPrefill[] {
+  candidates: CandidateElement[], facts: CourtSourceFact[], complete: boolean,
+  derived: CourtDerivedElement[] = []): CourtPrefill[] {
   const result = courtPrefill(fields, inputs, description, candidates);
   if (facts.length === 0) return result;
   const sources = new Map<string, string>();
@@ -156,6 +162,23 @@ export function courtFactReview(fields: CourtField[], inputs: CourtInput[], desc
       description.slice(Math.max(0, ref.startUtf16 - 18), Math.min(description.length, ref.endUtf16 + 18)));
     contexts.set(fact.id, Array.from(new Set<string>(excerpts)).join('\n'));
   }
+  if (complete) {
+    for (const item of derived) {
+      const field = boundField(fields, item.code);
+      if (item.origin !== 'DERIVED' || field === undefined || item.basedOn.length === 0 ||
+        !item.basedOn.every((id: string): boolean => contexts.has(id))) continue;
+      const value = normalizedValue(field, item.value);
+      if (value === '') continue;
+      const previous = result.findIndex((row: CourtPrefill) => row.path === item.code);
+      // A relative date may also have a legacy mapping that quotes the exact date.
+      if (previous >= 0 && (item.rule !== 'PROVISION_ON_LOAN_DATE' || result[previous].value !== value)) continue;
+      const proposal: CourtPrefill = { kind: 'DERIVED', path: item.code, label: field.label, value, context: '',
+        current: inputs.find((input: CourtInput) => input.path === item.code)?.value ?? '',
+        canApply: true, factIds: item.basedOn, asOf: item.asOf };
+      if (previous < 0) result.push(proposal);
+      else result[previous] = proposal;
+    }
+  }
   const mapped = new Set<string>();
   for (const item of result) {
     const quotes: string[] = [];
@@ -171,10 +194,15 @@ export function courtFactReview(fields: CourtField[], inputs: CourtInput[], desc
     const source = sources.get(fact.id);
     if (source === undefined || mapped.has(fact.id)) continue;
     const related = candidates.some((item: CandidateElement): boolean => item.factIds?.includes(fact.id) === true);
-    result.push({ path: 'source.' + fact.id, label: fact.label, value: source, context: contexts.get(fact.id) ?? '', current: '',
-      canApply: false, canSupplement: canAppend && !related });
+    result.push({ kind: 'EXTRACTED', path: 'source.' + fact.id, label: fact.label, value: source,
+      context: contexts.get(fact.id) ?? '', current: '', canApply: false, canSupplement: canAppend && !related });
   }
   return result;
+}
+
+export function initiallySelectedCourtPrefill(reviewed: CourtPrefill[]): string[] {
+  return reviewed.filter((item: CourtPrefill) => item.kind === 'EXTRACTED' && item.canApply && item.current.trim() === '')
+    .map((item: CourtPrefill) => item.path);
 }
 
 export function adoptCourtPrefill(inputs: CourtInput[], reviewed: CourtPrefill[], selected: string[],
@@ -185,6 +213,10 @@ export function adoptCourtPrefill(inputs: CourtInput[], reviewed: CourtPrefill[]
   const prospective = inputs.filter((input: CourtInput) => !proposed.some((item: CourtInput) => item.path === input.path))
     .concat(proposed);
   const newValues = proposed.filter((item: CourtInput): boolean => {
+    const role = item.path === 'facts.contract.lender' || item.path === 'facts.contract.borrower';
+    if (role && reviewed.some((row: CourtPrefill) => row.path === item.path && row.kind === 'DERIVED') &&
+      !prospective.some((entry: CourtInput) => /^parties\.(plaintiff|defendant|thirdParty)\.[0-9]+\.name$/.test(entry.path) &&
+        entry.value.trim() === item.value.trim())) return false;
     if (fields.length === 0) return true;
     const field = boundField(fields, item.path);
     const row = /\.([0-9]+)\./.exec(item.path);

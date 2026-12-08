@@ -4,7 +4,7 @@ import type { CourtCoverage, CourtField, CourtInput } from '../../common/main/Do
 import { GenerationPreviewEditor } from './GenerationPreviewEditor';
 import { appliesToCourtField, CourtDateInputError, courtFieldPath, courtFieldReuse, courtRows, encodeCourtFields,
   showsCourtField } from '../../common/main/CourtFormDraft';
-import { adoptCourtPrefill, courtFactReview } from '../../common/main/CourtFormPrefill';
+import { adoptCourtPrefill, courtFactReview, initiallySelectedCourtPrefill } from '../../common/main/CourtFormPrefill';
 import type { CourtPrefill } from '../../common/main/CourtFormPrefill';
 import { DraftSaveFailure } from '../../common/main/DraftEditSession';
 import { canShareLoanAmount, compactDetail, compactSection, compactTotalSuggestion, INTEREST_REQUESTED,
@@ -268,9 +268,8 @@ export struct D01CourtFormEditor {
         this.extractionComplete = review.complete;
         this.coverageGaps = review.coverage.filter((item: CourtCoverage): boolean => item.status === 'PENDING');
         this.candidates = courtFactReview(this.fields, this.inputs, this.savedFactText, review.candidates,
-          review.facts, review.complete);
-        this.selected = this.candidates.filter((item: CourtPrefill) => item.canApply && item.current.trim() === '')
-          .map((item: CourtPrefill) => item.path);
+          review.facts, review.complete, review.derived);
+        this.selected = initiallySelectedCourtPrefill(this.candidates);
         if (this.candidates.length > 0 || !this.extractionComplete) {
           this.stage = 'review';
         } else {
@@ -790,7 +789,8 @@ export struct D01CourtFormEditor {
           }.width('100%')
           if (item.canApply) {
             Text('原文「' + item.context + '」').fontSize(13)
-            Text('提取值 ' + item.value).fontSize(15)
+            Text((item.kind === 'DERIVED' ? '推导值 ' : '提取值 ') + item.value).fontSize(15)
+            if (item.asOf !== undefined) Text('计算截至 ' + item.asOf).fontSize(13)
           } else {
             Text(item.value).fontSize(15).copyOption(CopyOptions.LocalDevice)
             if (item.context !== '') Text('原文「' + item.context + '」').fontSize(13)

@@ -263,6 +263,72 @@ class D01FactExtractionTest {
     }
 
     @Test
+    void derivesTypedSuggestionsFromVerifiedFactsWithoutInventingAnAsOfDate() {
+        for (boolean hasAsOf : List.of(true, false)) {
+            var outcome = D01FactExtraction.run(SOURCE, 11, derivationTemplate(), (phase, input, checkpoint) -> switch (phase) {
+                case EXTRACT -> facts(EXPECTED);
+                case AUDIT -> audited(input, facts(List.of()));
+                case MAP -> {
+                    var mapped = mappings(input);
+                    var entries = mapped.withArray("mappings");
+                    if (!hasAsOf) {
+                        for (int i = entries.size() - 1; i >= 0; i--) {
+                            if (List.of("claims.principal.asOfDate", "signatures.0.date")
+                                    .contains(entries.path(i).path("path").asString())) entries.remove(i);
+                        }
+                    }
+                    String parties = input.path("facts").valueStream()
+                            .filter(item -> item.path("label").asString().equals("借款双方"))
+                            .findFirst().orElseThrow().path("id").asString();
+                    entries.addObject().put("path", "facts.contract.lender").put("value", "虚构甲")
+                            .putArray("factIds").add(parties);
+                    entries.addObject().put("path", "facts.contract.borrower").put("value", "虚构乙")
+                            .putArray("factIds").add(parties);
+                    yield mapped;
+                }
+            });
+            assertNull(outcome.failure());
+            var derived = outcome.result().path("derivedElements").valueStream().collect(
+                    Collectors.toMap(item -> item.path("code").asString(), item -> item));
+            assertEquals("2026-01-10", derived.get("facts.provision.date").path("value").asString());
+            assertEquals(2, derived.get("facts.provision.date").path("basedOn").size());
+            assertEquals("25000.00", derived.get("claims.totalAmount").path("value").asString());
+            assertEquals("0", derived.get("facts.repayment.interestPaid").path("value").asString());
+            assertTrue(derived.get("facts.term.startDate").path("inferred").asBoolean());
+            assertEquals("虚构甲", derived.get("facts.contract.lender").path("value").asString());
+            assertEquals("虚构乙", derived.get("facts.contract.borrower").path("value").asString());
+            for (var suggestion : derived.values()) {
+                assertEquals("DERIVED", suggestion.path("origin").asString());
+                assertFalse(suggestion.has("source"));
+                assertFalse(suggestion.path("basedOn").isEmpty());
+            }
+            if (hasAsOf) {
+                assertEquals("是", derived.get("facts.term.isDue").path("value").asString());
+                assertEquals("是", derived.get("facts.overdue.exists").path("value").asString());
+                assertEquals("2026-12-07", derived.get("facts.overdue.exists").path("asOf").asString());
+            } else {
+                assertFalse(derived.containsKey("facts.term.isDue"));
+                assertFalse(derived.containsKey("facts.overdue.exists"));
+            }
+        }
+    }
+
+    private static TemplateConfiguration derivationTemplate() {
+        var base = template();
+        var fields = new ArrayList<>(base.layout().courtForm().fields());
+        fields.add(field("facts.term.isDue", CHOICE, "是", "否"));
+        fields.add(field("facts.overdue.exists", CHOICE, "是", "否"));
+        fields.add(field("claims.totalAmount", AMOUNT));
+        fields.add(field("facts.repayment.interestPaid", AMOUNT));
+        fields.add(field("facts.term.startDate", DATE));
+        fields.add(field("facts.contract.lender", TEXT));
+        fields.add(field("facts.contract.borrower", TEXT));
+        var court = new CourtForm("1".repeat(64), List.of("{{facts.evidenceList}}"), fields);
+        return new TemplateConfiguration(base.templateId(), "D01", 3, "虚构来源", "测试", List.of(),
+                base.sections(), new TemplateConfiguration.Layout("起诉状", base.layout().headings(), court));
+    }
+
+    @Test
     void longSourceUsesSeparateTargetsAndAllowsCrossSegmentEvidenceWithoutCuttingTheAmount() {
         String source = "甲".repeat(2300) + "。汇款人民币 30,000 元。";
         var phases = new ArrayList<CourtPhase>();

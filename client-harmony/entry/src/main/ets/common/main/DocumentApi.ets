@@ -233,10 +233,21 @@ export interface CourtCoverage {
   endUtf16: number;
 }
 
+export interface CourtDerivedElement {
+  code: string;
+  value: string;
+  origin: 'DERIVED';
+  rule: string;
+  basedOn: string[];
+  asOf?: string;
+  inferred?: boolean;
+}
+
 export interface CourtExtractionReview {
   candidates: CandidateElement[];
   facts: CourtSourceFact[];
   coverage: CourtCoverage[];
+  derived: CourtDerivedElement[];
   complete: boolean;
 }
 
@@ -244,6 +255,7 @@ interface VersionTaskResult {
   sourceRevision?: number;
   elements?: CandidateElement[];
   courtPrefillElements?: CandidateElement[];
+  derivedElements?: CourtDerivedElement[];
   sourceFacts?: CourtSourceFact[];
   coverage?: CourtCoverage[];
   complete?: boolean;
@@ -621,6 +633,7 @@ export class DocumentApi {
       candidates: result.elements.concat(result.courtPrefillElements ?? []),
       facts: result.sourceFacts ?? [],
       coverage: result.coverage ?? [],
+      derived: result.derivedElements ?? [],
       complete: task.status === 'SUCCEEDED' && (result.complete ?? true)
     };
   }
