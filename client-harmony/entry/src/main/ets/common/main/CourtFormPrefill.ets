@@ -1,4 +1,4 @@
-import type { CourtField, CourtInput } from './DocumentApi';
+import type { CourtField, CourtInput, CourtSourceFact, CourtSourceReference } from './DocumentApi';
 import type { CandidateElement } from './ElementReviewModel';
 import { appliesToCourtField, courtRows } from './CourtFormDraft';
 
@@ -9,7 +9,11 @@ export interface CourtPrefill {
   context: string;
   current: string;
   canApply: boolean;
+  canSupplement?: boolean;
+  factIds?: string[];
 }
+
+const OTHER_MATTERS: string = 'facts.otherMatters';
 
 function amount(raw: string): string {
   const match = /^(?:(?:人民币|[￥¥])\s*)?([0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)(?:\.([0-9]{1,6}))?\s*(万)?\s*元?$/.exec(raw);
@@ -45,7 +49,7 @@ function normalizedValue(field: CourtField, quote: string, suggested?: string): 
     case 'PARTIAL_DATE': return date(quote.trim(), true);
     case 'RATE': {
       const rate = quote.trim().replace(/[%％]$/, '').trim();
-      return /^(0|[1-9][0-9]{0,15})(\.[0-9]{1,4})?$/.test(rate) ? rate : '';
+      return /^(0|[1-9][0-9]{0,15})(\.[0-9]{1,4})?$/.test(rate) && Number(rate) <= 100 ? rate : '';
     }
     case 'CHOICE':
     case 'MULTIPLE': {
@@ -54,7 +58,7 @@ function normalizedValue(field: CourtField, quote: string, suggested?: string): 
       if (field.type === 'CHOICE' && choices.length !== 1) return '';
       return choices.every((option: string): boolean => field.options.includes(option)) ? value : '';
     }
-    case 'TEXT': return quote;
+    case 'TEXT': return suggested ?? quote;
     default: return '';
   }
 }
@@ -68,24 +72,40 @@ function unlinked(start: number, end: number, value: string, context: string): C
   return { path: 'excerpt.' + start + '.' + end, label: '原文摘录', value, context, current: '', canApply: false };
 }
 
+function hasOriginalEvidence(candidate: CandidateElement, description: string): boolean {
+  const start = candidate.source.startUtf16 ?? -1;
+  const end = candidate.source.endUtf16 ?? -1;
+  return candidate.pending !== true && candidate.source.kind === 'INPUT' && Number.isInteger(start) &&
+    Number.isInteger(end) && start >= 0 && end > start && end <= description.length &&
+    description.slice(start, end) === candidate.value && candidate.value.trim() !== '';
+}
+
+function matchesExistingRow(group: string, index: string, inputs: CourtInput[], description: string,
+  candidates: CandidateElement[]): boolean {
+  const rows = courtRows(group, inputs);
+  if (!rows.some((row: number): boolean => row.toString() === index)) return false;
+  const identity = group + '.' + index + (group === 'signatures' ? '.signatory' : '.name');
+  const current = inputs.find((item: CourtInput): boolean => item.path === identity)?.value.trim() ?? '';
+  const proposed = new Set<string>(candidates.filter((item: CandidateElement): boolean =>
+    item.code === identity && hasOriginalEvidence(item, description)).map((item: CandidateElement): string =>
+    item.value.trim()));
+  if (current !== '' && proposed.size > 0 && (proposed.size !== 1 || !proposed.has(current))) return false;
+  return rows.length === 1 || (current !== '' && proposed.size === 1 && proposed.has(current));
+}
+
 export function courtPrefill(fields: CourtField[], inputs: CourtInput[],
   description: string, candidates: CandidateElement[]): CourtPrefill[] {
   const reviewed: CourtPrefill[] = [];
   for (const candidate of candidates) {
+    if (!hasOriginalEvidence(candidate, description)) continue;
     const start = candidate.source.startUtf16 ?? -1;
     const end = candidate.source.endUtf16 ?? -1;
-    if (candidate.pending === true || candidate.source.kind !== 'INPUT' || !Number.isInteger(start) ||
-      !Number.isInteger(end) || start < 0 || end <= start || end > description.length ||
-      description.slice(start, end) !== candidate.value || candidate.value.trim() === '') continue;
 
     const context = description.slice(Math.max(0, start - 30), Math.min(description.length, end + 30));
     const row = /^(.*?)\.([0-9]+)\./.exec(candidate.code);
     const field = boundField(fields, candidate.code);
     let value = field === undefined ? '' : normalizedValue(field, candidate.value, candidate.suggestedValue);
-    if (row !== null) {
-      const rows = courtRows(row[1], inputs);
-      if (rows.length !== 1 || rows[0].toString() !== row[2]) value = '';
-    }
+    if (row !== null && !matchesExistingRow(row[1], row[2], inputs, description, candidates)) value = '';
     if (field === undefined || value === '' || field.type === 'REFERENCES') {
       reviewed.push(unlinked(start, end, candidate.value, context));
       continue;
@@ -99,7 +119,8 @@ export function courtPrefill(fields: CourtField[], inputs: CourtInput[],
       value,
       context,
       current: inputs.find((input: CourtInput) => input.path === candidate.code)?.value ?? '',
-      canApply: true
+      canApply: true,
+      factIds: candidate.factIds
     });
   }
   const unique: CourtPrefill[] = [];
@@ -108,12 +129,52 @@ export function courtPrefill(fields: CourtField[], inputs: CourtInput[],
     if (item.canApply && reviewed.some((other: CourtPrefill): boolean =>
       other.path === item.path && other.value !== item.value)) {
       unique.push({ path: 'conflict.' + index, label: item.label + ' · 待人工核对', value: item.value,
-        context: item.context, current: item.current, canApply: false });
+        context: item.context, current: item.current, canApply: false, factIds: item.factIds });
     } else if (!unique.some((other: CourtPrefill): boolean => other.path === item.path)) {
       unique.push(item);
     }
   }
   return unique;
+}
+
+export function courtFactReview(fields: CourtField[], inputs: CourtInput[], description: string,
+  candidates: CandidateElement[], facts: CourtSourceFact[], complete: boolean): CourtPrefill[] {
+  const result = courtPrefill(fields, inputs, description, candidates);
+  if (facts.length === 0) return result;
+  const sources = new Map<string, string>();
+  const contexts = new Map<string, string>();
+  const canAppend = complete && fields.some((field: CourtField): boolean =>
+    field.path === OTHER_MATTERS && field.type === 'TEXT');
+  for (const fact of facts) {
+    const verified = fact.evidence.filter((ref: CourtSourceReference): boolean =>
+      ref.startUtf16 >= 0 && ref.endUtf16 > ref.startUtf16 && ref.endUtf16 <= description.length &&
+      description.slice(ref.startUtf16, ref.endUtf16) === ref.quote);
+    if (verified.length === 0) continue;
+    sources.set(fact.id, Array.from(new Set<string>(verified.map((ref: CourtSourceReference): string => ref.quote)))
+      .join('\n'));
+    const excerpts = verified.map((ref: CourtSourceReference): string =>
+      description.slice(Math.max(0, ref.startUtf16 - 18), Math.min(description.length, ref.endUtf16 + 18)));
+    contexts.set(fact.id, Array.from(new Set<string>(excerpts)).join('\n'));
+  }
+  const mapped = new Set<string>();
+  for (const item of result) {
+    const quotes: string[] = [];
+    for (const id of item.factIds ?? []) {
+      const source = contexts.get(id);
+      if (source === undefined) continue;
+      quotes.push(source);
+      if (item.canApply) mapped.add(id);
+    }
+    if (quotes.length > 0) item.context = quotes.join('\n');
+  }
+  for (const fact of facts) {
+    const source = sources.get(fact.id);
+    if (source === undefined || mapped.has(fact.id)) continue;
+    const related = candidates.some((item: CandidateElement): boolean => item.factIds?.includes(fact.id) === true);
+    result.push({ path: 'source.' + fact.id, label: fact.label, value: source, context: contexts.get(fact.id) ?? '', current: '',
+      canApply: false, canSupplement: canAppend && !related });
+  }
+  return result;
 }
 
 export function adoptCourtPrefill(inputs: CourtInput[], reviewed: CourtPrefill[], selected: string[],
@@ -129,6 +190,24 @@ export function adoptCourtPrefill(inputs: CourtInput[], reviewed: CourtPrefill[]
     const row = /\.([0-9]+)\./.exec(item.path);
     return field !== undefined && appliesToCourtField(field, row === null ? 0 : Number(row[1]), prospective, fields);
   });
-  return inputs.filter((input: CourtInput) => !newValues.some((item: CourtInput) => item.path === input.path))
+  const updated = inputs.filter((input: CourtInput) => !newValues.some((item: CourtInput) => item.path === input.path))
     .concat(newValues);
+  const extras = reviewed.filter((item: CourtPrefill): boolean =>
+    item.canSupplement === true && selected.includes(item.path));
+  if (extras.length === 0) return updated;
+  const note = updated.find((item: CourtInput): boolean => item.path === OTHER_MATTERS)?.value ?? '';
+  const seen = new Set<string>(note.split('\n').map((line: string): string => line.trim()));
+  const additions: string[] = [];
+  for (const item of extras) {
+    for (const line of item.value.split('\n')) {
+      const key = line.trim();
+      if (key === '' || seen.has(key)) continue;
+      seen.add(key);
+      additions.push(line);
+    }
+  }
+  if (additions.length === 0) return updated;
+  const prefix = note === '' || note.endsWith('\n') ? note : note + '\n';
+  return updated.filter((item: CourtInput): boolean => item.path !== OTHER_MATTERS)
+    .concat({ path: OTHER_MATTERS, value: prefix + additions.join('\n') });
 }

@@ -214,10 +214,39 @@ interface ReviewDecisionBody {
   opinion: string;
 }
 
+export interface CourtSourceReference {
+  quote: string;
+  startUtf16: number;
+  endUtf16: number;
+}
+
+export interface CourtSourceFact {
+  id: string;
+  label: string;
+  evidence: CourtSourceReference[];
+}
+
+export interface CourtCoverage {
+  segmentId: string;
+  status: string;
+  startUtf16: number;
+  endUtf16: number;
+}
+
+export interface CourtExtractionReview {
+  candidates: CandidateElement[];
+  facts: CourtSourceFact[];
+  coverage: CourtCoverage[];
+  complete: boolean;
+}
+
 interface VersionTaskResult {
   sourceRevision?: number;
   elements?: CandidateElement[];
   courtPrefillElements?: CandidateElement[];
+  sourceFacts?: CourtSourceFact[];
+  coverage?: CourtCoverage[];
+  complete?: boolean;
   versionId?: string;
 }
 
@@ -576,6 +605,24 @@ export class DocumentApi {
       throw new ApiFailure(200, 'STALE_INPUT', '提取结果与当前草稿版本不一致');
     }
     return includeCourtPrefill ? task.result.elements.concat(task.result.courtPrefillElements ?? []) : task.result.elements;
+  }
+
+  async getCourtExtractionReview(taskId: string, expectedRevision: number): Promise<CourtExtractionReview | null> {
+    const task = await this.readTask(taskId);
+    if (task.status === 'QUEUED' || task.status === 'RUNNING') return null;
+    const result = task.result;
+    if (result === undefined) {
+      throw new ApiFailure(200, task.failureCode ?? 'EXTRACTION_FAILED', '未取得可核对的案情摘录');
+    }
+    if (result.sourceRevision !== expectedRevision || result.elements === undefined) {
+      throw new ApiFailure(200, 'STALE_INPUT', '提取结果与当前草稿版本不一致');
+    }
+    return {
+      candidates: result.elements.concat(result.courtPrefillElements ?? []),
+      facts: result.sourceFacts ?? [],
+      coverage: result.coverage ?? [],
+      complete: task.status === 'SUCCEEDED' && (result.complete ?? true)
+    };
   }
 
   async saveDraft(documentId: string, versionId: string, request: DraftSaveRequest): Promise<DraftSaveResult> {

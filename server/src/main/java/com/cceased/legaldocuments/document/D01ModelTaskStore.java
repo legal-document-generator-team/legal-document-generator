@@ -91,6 +91,13 @@ final class D01ModelTaskStore {
                 """, attempt, timeout, id);
     }
 
+    void checkpoint(Connection connection, Task task, JsonNode progress, int timeout) throws SQLException {
+        change(connection, """
+                UPDATE AI_TASK SET result_json=?,deadline_at=TIMESTAMPADD(SECOND,?,CURRENT_TIMESTAMP(6))
+                WHERE id=? AND status='RUNNING' AND attempt_token=?
+                """, JSON.writeValueAsString(progress), timeout, task.id(), task.attempt());
+    }
+
     void finish(Connection connection, Task task, Status status, String failure, JsonNode result) throws SQLException {
         change(connection, """
                 UPDATE AI_TASK SET status=?,failure_code=?,result_json=?,finished_at=CURRENT_TIMESTAMP(6)

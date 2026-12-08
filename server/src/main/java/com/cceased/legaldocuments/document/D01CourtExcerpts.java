@@ -3,7 +3,10 @@ package com.cceased.legaldocuments.document;
 import com.cceased.legaldocuments.template.TemplateConfiguration;
 import com.cceased.legaldocuments.template.TemplateConfiguration.CourtField;
 import com.cceased.legaldocuments.template.TemplateConfiguration.CourtFieldType;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
@@ -15,6 +18,58 @@ final class D01CourtExcerpts {
     private static final Pattern ROW = Pattern.compile("\\.([0-9]{1,2})\\.");
 
     private D01CourtExcerpts() {}
+
+    static List<JsonNode> mapped(List<JsonNode> mappings, Map<String, D01FactExtraction.Fact> facts,
+                                 String input, TemplateConfiguration config) {
+        var fields = D01CourtContent.extractionFields(config).stream()
+                .collect(Collectors.toMap(CourtField::path, field -> field));
+        var candidates = new ArrayList<JsonNode>();
+        for (var item : mappings) {
+            String path = item.path("path").asString("");
+            var field = fields.get(ROW.matcher(path).replaceFirst(".*."));
+            if (field == null || !validRow(path)) continue;
+            var ids = item.path("factIds").valueStream().map(id -> id.asString("")).distinct().toList();
+            if (ids.isEmpty() || !facts.keySet().containsAll(ids)) continue;
+            var evidence = ids.stream().flatMap(id -> facts.get(id).evidence().stream()).distinct().toList();
+            var located = evidence.getFirst();
+            String suggested;
+            if (field.type() == CourtFieldType.CHOICE || field.type() == CourtFieldType.MULTIPLE) {
+                suggested = selection(field, item.path("options"), located.quote());
+                if (suggested == null) continue;
+            } else if (field.type() == CourtFieldType.TEXT && item.path("parts").isArray()) {
+                var parts = item.path("parts").valueStream().map(value -> value.asString("")).distinct().toList();
+                if (parts.isEmpty() || parts.stream().anyMatch(part -> locate(evidence, part) == null)) continue;
+                suggested = String.join("\n", parts);
+            } else {
+                located = locate(evidence, item.path("value").asString(""));
+                if (located == null || cutsNumber(field, input, located.startUtf16(), located.quote().length())) {
+                    continue;
+                }
+                suggested = "";
+            }
+            var candidate = JSON.createObjectNode().put("code", path).put("value", located.quote());
+            candidate.set("factIds", JSON.valueToTree(ids));
+            if (!suggested.isEmpty()) candidate.put("suggestedValue", suggested);
+            candidate.putObject("source").put("kind", "INPUT")
+                    .put("startUtf16", located.startUtf16()).put("endUtf16", located.endUtf16());
+            candidates.add(candidate);
+        }
+        return candidates;
+    }
+
+    private static D01FactExtraction.Reference locate(List<D01FactExtraction.Reference> evidence, String value) {
+        if (value.isBlank()) return null;
+        D01FactExtraction.Reference located = null;
+        for (var reference : evidence) {
+            int offset = reference.quote().indexOf(value);
+            if (offset < 0) continue;
+            if (reference.quote().indexOf(value, offset + 1) >= 0) return null;
+            int start = reference.startUtf16() + offset;
+            if (located != null && located.startUtf16() != start) return null;
+            located = new D01FactExtraction.Reference(reference.segmentId(), value, start, start + value.length());
+        }
+        return located;
+    }
 
     static JsonNode result(JsonNode output, String input, long revision, TemplateConfiguration config) {
         if (output == null || !output.isObject() || output.size() != 1
@@ -84,17 +139,23 @@ final class D01CourtExcerpts {
         return switch (field.type()) {
             case DATE, PARTIAL_DATE, AMOUNT, RATE -> {
                 int end = start + length;
-                String after = input.substring(end);
-                yield (start > 0 && Character.isDigit(input.charAt(start))
-                        && (Character.isDigit(input.charAt(start - 1))
-                        || (start > 1 && ".,，．".indexOf(input.charAt(start - 1)) >= 0
-                        && Character.isDigit(input.charAt(start - 2)))))
-                        || (end < input.length() && Character.isDigit(input.charAt(end - 1))
-                        && (Character.isDigit(input.charAt(end)) || after.matches("(?s)^[.,，][0-9].*")
-                        || (field.type() == CourtFieldType.AMOUNT && after.matches("(?s)^\\s*[万亿].*"))));
+                yield cutsDigits(input, start, length) || (field.type() == CourtFieldType.AMOUNT
+                        && Character.isDigit(input.charAt(end - 1)) && input.substring(end).matches("(?s)^\\s*[万亿].*"));
             }
             default -> false;
         };
+    }
+
+    static boolean cutsDigits(String input, int start, int length) {
+        int end = start + length;
+        return (start > 0 && Character.isDigit(input.charAt(start))
+                && (Character.isDigit(input.charAt(start - 1))
+                || (start > 1 && ".,，．".indexOf(input.charAt(start - 1)) >= 0
+                && Character.isDigit(input.charAt(start - 2)))))
+                || (end < input.length() && Character.isDigit(input.charAt(end - 1))
+                && (Character.isDigit(input.charAt(end))
+                || (end + 1 < input.length() && ".,，．".indexOf(input.charAt(end)) >= 0
+                && Character.isDigit(input.charAt(end + 1)))));
     }
 
     private record Excerpt(String path, int start, String quote, String selection) {}

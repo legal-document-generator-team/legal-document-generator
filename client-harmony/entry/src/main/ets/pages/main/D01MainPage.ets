@@ -943,25 +943,15 @@ export struct D01MainPage {
 
   @Builder
   resultPage() {
-    Text(documentState(this.current?.status ?? '')).fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
-    if ((this.model?.reviewTaskId ?? '') !== '') {
-      Text('审核任务 ' + this.flow().reviewTaskId).fontSize(13).fontColor(MUTED)
-    }
-    if (this.current?.status === 'PENDING_REVIEW') {
-      Text('文书已交给指定审核人。').fontSize(15).fontColor(MUTED)
-      Button('刷新审核结果').height(46).enabled(!this.busy).backgroundColor(GREEN)
-        .onClick(() => { this.refreshCurrent(); })
-    }
-    if (this.current?.status === 'APPROVED' && (this.current?.documentType ?? 'D01') === 'D01' &&
-      this.current?.courtForm !== true &&
-      this.templates.some((item: PublishedTemplateChoice): boolean => item.courtForm === true)) {
-      Button('复制为法院版草稿').height(48).width('100%').enabled(!this.busy)
-        .onClick(() => { this.copyCourtDraft(); })
-    }
-    if (this.current?.status === 'APPROVED' && this.current?.canExport) {
-      if (this.downloadStage === 'idle' || this.downloadStage === 'failed') {
-        Button('下载 Word 文书（.docx）').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
-          .onClick(() => { this.startDownload(); })
+    Column({ space: 10 }) {
+      Text(documentState(this.current?.status ?? '')).fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
+      if ((this.model?.reviewTaskId ?? '') !== '') {
+        Text('审核任务 ' + this.flow().reviewTaskId).fontSize(13).fontColor(MUTED)
+      }
+      if (this.current?.status === 'PENDING_REVIEW') {
+        Text('文书已交给指定审核人。').fontSize(15).fontColor(MUTED)
+        Button('刷新审核结果').height(46).enabled(!this.busy).backgroundColor(GREEN)
+          .onClick(() => { this.refreshCurrent(); })
       }
       if (this.current?.status === 'APPROVED' && (this.current?.documentType ?? 'D01') === 'D01' &&
         this.current?.courtForm !== true &&
@@ -971,7 +961,7 @@ export struct D01MainPage {
       }
       if (this.current?.status === 'APPROVED' && this.current?.canExport) {
         if (this.downloadStage === 'idle' || this.downloadStage === 'failed') {
-          Button('下载文书').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+          Button('下载 Word 文书（.docx）').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
             .onClick(() => { this.startDownload(); })
         }
         if (this.downloadStage === 'downloaded') {

@@ -1,0 +1,320 @@
+package com.cceased.legaldocuments.document;
+
+import com.cceased.legaldocuments.auth.JdbcDocumentAuthorization;
+import com.cceased.legaldocuments.model.D01ModelClient;
+import com.cceased.legaldocuments.model.D01ModelClient.CourtPhase;
+import com.cceased.legaldocuments.review.JdbcReviewService;
+import com.cceased.legaldocuments.template.JdbcTemplatePublicationStore;
+import com.cceased.legaldocuments.template.TemplateConfiguration;
+import com.cceased.legaldocuments.template.TemplateConfiguration.CourtField;
+import com.cceased.legaldocuments.template.TemplateConfiguration.CourtFieldType;
+import com.cceased.legaldocuments.template.TemplateConfiguration.CourtForm;
+import com.cceased.legaldocuments.template.TemplatePublications.Publication;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import static com.cceased.legaldocuments.template.TemplateConfiguration.CourtFieldType.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class D01FactExtractionTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String SOURCE = """
+            原告虚构甲，住所地为示例市清和路 12 号。被告虚构乙，住所地为示例市安平路 28 号。两人均为自然人。
+            2026 年 1 月 10 日，虚构乙向虚构甲借款人民币 30,000 元，并出具借条，约定于 2026 年 6 月 30 日前归还，双方未约定利息。
+            虚构甲于借款当日通过银行转账一次性支付 30,000 元。虚构乙于 2026 年 7 月 15 日归还本金 5,000 元，截至 2026 年 12 月 7 日尚欠本金 25,000 元。
+            虚构甲请求判令虚构乙偿还借款本金人民币 25,000 元，不主张利息。证据包括借条、借款转账记录和还款转账记录。虚构甲本人签字，签署日期为 2026 年 12 月 7 日。
+            """;
+
+    private record Cue(String label, String segment, String quote) {}
+    private static final List<Cue> EXPECTED = List.of(
+            new Cue("原告姓名", "s1", "虚构甲"),
+            new Cue("原告住所", "s1", "示例市清和路 12 号"),
+            new Cue("被告姓名", "s2", "虚构乙"),
+            new Cue("被告住所", "s2", "示例市安平路 28 号"),
+            new Cue("两人类型", "s3", "两人均为自然人"),
+            new Cue("借款日", "s4", "2026 年 1 月 10 日"),
+            new Cue("借款双方", "s4", "虚构乙向虚构甲"),
+            new Cue("原借款金额", "s4", "人民币 30,000 元"),
+            new Cue("借据", "s4", "出具借条"),
+            new Cue("约定还款日", "s4", "2026 年 6 月 30 日"),
+            new Cue("利率约定", "s4", "双方未约定利息"),
+            new Cue("放款方式", "s5", "银行转账"),
+            new Cue("放款金额", "s5", "一次性支付 30,000 元"),
+            new Cue("借款日实际支付", "s5", "于借款当日"),
+            new Cue("归还日", "s6", "2026 年 7 月 15 日"),
+            new Cue("已还本金", "s6", "5,000 元"),
+            new Cue("余额截止日", "s6", "2026 年 12 月 7 日"),
+            new Cue("本金余额", "s6", "25,000 元"),
+            new Cue("本金诉请", "s7", "偿还借款本金人民币 25,000 元"),
+            new Cue("利息诉请", "s7", "不主张利息"),
+            new Cue("证据一", "s8", "借条"),
+            new Cue("证据二", "s8", "借款转账记录"),
+            new Cue("证据三", "s8", "还款转账记录"),
+            new Cue("本人签字", "s9", "虚构甲本人签字"),
+            new Cue("签署日", "s9", "2026 年 12 月 7 日"));
+
+    @Test
+    void fillsOnlyAfterIndependentAuditAndPreservesEveryFactOfTheSubmittedScenario() {
+        var phases = new ArrayList<CourtPhase>();
+        var outcome = D01FactExtraction.run(SOURCE, 11, template(), (phase, input, checkpoint) -> {
+            phases.add(phase);
+            return switch (phase) {
+                case EXTRACT -> {
+                    assertFalse(input.has("fields"));
+                    assertFalse(input.has("facts"));
+                    yield facts(EXPECTED.stream().filter(fact -> !fact.label().equals("原告住所")).toList());
+                }
+                case AUDIT -> {
+                    assertFalse(input.has("fields"));
+                    assertEquals(EXPECTED.size() - 1, input.path("facts").size());
+                    yield audited(input, facts(List.of(EXPECTED.get(1))));
+                }
+                case MAP -> {
+                    assertFalse(input.has("segments"));
+                    assertEquals(EXPECTED.size(), input.path("facts").size());
+                    assertTrue(input.path("fields").isArray());
+                    yield mappings(input);
+                }
+            };
+        });
+
+        assertNull(outcome.failure());
+        assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.MAP), phases);
+        assertTrue(outcome.result().path("complete").asBoolean());
+        assertEquals(11, outcome.result().path("sourceRevision").asLong());
+        var recovered = outcome.result().path("sourceFacts");
+        assertEquals(EXPECTED.size(), recovered.size());
+        for (var item : recovered) {
+            var ref = item.path("evidence").path(0);
+            assertEquals(ref.path("quote").asString(), SOURCE.substring(ref.path("startUtf16").asInt(),
+                    ref.path("endUtf16").asInt()));
+        }
+        var rows = List.of(outcome.result().path("elements"), outcome.result().path("courtPrefillElements"))
+                .stream().flatMap(JsonNode::valueStream).collect(Collectors.toMap(
+                        item -> item.path("code").asString(), item -> item));
+        assertEquals("示例市清和路 12 号", rows.get("parties.plaintiff.0.domicile").path("value").asString());
+        assertEquals("示例市安平路 28 号", rows.get("parties.defendant.0.domicile").path("value").asString());
+        assertEquals("natural", rows.get("parties.defendant.0.kind").path("suggestedValue").asString());
+        assertEquals("无约定利率", rows.get("facts.interest.hasAgreedRate").path("suggestedValue").asString());
+        assertEquals("否", rows.get("claims.interest.requested").path("suggestedValue").asString());
+        assertNotEquals(rows.get("facts.loan.agreedAmount").path("source").path("startUtf16").asInt(),
+                rows.get("facts.loan.actualAmount").path("source").path("startUtf16").asInt());
+        assertEquals(2, rows.get("facts.provision.date").path("factIds").size());
+        assertEquals("借条\n借款转账记录\n还款转账记录",
+                rows.get("facts.evidenceList").path("suggestedValue").asString());
+        assertEquals("2026 年 6 月 30 日", rows.get("facts.term.endDate").path("value").asString());
+        assertEquals("5,000 元", rows.get("facts.repayment.principalPaid").path("value").asString());
+        assertNotEquals(rows.get("claims.principal.asOfDate").path("source").path("startUtf16").asInt(),
+                rows.get("signatures.0.date").path("source").path("startUtf16").asInt());
+        assertTrue(recovered.valueStream().anyMatch(item -> "归还日".equals(item.path("label").asString())));
+    }
+
+    @Test
+    void keepsGroundedFactsAndTheMissingSegmentsWhenAuditOmitsASectionOrTimesOut() {
+        for (boolean timeout : List.of(false, true)) {
+            var phases = new ArrayList<CourtPhase>();
+            var outcome = D01FactExtraction.run(SOURCE, 3, template(), (phase, input, checkpoint) -> {
+                phases.add(phase);
+                if (phase == CourtPhase.EXTRACT) {
+                    var extracted = facts(List.of(EXPECTED.getFirst(), EXPECTED.get(1)));
+                    extracted.withArray("facts").path(1).withArray("evidence").addObject()
+                            .put("segmentId", "s2").put("quote", "不在原文中的内容");
+                    return extracted;
+                }
+                assertEquals(1, checkpoint.path("sourceFacts").size());
+                if (timeout) throw new D01ModelClient.Failure("MODEL_TIMEOUT");
+                var audit = facts(List.of(new Cue("编造的地址", "s2", "示例市不存在路 1 号")));
+                audit.putArray("coverage").addObject().put("segmentId", "s1").put("status", "FACTS");
+                return audit;
+            });
+            assertEquals(timeout ? "MODEL_TIMEOUT" : "INCOMPLETE_COVERAGE", outcome.failure());
+            assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT), phases);
+            assertEquals(1, outcome.result().path("sourceFacts").size());
+            assertFalse(outcome.result().path("complete").asBoolean());
+            assertEquals("PENDING", outcome.result().path("coverage").path(1).path("status").asString());
+            assertTrue(outcome.result().path("courtPrefillElements").isEmpty());
+        }
+    }
+
+    @Test
+    void longSourceUsesSeparateTargetsAndAllowsCrossSegmentEvidenceWithoutCuttingTheAmount() {
+        String source = "甲".repeat(2300) + "。汇款人民币 30,000 元。";
+        var phases = new ArrayList<CourtPhase>();
+        var outcome = D01FactExtraction.run(source, 1, template(), (phase, input, checkpoint) -> {
+            phases.add(phase);
+            String id = input.path("targetSegmentIds").path(0).asString("");
+            if (phase == CourtPhase.EXTRACT) {
+                assertEquals(2, input.path("segments").size());
+                assertTrue(input.path("segments").path(1).path("text").asString().contains("30,000 元"));
+                if ("s1".equals(id)) return facts(List.of());
+                var result = facts(List.of(new Cue("付款", "s2", "30,000 元")));
+                result.withArray("facts").get(0).withArray("evidence").addObject()
+                        .put("segmentId", "s1").put("quote", "甲。");
+                return result;
+            }
+            if (phase == CourtPhase.AUDIT) return audited(input, facts(List.of()));
+            return JSON.createObjectNode().set("mappings", JSON.createArrayNode());
+        });
+        assertNull(outcome.failure());
+        assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.AUDIT,
+                CourtPhase.MAP), phases);
+        assertEquals(2, outcome.result().path("sourceFacts").path(0).path("evidence").size());
+    }
+
+    @Test
+    void taskPersistsPartialResultsAndStopsFurtherCallsAfterADraftRevisionChanges() throws Exception {
+        for (boolean stale : List.of(false, true)) {
+            try (var database = new SyntheticDatabase()) {
+                database.createPublicationSchema();
+                database.createModelSchema();
+                var publication = new JdbcTemplatePublicationStore();
+                UUID templateId = UUID.randomUUID();
+                try (var connection = database.open()) {
+                    connection.setAutoCommit(false);
+                    publication.append(connection, new Publication(templateId, template(), database.user,
+                            database.clock.instant()), UUID.randomUUID());
+                    connection.commit();
+                }
+                var activeTemplate = new D01PublishedTemplate(publication, templateId);
+                var drafts = new JdbcDraftService(database::open, database.sessions, database.roles,
+                        activeTemplate, database.clock);
+                var reviews = new JdbcReviewService(database::open, database.sessions, database.roles,
+                        (connection, event) -> {}, database.clock);
+                var environment = new StandardEnvironment();
+                environment.getPropertySources().addFirst(new MapPropertySource("fictional-worker", Map.of(
+                        "legal.d01.model.enabled", true, "legal.d01.model.endpoint", "https://example.invalid",
+                        "legal.d01.model.id", "synthetic", "legal.d01.model.deployment-id", "synthetic-facts",
+                        "legal.d01.model.max-input-characters", 2048, "legal.d01.model.max-output-tokens", 2048,
+                        "legal.d01.model.timeout-seconds", 60, "LEGAL_D01_MODEL_API_KEY", "fictional-test-value")));
+                var worker = new D01ModelTasks(database::open, database.sessions,
+                        new JdbcDocumentAuthorization(database.sessions, database.roles), database.roles,
+                        reviews, activeTemplate, environment);
+                String token = database.login();
+                var draft = drafts.createDocument(token, templateId);
+                var initial = JSON.createObjectNode().put("expectedRevision", draft.revision())
+                        .put("factText", "原告住所地为示例市清和路 12 号。");
+                long revision = drafts.saveDraft(token, draft.documentId(), draft.versionId(),
+                        DraftPatchParser.parse(initial)).revision();
+                var task = worker.submit(token, new D01ModelTasks.Submission(D01ModelTaskStore.Kind.EXTRACT,
+                        draft.documentId(), draft.versionId(), revision, null, null, null, "fact-extract-original"));
+                var phases = new ArrayList<CourtPhase>();
+                worker.runNext((extract, config, input) -> fail("Legacy model path was called"), (phase, input) -> {
+                    phases.add(phase);
+                    if (phase == CourtPhase.EXTRACT) {
+                        if (stale) {
+                            initial.put("expectedRevision", revision).put("factText", "原告更新了虚构案情。");
+                            drafts.saveDraft(token, draft.documentId(), draft.versionId(), DraftPatchParser.parse(initial));
+                        }
+                        return facts(List.of(new Cue("原告住所", "s1", "示例市清和路 12 号")));
+                    }
+                    var checkpoint = worker.read(token, task.id()).result();
+                    assertEquals(CourtPhase.AUDIT.name(), checkpoint.path("phase").asString());
+                    assertEquals(1, checkpoint.path("sourceFacts").size());
+                    throw new D01ModelClient.Failure("MODEL_TIMEOUT");
+                });
+                var result = worker.read(token, task.id());
+                if (stale) {
+                    assertEquals(List.of(CourtPhase.EXTRACT), phases);
+                    assertEquals(D01ModelTaskStore.Status.FAILED, result.status());
+                    assertEquals("STALE_INPUT", result.failure());
+                    assertNull(result.result());
+                } else {
+                    assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT), phases);
+                    assertEquals(D01ModelTaskStore.Status.TIMED_OUT, result.status());
+                    assertEquals("PENDING", result.result().path("coverage").path(0).path("status").asString());
+                    assertEquals(1, result.result().path("sourceFacts").size());
+                }
+                try (var connection = database.open();
+                     var query = connection.prepareStatement("SELECT reserved_calls FROM D01_MODEL_BUDGET");
+                     var row = query.executeQuery()) {
+                    assertTrue(row.next());
+                    assertEquals(phases.size(), row.getInt(1));
+                }
+            }
+        }
+    }
+
+    private static ObjectNode facts(List<Cue> selected) {
+        var result = JSON.createObjectNode();
+        var facts = result.putArray("facts");
+        for (var cue : selected) {
+            facts.addObject().put("label", cue.label()).putArray("evidence").addObject()
+                    .put("segmentId", cue.segment()).put("quote", cue.quote());
+        }
+        return result;
+    }
+
+    private static ObjectNode audited(ObjectNode input, ObjectNode result) {
+        var coverage = result.putArray("coverage");
+        for (var target : input.path("targetSegmentIds")) {
+            coverage.addObject().put("segmentId", target.asString()).put("status", "FACTS");
+        }
+        return result;
+    }
+
+    private static ObjectNode mappings(ObjectNode input) {
+        var ids = new LinkedHashMap<String, String>();
+        input.path("facts").forEach(fact -> ids.put(fact.path("label").asString(), fact.path("id").asString()));
+        var result = JSON.createObjectNode();
+        var mappings = result.putArray("mappings");
+        for (var entry : Map.ofEntries(
+                Map.entry("parties.plaintiff.0.name", "原告姓名"), Map.entry("parties.plaintiff.0.domicile", "原告住所"),
+                Map.entry("parties.defendant.0.name", "被告姓名"), Map.entry("parties.defendant.0.domicile", "被告住所"),
+                Map.entry("facts.loan.agreedAmount", "原借款金额"), Map.entry("facts.loan.actualAmount", "放款金额"),
+                Map.entry("facts.term.endDate", "约定还款日"), Map.entry("facts.repayment.principalPaid", "已还本金"),
+                Map.entry("claims.principal.amount", "本金余额"), Map.entry("claims.principal.asOfDate", "余额截止日"),
+                Map.entry("signatures.0.date", "签署日")).entrySet()) {
+            var cue = EXPECTED.stream().filter(item -> item.label().equals(entry.getValue())).findFirst().orElseThrow();
+            String value = cue.label().equals("放款金额") ? "30,000 元" : cue.quote();
+            mappings.addObject().put("path", entry.getKey()).put("value", value).putArray("factIds")
+                    .add(ids.get(cue.label()));
+        }
+        mappings.addObject().put("path", "facts.provision.date").put("value", "2026 年 1 月 10 日")
+                .putArray("factIds").add(ids.get("借款日")).add(ids.get("借款日实际支付"));
+        var evidence = mappings.addObject().put("path", "facts.evidenceList");
+        evidence.putArray("factIds").add(ids.get("证据一")).add(ids.get("证据二")).add(ids.get("证据三"));
+        evidence.putArray("parts").add("借条").add("借款转账记录").add("还款转账记录");
+        for (var option : List.of(
+                List.of("parties.defendant.0.kind", "两人类型", "natural"),
+                List.of("facts.interest.hasAgreedRate", "利率约定", "无约定利率"),
+                List.of("claims.interest.requested", "利息诉请", "否"))) {
+            var target = mappings.addObject().put("path", option.get(0));
+            target.putArray("factIds").add(ids.get(option.get(1)));
+            target.putArray("options").add(option.get(2));
+        }
+        return result;
+    }
+
+    private static TemplateConfiguration template() {
+        var headings = Map.of("facts", "事实", "claims", "请求", "parties", "当事人", "signatures", "署名");
+        var fields = new ArrayList<CourtField>();
+        Map.ofEntries(Map.entry("parties.plaintiff.*.name", TEXT), Map.entry("parties.plaintiff.*.domicile", TEXT),
+                Map.entry("parties.defendant.*.name", TEXT), Map.entry("parties.defendant.*.domicile", TEXT),
+                Map.entry("facts.loan.agreedAmount", AMOUNT), Map.entry("facts.loan.actualAmount", AMOUNT),
+                Map.entry("facts.provision.date", DATE), Map.entry("facts.term.endDate", DATE),
+                Map.entry("facts.repayment.principalPaid", AMOUNT), Map.entry("facts.evidenceList", TEXT),
+                Map.entry("claims.principal.amount", AMOUNT), Map.entry("claims.principal.asOfDate", DATE),
+                Map.entry("signatures.*.date", DATE))
+                .forEach((path, type) -> fields.add(field(path, type)));
+        fields.add(field("parties.defendant.*.kind", CHOICE, "natural", "organization"));
+        fields.add(field("facts.interest.hasAgreedRate", CHOICE, "有约定利率", "无约定利率"));
+        fields.add(field("claims.interest.requested", CHOICE, "是", "否"));
+        var court = new CourtForm("1".repeat(64), List.of("{{facts.evidenceList}}"), fields);
+        return new TemplateConfiguration("fake-court", "D01", 3, "虚构来源", "测试", List.of(),
+                List.copyOf(headings.keySet()), new TemplateConfiguration.Layout("起诉状", headings, court));
+    }
+
+    private static CourtField field(String path, CourtFieldType type, String... options) {
+        return new CourtField(path, path, type, false, List.of(options), null, null);
+    }
+}
