@@ -143,26 +143,42 @@ final class D01Derivations {
     private void deriveAmounts() {
         var interest = mapped.get(D01CourtContent.INTEREST_REQUESTED);
         var rate = mapped.get("facts.interest.hasAgreedRate");
-        boolean noInterestClaim = groundedChoice(interest, "否", "不主张利息", "不请求利息", "未主张利息");
-        if (noInterestClaim && groundedChoice(rate, "无约定利率", "未约定利息", "未约定利率", "无约定利息", "无约定利率")) {
+        var noInterest = verifiedNoInterest(interest);
+        var claimedInterest = mapped.get("claims.interest.amount");
+        boolean noInterestClaim = noInterest != null
+                && (claimedInterest == null || claimedInterest.value().decimalValue().signum() == 0);
+        if (noInterestClaim && rate != null && "无约定利率".equals(rate.text())
+                && !supportingFacts(rate.ids(), "未约定利息", "未约定利率", "无约定利息", "无约定利率").isEmpty()) {
             addMissing("facts.repayment.interestPaid", JSON.getNodeFactory().numberNode(BigDecimal.ZERO),
-                    "NO_AGREED_RATE_OR_INTEREST_CLAIM", ids(rate, interest), false);
+                    "NO_AGREED_RATE_OR_INTEREST_CLAIM", ids(rate, noInterest), false);
         }
         var principal = mapped.get(PRINCIPAL);
-        var claimedInterest = mapped.get("claims.interest.amount");
-        if (principal == null || interest == null || (!noInterestClaim
-                && (!"是".equals(interest.text()) || claimedInterest == null))) return;
+        if (principal == null || (!noInterestClaim
+                && (interest == null || !"是".equals(interest.text()) || claimedInterest == null))) return;
         BigDecimal total = principal.value().decimalValue();
         if (!noInterestClaim) total = total.add(claimedInterest.value().decimalValue());
         addMissing("claims.totalAmount", JSON.getNodeFactory().numberNode(total.setScale(2)),
-                "ADD_PRINCIPAL_AND_INTEREST_CLAIMS", noInterestClaim ? ids(principal, interest)
+                "ADD_PRINCIPAL_AND_INTEREST_CLAIMS", noInterestClaim ? ids(principal, noInterest)
                         : ids(principal, interest, claimedInterest), false);
     }
 
-    private boolean groundedChoice(Answer choice, String value, String... phrases) {
-        return choice != null && value.equals(choice.text()) && choice.ids().stream().map(facts::get)
-                .flatMap(fact -> fact.evidence().stream()).anyMatch(ref ->
-                        Stream.of(phrases).anyMatch(phrase -> !QuoteLocator.find(ref.quote(), phrase).isEmpty()));
+    private Answer verifiedNoInterest(Answer interest) {
+        List<String> candidates;
+        if (interest != null) {
+            if (!"否".equals(interest.text())) return null;
+            candidates = interest.ids();
+        } else {
+            // Older court forms have no separate choice for whether interest is claimed.
+            if (fields.containsKey(D01CourtContent.INTEREST_REQUESTED)) return null;
+            candidates = List.copyOf(facts.keySet());
+        }
+        var supported = supportingFacts(candidates, "不主张利息", "不请求利息", "未主张利息");
+        return supported.isEmpty() ? null : new Answer(choice(false), supported);
+    }
+
+    private List<String> supportingFacts(List<String> candidates, String... phrases) {
+        return candidates.stream().filter(id -> facts.get(id).evidence().stream().anyMatch(ref ->
+                Stream.of(phrases).anyMatch(phrase -> !QuoteLocator.find(ref.quote(), phrase).isEmpty()))).toList();
     }
 
     private void deriveRole(String path) {

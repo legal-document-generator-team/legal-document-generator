@@ -333,6 +333,26 @@ class D01FactExtractionTest {
     }
 
     @Test
+    void derivesAmountsForOlderTemplatesWithoutAnInterestRequestChoice() {
+        var base = derivationTemplate();
+        var fields = base.layout().courtForm().fields().stream()
+                .filter(item -> !D01CourtContent.INTEREST_REQUESTED.equals(item.path())).toList();
+        var court = new CourtForm("1".repeat(64), List.of("{{facts.evidenceList}}"), fields);
+        var old = new TemplateConfiguration(base.templateId(), "D01", 2, "虚构来源", "测试", List.of(),
+                base.sections(), new TemplateConfiguration.Layout("起诉状", base.layout().headings(), court));
+        var outcome = D01FactExtraction.run(SOURCE, 11, old, (phase, input, checkpoint) -> switch (phase) {
+            case EXTRACT -> facts(EXPECTED);
+            case AUDIT -> audited(input, facts(List.of()));
+            case MAP -> mappings(input);
+        });
+        assertNull(outcome.failure());
+        var derived = outcome.result().path("derivedElements").valueStream().collect(
+                Collectors.toMap(item -> item.path("code").asString(), item -> item.path("value").asString()));
+        assertEquals("25000.00", derived.get("claims.totalAmount"));
+        assertEquals("0", derived.get("facts.repayment.interestPaid"));
+    }
+
+    @Test
     void relativeProvisionDateRequiresAnActualPaymentStatement() {
         for (String clause : List.of("虚构甲于借款当日未支付 30,000 元",
                 "虚构甲未在借款当日支付 30,000 元", "双方约定虚构甲于借款当日支付 30,000 元")) {
