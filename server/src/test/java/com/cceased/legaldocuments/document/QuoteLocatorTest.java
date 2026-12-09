@@ -9,6 +9,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class QuoteLocatorTest {
+    @Test
+    void trimsModelPunctuationOnlyWhenNoFullMatchExists() {
+        String source = "📄甲确认支付 5,000 元，乙后来又提到5,000元。";
+        var locator = new QuoteLocator(source);
+        var hit = locator.locate("“ 5,000元。 ”", "「甲确认支付5,000元。」").hit();
+        assertEquals(source.indexOf("5,000"), hit.start());
+        assertEquals("5,000 元", source.substring(hit.start(), hit.end()));
+        assertEquals(QuoteLocator.Problem.AMBIGUOUS, locator.locate("【5,000元】", "").problem());
+        assertEquals(List.of(), QuoteLocator.find("余额25,000元", "，5,000元。"));
+        assertEquals(List.of(), QuoteLocator.find("余额5,000元", "«-5,000元»"));
+        assertEquals(List.of(), QuoteLocator.find("余额5,000元", "【】"));
+
+        String literal = "已还【5,000元】，另见5,000元。";
+        assertEquals(List.of(new QuoteLocator.Hit(2, 10)), QuoteLocator.find(literal, "【5,000元】"));
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             借款日为2026 年 1 月 10 日。|2026年1月10日|2026 年 1 月 10 日
