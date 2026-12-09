@@ -206,15 +206,10 @@ final class D01FactExtraction {
         String quote = reference.path("quote").asString("");
         if (segment == null) return new Verification(null, RejectionReason.NOT_FOUND);
         String text = segment.text();
-        var hits = QuoteLocator.find(text, quote);
-        if (hits.isEmpty()) return new Verification(null, RejectionReason.NOT_FOUND);
-        if (hits.size() > 1) {
-            var contexts = QuoteLocator.find(text, reference.path("context").asString(""));
-            if (contexts.size() != 1) return new Verification(null, RejectionReason.AMBIGUOUS);
-            hits = hits.stream().filter(contexts.getFirst()::contains).toList();
-        }
-        if (hits.size() != 1) return new Verification(null, RejectionReason.AMBIGUOUS);
-        var hit = hits.getFirst();
+        var located = new QuoteLocator(text).locate(quote, reference.path("context").asString(""));
+        if (located.hit() == null) return new Verification(null,
+                located.problem() == QuoteLocator.Problem.NOT_FOUND ? RejectionReason.NOT_FOUND : RejectionReason.AMBIGUOUS);
+        var hit = located.hit();
         return new Verification(new Reference(segment.id(), text.substring(hit.start(), hit.end()),
                 segment.offset() + hit.start(), segment.offset() + hit.end()), null);
     }

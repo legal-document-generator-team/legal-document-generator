@@ -12,14 +12,44 @@ final class QuoteLocator {
         }
     }
 
+    enum Problem { NOT_FOUND, AMBIGUOUS, CONTEXT_NOT_UNIQUE }
+
+    record Match(Hit hit, Problem problem) {}
+
     private record Normalized(String text, List<Hit> origins) {}
 
-    private QuoteLocator() {}
+    private final String source;
+    private final Normalized text;
+
+    QuoteLocator(String source) {
+        this.source = source;
+        this.text = normalize(source);
+    }
 
     static List<Hit> find(String source, String quote) {
+        return new QuoteLocator(source).find(quote);
+    }
+
+    Match locate(String quote, String context) {
+        var hits = find(quote);
+        if (hits.size() < 2) return unique(hits);
+        if (context.codePoints().allMatch(QuoteLocator::ignored)) return new Match(null, Problem.AMBIGUOUS);
+        var contexts = find(context);
+        if (contexts.size() != 1) return new Match(null, Problem.CONTEXT_NOT_UNIQUE);
+        return unique(hits.stream().filter(contexts.getFirst()::contains).toList());
+    }
+
+    private static Match unique(List<Hit> hits) {
+        return switch (hits.size()) {
+            case 0 -> new Match(null, Problem.NOT_FOUND);
+            case 1 -> new Match(hits.getFirst(), null);
+            default -> new Match(null, Problem.AMBIGUOUS);
+        };
+    }
+
+    List<Hit> find(String quote) {
         var needle = normalize(quote).text();
         if (needle.isEmpty()) return List.of();
-        var text = normalize(source);
         var hits = new ArrayList<Hit>();
         for (int index = text.text().indexOf(needle); index >= 0;
              index = text.text().indexOf(needle, index + 1)) {
@@ -58,6 +88,7 @@ final class QuoteLocator {
     }
 
     static boolean ignored(int codePoint) {
-        return Character.isWhitespace(codePoint) || codePoint == 0x00a0 || codePoint == 0x200b || codePoint == 0xfeff;
+        return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)
+                || codePoint == 0x200b || codePoint == 0xfeff;
     }
 }

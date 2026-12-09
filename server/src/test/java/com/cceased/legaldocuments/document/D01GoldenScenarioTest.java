@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -164,15 +163,15 @@ class D01GoldenScenarioTest {
     }
 
     @Test
-    @Disabled("已知缺口：金额解析不支持大写中文金额")
     void uppercaseYuan() {
         assertExpected("unsupported-uppercase-amount");
+        assertSuggestion("unsupported-uppercase-amount", "叁万元整", "30000");
     }
 
     @Test
-    @Disabled("已知缺口：日期解析不支持点分日期")
     void dottedDate() {
         assertExpected("unsupported-dotted-date");
+        assertSuggestion("unsupported-dotted-date", "2026.1.10", "2026-01-10");
     }
 
     private static void assertExpected(String id) {
@@ -181,6 +180,34 @@ class D01GoldenScenarioTest {
         for (var expected : fixture.path("expected")) {
             assertEquals(expected.path("value").asString(), actual.get(expected.path("path").asString()));
         }
+    }
+
+    private static void assertSuggestion(String id, String original, String normalized) {
+        var fixture = scenarios.valueStream().filter(item -> id.equals(item.path("id").asString()))
+                .findFirst().orElseThrow();
+        var result = run(fixture, D01GoldenNoise.NONE).outcome().result();
+        var item = result.path("courtPrefillElements").path(0);
+        assertEquals(original, item.path("value").asString());
+        assertEquals(normalized, item.path("suggestedValue").asString());
+        assertOriginal(fixture.path("source").asString(), original, item.path("source"));
+    }
+
+    @Test
+    void eachPartMustBeLocatedWithinALinkedCitation() {
+        var fixture = foundation.stream().filter(item -> item.path("id").asString().equals("multiple-evidence-mentions"))
+                .findFirst().orElseThrow();
+        String source = fixture.path("source").asString();
+        var result = run(fixture, D01GoldenNoise.NONE).outcome().result();
+        var candidate = result.path("courtPrefillElements").path(0);
+        assertEquals("借条\n借款记录\n还款记录", candidate.path("suggestedValue").asString());
+        assertEquals(source.indexOf("证据包括"), candidate.path("source").path("startUtf16").asInt());
+        assertOriginal(source, "证据包括借条、借款记录和还款记录", candidate.path("source"));
+
+        var invalid = (ObjectNode) fixture.deepCopy();
+        invalid.put("source", source + "其他说明包括签署日期。");
+        ((ObjectNode) invalid.path("mappings").path(0)).putArray("parts").add("借条").add("签署日期");
+        var rejected = run(invalid, D01GoldenNoise.NONE).outcome();
+        assertTrue(rejected.result().path("courtPrefillElements").isEmpty());
     }
 
     private static Map<String, String> review(JsonNode fixture, D01GoldenNoise noise) {

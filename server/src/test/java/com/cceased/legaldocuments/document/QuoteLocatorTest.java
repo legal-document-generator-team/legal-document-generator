@@ -6,6 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class QuoteLocatorTest {
     @ParameterizedTest
@@ -40,5 +41,18 @@ class QuoteLocatorTest {
                 QuoteLocator.find("借 条、借条", "借条"));
         assertEquals(List.of(), QuoteLocator.find("甲", ""));
         assertEquals(List.of(), QuoteLocator.find("甲", " \u00a0\u200b\ufeff"));
+    }
+
+    @Test
+    void explainsAmbiguityAndUsesAUniqueContextWithOriginalOffsets() {
+        String source = "📄双方约定６，０００ 元，实际支付6,000\u202f元。备注支付6,000元。";
+        var locator = new QuoteLocator(source);
+        var selected = locator.locate("6,000元", "实际支付６，０００元");
+        assertNull(selected.problem());
+        assertEquals("6,000\u202f元", source.substring(selected.hit().start(), selected.hit().end()));
+        assertEquals(source.indexOf("6,000"), selected.hit().start());
+        assertEquals(QuoteLocator.Problem.AMBIGUOUS, locator.locate("6,000元", "").problem());
+        assertEquals(QuoteLocator.Problem.CONTEXT_NOT_UNIQUE, locator.locate("6,000元", "支付6,000元").problem());
+        assertEquals(QuoteLocator.Problem.NOT_FOUND, locator.locate("3,000元", "实际支付").problem());
     }
 }

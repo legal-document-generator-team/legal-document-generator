@@ -4,8 +4,6 @@ import com.cceased.legaldocuments.template.TemplateConfiguration;
 import com.cceased.legaldocuments.template.TemplateConfiguration.CourtField;
 import com.cceased.legaldocuments.template.TemplateConfiguration.CourtFieldType;
 import java.math.BigDecimal;
-import java.text.Normalizer;
-import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
@@ -17,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -28,12 +25,6 @@ public final class D01CourtContent {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final int MAX_ROWS = 25;
     static final String INTEREST_REQUESTED = "claims.interest.requested";
-    private static final Pattern QUOTED_AMOUNT = Pattern.compile(
-            "^(?:(?:人民币|¥)\\s*)?([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.([0-9]{1,6}))?\\s*(万)?\\s*元?$");
-    private static final Pattern QUOTED_DATE = Pattern.compile(
-            "^([0-9]{4})\\s*(?:-\\s*([0-9]{1,2})\\s*-\\s*([0-9]{1,2})|年\\s*([0-9]{1,2})\\s*月\\s*([0-9]{1,2})\\s*日)$");
-    private static final Pattern QUOTED_MONTH = Pattern.compile(
-            "^([0-9]{4})\\s*(?:-\\s*([0-9]{1,2})|年\\s*([0-9]{1,2})\\s*月)$");
 
     private D01CourtContent() {}
 
@@ -238,12 +229,12 @@ public final class D01CourtContent {
         String suggested = candidate.path("suggestedValue").asString(raw);
         JsonNode normalized = switch (field.type()) {
             case AMOUNT -> {
-                String number = quotedAmount(raw);
+                String number = TypeNormalizers.amount(raw);
                 yield number.isEmpty() ? null : factory.numberNode(new BigDecimal(number));
             }
-            case DATE, PARTIAL_DATE -> factory.textNode(quotedDate(raw, field.type() == CourtFieldType.PARTIAL_DATE));
+            case DATE, PARTIAL_DATE -> factory.textNode(TypeNormalizers.date(raw, field.type() == CourtFieldType.PARTIAL_DATE));
             case RATE -> {
-                String rate = numericQuote(raw).replaceFirst("%$", "").strip();
+                String rate = TypeNormalizers.numericText(raw).replaceFirst("%$", "").strip();
                 yield rate.matches("(0|[1-9][0-9]{0,15})(\\.[0-9]{1,4})?")
                         ? factory.numberNode(new BigDecimal(rate)) : null;
             }
@@ -257,43 +248,6 @@ public final class D01CourtContent {
         };
         return normalized != null && (!normalized.isString() || !normalized.stringValue().isBlank())
                 && validValue(field, normalized) ? normalized : null;
-    }
-
-    static String quotedAmount(String raw) {
-        var match = QUOTED_AMOUNT.matcher(numericQuote(raw));
-        if (!match.matches()) return "";
-        String integer = match.group(1).replace(",", "");
-        String fraction = match.group(2);
-        var amount = new BigDecimal(fraction == null ? integer : integer + "." + fraction);
-        if (match.group(3) != null) amount = amount.movePointRight(4);
-        amount = amount.stripTrailingZeros();
-        return (long) amount.precision() - amount.scale() <= 16 && amount.scale() <= 2 ? amount.toPlainString() : "";
-    }
-
-    static String quotedDate(String raw, boolean partial) {
-        String date = numericQuote(raw);
-        try {
-            var full = QUOTED_DATE.matcher(date);
-            if (full.matches()) {
-                int year = Integer.parseInt(full.group(1));
-                int month = Integer.parseInt(full.group(full.group(2) == null ? 4 : 2));
-                int day = Integer.parseInt(full.group(full.group(3) == null ? 5 : 3));
-                return LocalDate.of(year, month, day).toString();
-            }
-            var month = QUOTED_MONTH.matcher(date);
-            if (partial && month.matches()) {
-                return YearMonth.of(Integer.parseInt(month.group(1)),
-                        Integer.parseInt(month.group(month.group(2) == null ? 3 : 2))).toString();
-            }
-        } catch (DateTimeException invalid) {
-            return "";
-        }
-        return "";
-    }
-
-    private static String numericQuote(String raw) {
-        return raw.length() > 100 ? "" : Normalizer.normalize(raw, Normalizer.Form.NFKC)
-                .replace("\u200B", "").replace("\uFEFF", "").strip();
     }
 
     static boolean validValue(CourtField field, JsonNode value) {

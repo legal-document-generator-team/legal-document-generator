@@ -48,9 +48,9 @@ function date(raw: string, partial: boolean): string {
 function normalizedValue(field: CourtField, quote: string, suggested?: string): string {
   const numeric = quote.normalize('NFKC').replace(/[\u200b\ufeff]/g, '').trim();
   switch (field.type) {
-    case 'AMOUNT': return amount(numeric);
-    case 'DATE': return date(numeric, false);
-    case 'PARTIAL_DATE': return date(numeric, true);
+    case 'AMOUNT': return amount(numeric) || amount(suggested ?? '');
+    case 'DATE': return date(numeric, false) || date(suggested ?? '', false);
+    case 'PARTIAL_DATE': return date(numeric, true) || date(suggested ?? '', true);
     case 'RATE': {
       const rate = numeric.replace(/%$/, '').trim();
       return /^(0|[1-9][0-9]{0,15})(\.[0-9]{1,4})?$/.test(rate) && Number(rate) <= 100 ? rate : '';
