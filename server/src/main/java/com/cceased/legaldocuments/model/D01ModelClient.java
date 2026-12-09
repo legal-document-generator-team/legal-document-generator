@@ -116,6 +116,18 @@ public final class D01ModelClient {
     private long maxRequestBytes() { return 4L * inputCharacters + 8_192L; }
 
     public int timeoutSeconds() { return timeoutSeconds; }
+    public int maxInputCharacters() { return inputCharacters; }
+
+    /** The caller reserves this attempt and validates each proposed value against the original source. */
+    public String fill(String instructions, ObjectNode input, JsonNode schema) {
+        var format = Map.<String, Object>of("type", "json_schema", "json_schema",
+                Map.of("name", "d01_fill", "strict", true, "schema", schema));
+        if (DEEPSEEK_CHAT.contains(endpoint)) {
+            instructions += "\n按此 JSON schema 返回：" + JSON.writeValueAsString(schema);
+        }
+        var request = providerPayload(instructions, input, format);
+        return JSON.writeValueAsString(exchange(request, 192L * 1024, value -> value));
+    }
 
     public boolean accepts(String input) {
         return input.length() <= inputCharacters;

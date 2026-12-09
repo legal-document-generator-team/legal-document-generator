@@ -30,13 +30,16 @@ final class D01V3Gate {
         @Override public String toString() { return "Value[evidence=" + evidence.size() + "]"; }
     }
     record Rejection(String path, Reason reason) {}
+    enum Stage { FILL, GATE, REPAIR, COMPLETION }
+    record RejectionEvent(Rejection rejection, Stage stage, boolean repaired) {}
     record Unused(Entity evidence, List<String> candidatePaths, List<Entity> mentions) {
         Unused(Entity evidence, List<String> candidatePaths) { this(evidence, candidatePaths, List.of(evidence)); }
     }
     record Result(Map<String, Value> extracted, Map<String, Value> derived, Map<String, List<Value>> conflicts,
                   Map<String, String> defaults,
-                  Set<String> ask, List<Rejection> rejections, List<Entity> unused, int calls) {
-        Map<Reason, Integer> reasonCounts() { return countReasons(rejections); }
+                  Set<String> ask, List<RejectionEvent> events, List<Entity> unused, int calls) {
+        List<Rejection> rejections() { return events.stream().map(RejectionEvent::rejection).toList(); }
+        Map<Reason, Integer> reasonCounts() { return countReasons(rejections()); }
     }
 
     static Map<Reason, Integer> countReasons(List<Rejection> rejections) {
@@ -81,6 +84,7 @@ final class D01V3Gate {
         initial.items().forEach(item -> proposals.put(item.path(), item));
         var history = new ArrayList<Rejection>();
         initial.issues().forEach(issue -> history.add(new Rejection(issue.path(), issue.reason())));
+        int fillIssues = history.size();
         var entities = new ArrayList<Unused>();
         for (var item : supplied) {
             if (!verified(item.evidence()) || item.mentions().stream().anyMatch(ref -> !verified(ref))) {
@@ -110,6 +114,8 @@ final class D01V3Gate {
         }
         repairPaths.removeAll(computed);
         repairPaths.removeAll(conflicts.keySet());
+        int repairStart = history.size();
+        var repairedPaths = new LinkedHashSet<String>();
         if (!repairPaths.isEmpty() || !unused.isEmpty()) {
             var reasons = new LinkedHashMap<String, List<String>>();
             for (var path : repairPaths) {
@@ -129,10 +135,16 @@ final class D01V3Gate {
                     checked = validate(proposals);
                 }
                 history.addAll(checked.rejections());
-                return result(checked, conflicts, unused(checked, entities), history, budget);
+                for (var item : repaired.items()) {
+                    if (checked.extracted().containsKey(item.path()) || checked.derived().containsKey(item.path())) {
+                        repairedPaths.add(item.path());
+                    }
+                }
+                return result(checked, conflicts, unused(checked, entities), history, budget,
+                        fillIssues, repairStart, repairedPaths);
             }
         }
-        return result(pass, conflicts, unused, history, budget);
+        return result(pass, conflicts, unused, history, budget, fillIssues, repairStart, repairedPaths);
     }
 
     private Map<String, List<Value>> conflicts(Batch batch, Pass pass, List<Rejection> history) {
@@ -153,9 +165,16 @@ final class D01V3Gate {
     }
 
     private static Result result(Pass pass, Map<String, List<Value>> conflicts, List<Unused> unused,
-                                 List<Rejection> history, D01FillClient.CallBudget budget) {
+                                 List<Rejection> history, D01FillClient.CallBudget budget,
+                                 int fillIssues, int repairStart, Set<String> repairedPaths) {
+        var events = new ArrayList<RejectionEvent>();
+        for (int i = 0; i < history.size(); i++) {
+            var stage = i < fillIssues ? Stage.FILL : i < repairStart ? Stage.GATE : Stage.REPAIR;
+            var rejection = history.get(i);
+            events.add(new RejectionEvent(rejection, stage, i < repairStart && repairedPaths.contains(rejection.path())));
+        }
         return new Result(Map.copyOf(pass.extracted()), Map.copyOf(pass.derived()), Map.copyOf(conflicts),
-                Map.copyOf(pass.defaults()), Set.copyOf(pass.ask()), List.copyOf(history),
+                Map.copyOf(pass.defaults()), Set.copyOf(pass.ask()), List.copyOf(events),
                 unused.stream().map(Unused::evidence).toList(), budget.used());
     }
 
