@@ -88,10 +88,18 @@ v3 的本机发布回执日期为 2026-12-07，回执的配置与资源摘要均
 | `facts.lender` / `facts.borrower` | `facts.contract.lender` / `facts.contract.borrower`，采用时校核当事人姓名。 [角色实现][role] [采用][client-adopt] |
 | `facts.provision.method` | `facts.loan.provisionMethod`，允许“现金／转账／其他”。交付日期和金额分别使用 `facts.provision.date`、`facts.provision.amount`。 [模板生成器][loan-template] |
 | `facts.overdue.startDate` / `facts.overdue.days` | 起始日字段是 `facts.overdue.since`，仅当 `facts.overdue.exists` 为“是”时适用。盘点配置没有独立天数字段，且现行派生只产出 `facts.overdue.exists`。 [模板生成器][overdue-template] [现行实现][maturity] |
-| `claims.currency` | 可用的说明字段为 `claims.principal.currencyNote`，类型为选填文本。不能把原型的币种枚举直接套用。 [模板生成器][currency-template] |
+| `claims.currency` | v2、v3 的标的总额币种为 `claims.totalCurrency`，是必填文本。单独的本金币种及备注为 `claims.principal.currencyNote`，是选填文本。两字段均无枚举选项。 [总额币种][total-currency-template] [本金币种及备注][currency-template] |
 | `facts.mediation.willing` | `mediation.willingness`，选项有“是／否／暂不确定”，缺失进入现有追问名单。 [模板生成器][mediation-template] [名单][gap-sets] |
-| `claims.interest.requested` | 精简版 v3 新增，v4 候选保留。v2 没有该字段，采用已核验的明确利息诉请事实。v3 将利息金额、计算方式、截至日和至实际给付四个字段限定为请求利息时适用。 [精简模板脚本][compact-script] [v2 兼容][no-interest] |
-| 其余 20 个原型路径 | 在 v2、v3 同名存在。类型和必填条件须读取绑定配置，例如 `claims.litigationCosts` 由 v2 必填改为 v3 可选。 [字段入口][fields] [精简模板脚本][compact-script] |
+| `facts.interest.hasAgreedRate` | v2、v3 都使用同名选填单选字段，选项为“有约定利率／无约定利率”。它记录双方是否约定利率，独立于诉讼请求中的利息开关。 [利率字段生成][agreed-rate-template] |
+| `claims.interest.requested` | 精简版 v3 新增必填单选“是／否”，v4 候选保留。v2 缺少该字段，采用已核验的明确利息诉请事实。v3 将利息金额、计算方式、截至日和至实际给付四个字段限定为请求利息时适用。 [利息开关生成][interest-request-template] [v2 兼容][no-interest] |
+| 其余 19 个原型路径 | 在 v2、v3 同名存在。类型和必填条件须读取绑定配置，例如 `claims.litigationCosts` 由 v2 必填改为 v3 可选。 [字段入口][fields] [精简模板脚本][compact-script] |
+
+### 本次订正清单
+
+1. **币种行**补入必填文本 `claims.totalCurrency`，并区分选填文本 `claims.principal.currencyNote`。两者分别对应标的总额币种与本金币种及备注。 [总额币种][total-currency-template] [本金币种及备注][currency-template]
+2. **约定利率行**单列 `facts.interest.hasAgreedRate` 的选填单选定义及“有约定利率／无约定利率”标签。 [利率字段生成][agreed-rate-template]
+3. **利息诉请行**补明 `claims.interest.requested` 是 v3 新增的必填“是／否”单选，并保留 v2 兼容规则。 [利息开关生成][interest-request-template] [v2 兼容][no-interest]
+4. **其余同名路径行**更新为 19 项。原型的 36 项逐一对照 v2、v3 绑定配置，余下对照行的路径与适用版本经复核。 [字段入口][fields] [精简模板脚本][compact-script]
 
 ### 完整路径
 
@@ -320,5 +328,8 @@ v3 的本机发布回执日期为 2026-12-07，回执的配置与资源摘要均
 [loan-template]: ../../scripts/prepare-d01-court-template.py#L245
 [overdue-template]: ../../scripts/prepare-d01-court-template.py#L275
 [currency-template]: ../../scripts/prepare-d01-court-template.py#L190
+[total-currency-template]: ../../scripts/prepare-d01-court-template.py#L214
+[agreed-rate-template]: ../../scripts/prepare-d01-court-template.py#L253
+[interest-request-template]: ../../scripts/prepare-d01-compact-template.py#L45
 [mediation-template]: ../../scripts/prepare-d01-court-template.py#L316
 [compact-script]: ../../scripts/prepare-d01-compact-template.py#L15
