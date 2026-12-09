@@ -1,0 +1,674 @@
+[
+  {
+    "id": "wan-decimal",
+    "source": "虚构甲实际交付人民币 3.25 万元。",
+    "facts": [
+      {
+        "label": "依据",
+        "quote": "人民币 3.25 万元"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.loan.actualAmount",
+        "factLabels": [
+          "依据"
+        ],
+        "value": "人民币 3.25 万元"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.loan.actualAmount",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "32500"
+      }
+    ]
+  },
+  {
+    "id": "raw-fullwidth",
+    "source": "虚构甲实付３０，０００元。",
+    "facts": [
+      {
+        "label": "依据",
+        "quote": "３０，０００元"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.loan.actualAmount",
+        "factLabels": [
+          "依据"
+        ],
+        "value": "３０，０００元"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.loan.actualAmount",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "30000"
+      }
+    ]
+  },
+  {
+    "id": "nbspace-amount",
+    "source": "虚构甲实际支付4,500 元。",
+    "facts": [
+      {
+        "label": "依据",
+        "quote": "4,500 元"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.loan.actualAmount",
+        "factLabels": [
+          "依据"
+        ],
+        "value": "4,500 元"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.loan.actualAmount",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "4500"
+      }
+    ]
+  },
+  {
+    "id": "noninteger-yuan",
+    "source": "虚构甲实际支付 12,345.67 元。",
+    "facts": [
+      {
+        "label": "依据",
+        "quote": "12,345.67 元"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.loan.actualAmount",
+        "factLabels": [
+          "依据"
+        ],
+        "value": "12,345.67 元"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.loan.actualAmount",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "12345.67"
+      }
+    ]
+  },
+  {
+    "id": "unambiguous-iso",
+    "source": "虚构甲在2026-01-10完成银行转账。",
+    "facts": [
+      {
+        "label": "依据",
+        "quote": "2026-01-10"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.provision.date",
+        "factLabels": [
+          "依据"
+        ],
+        "value": "2026-01-10"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.provision.date",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "2026-01-10"
+      }
+    ]
+  },
+  {
+    "id": "unambiguous-chinese-date",
+    "source": "虚构甲在2024 年 2 月 29 日交付款项。",
+    "facts": [
+      {
+        "label": "依据",
+        "quote": "2024 年 2 月 29 日"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.provision.date",
+        "factLabels": [
+          "依据"
+        ],
+        "value": "2024 年 2 月 29 日"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.provision.date",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "2024-02-29"
+      }
+    ]
+  },
+  {
+    "id": "dotted-date-with-distractor",
+    "source": "虚构甲在2026.1.10转账。约定2026.5.12前归还。",
+    "facts": [
+      {
+        "label": "依据",
+        "quote": "2026.1.10"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.provision.date",
+        "factLabels": [
+          "依据"
+        ],
+        "value": "2026.1.10"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.provision.date",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "2026-01-10"
+      }
+    ]
+  },
+  {
+    "id": "uppercase-with-change",
+    "source": "虚构甲实际交付人民币叁万贰仟元伍角。",
+    "facts": [
+      {
+        "label": "依据",
+        "quote": "人民币叁万贰仟元伍角"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.loan.actualAmount",
+        "factLabels": [
+          "依据"
+        ],
+        "value": "人民币叁万贰仟元伍角"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.loan.actualAmount",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "32000.5"
+      }
+    ]
+  },
+  {
+    "id": "repeated-amount-in-one-segment",
+    "source": "双方约定借款6,000元，虚构甲实付6,000元。",
+    "facts": [
+      {
+        "label": "约定",
+        "quote": "6,000元",
+        "context": "约定借款6,000元"
+      },
+      {
+        "label": "实付",
+        "quote": "6,000元",
+        "context": "实付6,000元"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.loan.agreedAmount",
+        "factLabels": [
+          "约定"
+        ],
+        "value": "6,000元"
+      },
+      {
+        "path": "facts.loan.actualAmount",
+        "factLabels": [
+          "实付"
+        ],
+        "value": "6,000元"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.loan.agreedAmount",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "6000"
+      },
+      {
+        "path": "facts.loan.actualAmount",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "6000"
+      }
+    ]
+  },
+  {
+    "id": "repeated-date-in-one-segment",
+    "source": "虚构甲于2026 年 1 月 10 日转账，双方于2026 年 1 月 10 日签署借条。",
+    "facts": [
+      {
+        "label": "转账日",
+        "quote": "2026 年 1 月 10 日",
+        "context": "于2026 年 1 月 10 日转账"
+      },
+      {
+        "label": "签署日",
+        "quote": "2026 年 1 月 10 日",
+        "context": "于2026 年 1 月 10 日签署借条"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.provision.date",
+        "factLabels": [
+          "转账日"
+        ],
+        "value": "2026 年 1 月 10 日"
+      },
+      {
+        "path": "signatures.0.date",
+        "factLabels": [
+          "签署日"
+        ],
+        "value": "2026 年 1 月 10 日"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.provision.date",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "2026-01-10"
+      },
+      {
+        "path": "signatures.0.date",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "2026-01-10"
+      }
+    ]
+  },
+  {
+    "id": "unrelated-money-and-date",
+    "source": "账单于2026年2月3日打印，另一笔货款为25,000元。本案于2026年1月10日付款，实际交付5,000元。",
+    "facts": [
+      {
+        "label": "实付",
+        "quote": "5,000元",
+        "context": "实际交付5,000元"
+      },
+      {
+        "label": "付款日",
+        "quote": "2026年1月10日",
+        "context": "本案于2026年1月10日付款"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.loan.actualAmount",
+        "factLabels": [
+          "实付"
+        ],
+        "value": "5,000元"
+      },
+      {
+        "path": "facts.provision.date",
+        "factLabels": [
+          "付款日"
+        ],
+        "value": "2026年1月10日"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.loan.actualAmount",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "5000"
+      },
+      {
+        "path": "facts.provision.date",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "2026-01-10"
+      }
+    ]
+  },
+  {
+    "id": "two-defendant-addresses",
+    "source": "被告虚构乙住所地在示例市东路10号，被告虚构丙住所地在示例市西路20号。",
+    "facts": [
+      {
+        "label": "乙住所",
+        "quote": "示例市东路10号"
+      },
+      {
+        "label": "丙住所",
+        "quote": "示例市西路20号"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "parties.defendant.0.domicile",
+        "factLabels": [
+          "乙住所"
+        ],
+        "value": "示例市东路10号"
+      },
+      {
+        "path": "parties.defendant.1.domicile",
+        "factLabels": [
+          "丙住所"
+        ],
+        "value": "示例市西路20号"
+      }
+    ],
+    "expected": [
+      {
+        "path": "parties.defendant.0.domicile",
+        "type": "C",
+        "status": "EXTRACTED",
+        "value": "示例市东路10号"
+      },
+      {
+        "path": "parties.defendant.1.domicile",
+        "type": "C",
+        "status": "EXTRACTED",
+        "value": "示例市西路20号"
+      }
+    ]
+  },
+  {
+    "id": "one-quote-two-people",
+    "source": "原告虚构甲和被告虚构乙均为自然人。",
+    "facts": [
+      {
+        "label": "身份",
+        "quote": "均为自然人"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "parties.plaintiff.0.kind",
+        "factLabels": [
+          "身份"
+        ],
+        "options": [
+          "natural"
+        ]
+      },
+      {
+        "path": "parties.defendant.0.kind",
+        "factLabels": [
+          "身份"
+        ],
+        "options": [
+          "natural"
+        ]
+      }
+    ],
+    "expected": [
+      {
+        "path": "parties.plaintiff.0.kind",
+        "type": "C",
+        "status": "EXTRACTED",
+        "value": "natural"
+      },
+      {
+        "path": "parties.defendant.0.kind",
+        "type": "C",
+        "status": "EXTRACTED",
+        "value": "natural"
+      }
+    ]
+  },
+  {
+    "id": "bank-transfer-alias",
+    "source": "虚构甲通过银行转账交付借款。",
+    "facts": [
+      {
+        "label": "划款方式",
+        "quote": "银行转账"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.provision.method",
+        "factLabels": [
+          "划款方式"
+        ],
+        "options": [
+          "转账"
+        ],
+        "optionAlias": "银行转账"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.provision.method",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "转账"
+      }
+    ]
+  },
+  {
+    "id": "missing-litigation-costs",
+    "source": "虚构甲提交借条。诉讼费用的承担方式没有在案情中提出。",
+    "facts": [
+      {
+        "label": "借条",
+        "quote": "借条"
+      }
+    ],
+    "mappings": [],
+    "expected": [
+      {
+        "path": "claims.litigationCosts",
+        "type": "E",
+        "status": "ASK",
+        "value": "NOT_MENTIONED"
+      }
+    ],
+    "fabricateLitigationCosts": true
+  },
+  {
+    "id": "missing-required-payment-date",
+    "source": "虚构甲实际交付 1,000 元。案情未写明具体交付日期。",
+    "facts": [
+      {
+        "label": "实付",
+        "quote": "1,000 元"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.loan.actualAmount",
+        "factLabels": [
+          "实付"
+        ],
+        "value": "1,000 元"
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.loan.actualAmount",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "1000"
+      },
+      {
+        "path": "facts.provision.date",
+        "type": "E",
+        "status": "ASK",
+        "value": "REQUIRED_MISSING"
+      }
+    ]
+  },
+  {
+    "id": "interest-agreement-and-claim",
+    "source": "双方未约定利率。虚构甲在请求中明确不主张利息。",
+    "facts": [
+      {
+        "label": "利率",
+        "quote": "未约定利率"
+      },
+      {
+        "label": "利息请求",
+        "quote": "不主张利息"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.interest.hasAgreedRate",
+        "factLabels": [
+          "利率"
+        ],
+        "options": [
+          "无约定利率"
+        ]
+      },
+      {
+        "path": "claims.interest.requested",
+        "factLabels": [
+          "利息请求"
+        ],
+        "options": [
+          "否"
+        ]
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.interest.hasAgreedRate",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "无约定利率"
+      },
+      {
+        "path": "claims.interest.requested",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "否"
+      }
+    ]
+  },
+  {
+    "id": "relative-with-fixed-anchor",
+    "source": "2026 年 1 月 10 日，虚构乙向虚构甲借款。虚构甲于借款当日支付。",
+    "facts": [
+      {
+        "label": "借款日",
+        "quote": "2026 年 1 月 10 日"
+      },
+      {
+        "label": "交付时点",
+        "quote": "借款当日"
+      }
+    ],
+    "mappings": [],
+    "expected": [
+      {
+        "path": "facts.provision.date",
+        "type": "B",
+        "status": "DERIVED",
+        "value": "2026-01-10"
+      }
+    ]
+  },
+  {
+    "id": "multiple-evidence-mentions",
+    "source": "双方先签借条。证据包括借条、借款记录和还款记录。",
+    "facts": [
+      {
+        "label": "证据",
+        "quote": "证据包括借条、借款记录和还款记录"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "facts.evidenceList",
+        "factLabels": [
+          "证据"
+        ],
+        "parts": [
+          "借条",
+          "借款记录",
+          "还款记录"
+        ]
+      }
+    ],
+    "expected": [
+      {
+        "path": "facts.evidenceList",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "借条\n借款记录\n还款记录"
+      }
+    ]
+  },
+  {
+    "id": "wrong-real-quote-on-missing-field",
+    "source": "虚构甲明确表示同意调解。案情未提出诉讼费用请求。",
+    "facts": [
+      {
+        "label": "调解",
+        "quote": "同意调解"
+      }
+    ],
+    "mappings": [
+      {
+        "path": "mediation.willingness",
+        "factLabels": [
+          "调解"
+        ],
+        "options": [
+          "是"
+        ]
+      },
+      {
+        "path": "claims.litigationCosts",
+        "factLabels": [
+          "调解"
+        ],
+        "options": [
+          "是"
+        ]
+      }
+    ],
+    "expected": [
+      {
+        "path": "mediation.willingness",
+        "type": "A",
+        "status": "EXTRACTED",
+        "value": "是"
+      },
+      {
+        "path": "claims.litigationCosts",
+        "type": "E",
+        "status": "ASK",
+        "value": "NOT_MENTIONED"
+      }
+    ],
+    "fabricateLitigationCosts": true
+  }
+]
