@@ -31,17 +31,15 @@ class D01V3TaskTest {
     private static final String SOURCE = "📄尚欠本金2,000元。签署日期为2026年12月7日。曾转款人民币1,000元。";
 
     @Test
-    void defaultAndExplicitV1PreserveLegacyBytesAndNeverAskFill() throws Exception {
-        for (String mode : java.util.Arrays.asList(null, "v1")) {
-            try (var f = new Fixture(D01FieldSpecTest.template(3), mode, 6)) {
-                var legacy = D01FactExtraction.run(SOURCE, f.revision, f.template,
-                        (phase, input, checkpoint) -> legacyReply(phase, input)).result();
-                var task = f.run(D01V3TaskTest::legacyReply, request -> fail("v1 called FILL"));
-                assertEquals(Status.SUCCEEDED, task.status());
-                assertArrayEquals(JSON.writeValueAsBytes(legacy), JSON.writeValueAsBytes(task.result()));
-                assertTrue(ADDITIONS.stream().noneMatch(task.result()::has));
-                assertEquals(2, f.reservations());
-            }
+    void explicitV1PreservesLegacyBytesAndNeverAsksFill() throws Exception {
+        try (var f = new Fixture(D01FieldSpecTest.template(3), "v1", 6)) {
+            var legacy = D01FactExtraction.run(SOURCE, f.revision, f.template,
+                    (phase, input, checkpoint) -> legacyReply(phase, input)).result();
+            var task = f.run(D01V3TaskTest::legacyReply, request -> fail("v1 called FILL"));
+            assertEquals(Status.SUCCEEDED, task.status());
+            assertArrayEquals(JSON.writeValueAsBytes(legacy), JSON.writeValueAsBytes(task.result()));
+            assertTrue(ADDITIONS.stream().noneMatch(task.result()::has));
+            assertEquals(2, f.reservations());
         }
     }
 
@@ -60,8 +58,8 @@ class D01V3TaskTest {
     }
 
     @Test
-    void enabledTaskStoresOnlyTheApprovedLedgerShapeAndItsCompatibilityProjections() throws Exception {
-        try (var f = new Fixture(D01FieldSpecTest.template(3), "v3", 6)) {
+    void defaultTaskStoresOnlyTheApprovedLedgerShapeAndItsCompatibilityProjections() throws Exception {
+        try (var f = new Fixture(D01FieldSpecTest.template(3), null, 6)) {
             var calls = new AtomicInteger();
             var task = f.run((phase, input) -> fail("v3 called v1"), request -> {
                 calls.incrementAndGet();
