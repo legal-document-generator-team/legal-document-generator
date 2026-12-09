@@ -27,7 +27,23 @@ final class D01CourtGaps {
 
     private D01CourtGaps() {}
 
+    record Target(String path, int row, CourtField field) {}
+
     static ArrayNode analyze(TemplateConfiguration template, List<JsonNode> extracted, List<ObjectNode> derived) {
+        return analyze(template, extracted, derived, null, Set.of());
+    }
+
+    static ArrayNode analyze(D01FieldSpec spec, List<JsonNode> extracted, List<ObjectNode> derived) {
+        return analyze(spec, extracted, derived, Set.of());
+    }
+
+    static ArrayNode analyze(D01FieldSpec spec, List<JsonNode> extracted, List<ObjectNode> derived,
+                             Set<String> observedPaths) {
+        return analyze(spec.template(), extracted, derived, spec, observedPaths);
+    }
+
+    private static ArrayNode analyze(TemplateConfiguration template, List<JsonNode> extracted,
+                                     List<ObjectNode> derived, D01FieldSpec spec, Set<String> observedPaths) {
         var fields = D01Derivations.fields(template);
         var values = new LinkedHashMap<String, JsonNode>();
         D01Derivations.answers(fields, extracted).forEach((path, answer) -> values.put(path, answer.value()));
@@ -37,33 +53,47 @@ final class D01CourtGaps {
                 && values.keySet().stream().noneMatch(path -> path.matches("signatures\\.[0-9]+\\.date"));
 
         var gaps = JSON.createArrayNode();
-        for (var field : fields.values()) {
+        var rows = new java.util.HashSet<>(mapped);
+        rows.addAll(observedPaths);
+        for (var target : targets(fields.values(), rows)) {
+            add(gaps, target.field(), target.path(), target.row(), values, mapped, needsAsOf, spec);
+        }
+        return gaps;
+    }
+
+    static List<Target> targets(Iterable<CourtField> fields, Set<String> mapped) {
+        var targets = new java.util.ArrayList<Target>();
+        for (var field : fields) {
             int wildcard = field.path().indexOf(".*.");
             if (wildcard < 0) {
-                add(gaps, field, field.path(), -1, values, mapped, needsAsOf);
+                targets.add(new Target(field.path(), -1, field));
                 continue;
             }
             String group = field.path().substring(0, wildcard);
             IntStream.range(0, D01CourtContent.MAX_ROWS)
                     .filter(row -> (row == 0 && REQUIRED_GROUPS.contains(group))
                             || mapped.stream().anyMatch(path -> path.startsWith(group + "." + row + ".")))
-                    .forEach(row -> add(gaps, field, field.path().replace(".*.", "." + row + "."), row, values, mapped,
-                            needsAsOf));
+                    .forEach(row -> targets.add(new Target(field.path().replace(".*.", "." + row + "."), row, field)));
         }
-        return gaps;
+        return targets;
     }
 
     private static void add(ArrayNode gaps, CourtField field, String path, int row,
-                            LinkedHashMap<String, JsonNode> values, Set<String> mapped, boolean needsAsOf) {
+                            LinkedHashMap<String, JsonNode> values, Set<String> mapped, boolean needsAsOf,
+                            D01FieldSpec spec) {
         if (values.containsKey(path) || !D01CourtContent.applies(field, row,
                 key -> values.getOrDefault(key, MissingNode.getInstance()))) return;
+        var rules = spec == null ? null : spec.resolve(path).field().rules();
+        boolean ask = rules == null ? ASK_WHEN_OPTIONAL.contains(path) : rules.ask();
+        String fallback = rules == null ? (DEFAULTS.contains(path) ? "否" : null)
+                : rules.defaultValue() != null && rules.defaultValue().enabled() ? rules.defaultValue().value() : null;
         if (field.required()) {
             gap(gaps, field, path, "REQUIRED_MISSING");
-        } else if (ASK_WHEN_OPTIONAL.contains(path) || (needsAsOf && "claims.principal.asOfDate".equals(path))) {
+        } else if (ask || (needsAsOf && "claims.principal.asOfDate".equals(path))) {
             gap(gaps, field, path, "NOT_MENTIONED");
-        } else if (!mapped.contains(path) && DEFAULTS.contains(path) && field.type() == CourtFieldType.CHOICE
+        } else if (!mapped.contains(path) && fallback != null && field.type() == CourtFieldType.CHOICE
                 && Set.copyOf(field.options()).equals(Set.of("是", "否"))) {
-            gap(gaps, field, path, "CONFIRM_DEFAULT").put("defaultValue", "否").put("origin", "DEFAULT");
+            gap(gaps, field, path, "CONFIRM_DEFAULT").put("defaultValue", fallback).put("origin", "DEFAULT");
         }
     }
 
