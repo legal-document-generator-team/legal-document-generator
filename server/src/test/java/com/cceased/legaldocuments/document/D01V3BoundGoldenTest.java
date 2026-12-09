@@ -66,7 +66,7 @@ class D01V3BoundGoldenTest {
         }
     }
 
-    private static D01FieldSpec comparisonSpec(int version) throws Exception {
+    static D01FieldSpec comparisonSpec(int version) throws Exception {
         var primary = D01FieldSpecTest.spec(3);
         if (version == 3) return primary;
         var template = D01FieldSpecTest.template(2);
@@ -122,7 +122,7 @@ class D01V3BoundGoldenTest {
         return new Run(previous, after, validated.calls(), validated.rejections().size(), silentBefore);
     }
 
-    private static Map<String, ObjectNode> proposals(JsonNode fixture, D01FieldSpec spec, D01GoldenNoise noise) {
+    static Map<String, ObjectNode> proposals(JsonNode fixture, D01FieldSpec spec, D01GoldenNoise noise) {
         String source = fixture.path("source").asString();
         var out = new LinkedHashMap<String, ObjectNode>();
         var facts = index(fixture.path("facts"), "label");
@@ -180,7 +180,7 @@ class D01V3BoundGoldenTest {
                 .findFirst().orElse(anchor);
     }
 
-    private static ObjectNode factReply(JsonNode fixture, ObjectNode input, CourtPhase phase, D01GoldenNoise noise) {
+    static ObjectNode factReply(JsonNode fixture, ObjectNode input, CourtPhase phase, D01GoldenNoise noise) {
         boolean audit = phase == CourtPhase.AUDIT;
         var rejected = new LinkedHashSet<String>();
         input.path("rejected").forEach(item -> rejected.add(item.path("label").asString()));
@@ -212,7 +212,7 @@ class D01V3BoundGoldenTest {
         return result;
     }
 
-    private static ObjectNode mapV1(JsonNode fixture, ObjectNode input, D01GoldenNoise noise) {
+    static ObjectNode mapV1(JsonNode fixture, ObjectNode input, D01GoldenNoise noise) {
         var byLabel = index(input.path("facts"), "label");
         var response = JSON.createObjectNode();
         var mapped = response.putArray("mappings");

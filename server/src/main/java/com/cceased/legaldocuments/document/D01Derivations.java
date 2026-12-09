@@ -50,24 +50,38 @@ final class D01Derivations {
     private final Set<String> mappedPaths;
     private final Map<String, D01FactExtraction.Fact> facts;
     private final String source;
+    private final D01FieldSpec spec;
+    private final Set<String> conflicts;
     private final List<ObjectNode> derived = new ArrayList<>();
+    private final List<D01V3Gate.Rejection> rejections = new ArrayList<>();
+
+    record Review(List<ObjectNode> suggestions, List<D01V3Gate.Rejection> rejections) {}
 
     record Answer(JsonNode value, List<String> ids) {
         String text() { return value.asString(""); }
     }
 
     private D01Derivations(TemplateConfiguration template, List<JsonNode> candidates,
-                           Map<String, D01FactExtraction.Fact> facts, String source) {
+                           Map<String, D01FactExtraction.Fact> facts, String source, D01FieldSpec spec,
+                           Set<String> conflicts) {
         this.fields = fields(template);
         this.mapped = answers(fields, candidates);
         this.mappedPaths = candidates.stream().map(item -> item.path("code").asString()).collect(Collectors.toSet());
         this.facts = facts;
         this.source = source;
+        this.spec = spec;
+        this.conflicts = conflicts;
     }
 
     static List<ObjectNode> derive(TemplateConfiguration template, List<JsonNode> candidates,
                                    Map<String, D01FactExtraction.Fact> facts, String source) {
-        return new D01Derivations(template, candidates, facts, source).derive();
+        return new D01Derivations(template, candidates, facts, source, null, Set.of()).derive();
+    }
+
+    static Review review(D01FieldSpec spec, List<JsonNode> candidates,
+                         Map<String, D01FactExtraction.Fact> facts, String source, Set<String> conflicts) {
+        var engine = new D01Derivations(spec.template(), candidates, facts, source, spec, conflicts);
+        return new Review(engine.derive(), List.copyOf(engine.rejections));
     }
 
     static Map<String, CourtField> fields(TemplateConfiguration template) {
@@ -128,7 +142,7 @@ final class D01Derivations {
                 asOf = new Answer(signatures.getFirst().value(), ids(signatures.toArray(Answer[]::new)));
             }
         }
-        if (end == null || asOf == null) return;
+        if (end == null || asOf == null || (spec != null && conflicts.contains(BALANCE_DATE))) return;
         boolean due = LocalDate.parse(end.text()).isBefore(LocalDate.parse(asOf.text()));
         if (!mappedPaths.contains("facts.term.isDue")) {
             add("facts.term.isDue", choice(due), "DEADLINE_BEFORE_AS_OF", ids(end, asOf), asOf.text(), false);
@@ -137,6 +151,14 @@ final class D01Derivations {
         if (balance != null && !mappedPaths.contains("facts.overdue.exists")) {
             add("facts.overdue.exists", choice(due && new BigDecimal(balance.text()).signum() > 0),
                     "PAST_DEADLINE_WITH_BALANCE", ids(end, asOf, balance), asOf.text(), false);
+        }
+        if (spec != null && due && balance != null && new BigDecimal(balance.text()).signum() > 0
+                && enabled("facts.overdue.since", "OVERDUE_NEXT_DAY")) {
+            var start = LocalDate.parse(end.text()).plusDays(1);
+            if (!mappedPaths.contains("facts.overdue.since")) {
+                add("facts.overdue.since", JSON.getNodeFactory().textNode(start.toString()), "OVERDUE_NEXT_DAY",
+                        ids(end, asOf, balance), asOf.text(), false);
+            }
         }
     }
 
@@ -217,7 +239,15 @@ final class D01Derivations {
 
     private void add(String path, JsonNode value, String rule, List<String> ids, String asOf, boolean inferred) {
         var field = fields.get(path);
-        if (field == null || ids.isEmpty() || !D01CourtContent.validValue(field, value)) return;
+        if (field == null || !enabled(path, rule)) return;
+        if (ids.isEmpty() || !D01CourtContent.validValue(field, value)) {
+            if (spec != null) {
+                var reason = ids.isEmpty() ? D01FillClient.Reason.DERIVATION_WITHOUT_EVIDENCE
+                        : D01FillClient.Reason.DERIVED_VALUE_INVALID;
+                rejections.add(new D01V3Gate.Rejection(path, reason));
+            }
+            return;
+        }
         String display = value.isNumber() ? value.decimalValue().toPlainString() : value.asString();
         var item = JSON.createObjectNode().put("code", path).put("value", display).put("origin", "DERIVED")
                 .put("rule", rule);
@@ -225,6 +255,17 @@ final class D01Derivations {
         if (asOf != null) item.put("asOf", asOf);
         if (inferred) item.put("inferred", true);
         derived.add(item);
+    }
+
+    private boolean enabled(String path, String name) {
+        if (spec == null) return true;
+        var target = spec.resolve(path);
+        var rule = target == null ? null : target.field().rules().derive();
+        return rule != null && rule.enabled() && name.equals(rule.rule()) && !conflicts.contains(path)
+                && conflicts.stream().map(spec::resolve).filter(java.util.Objects::nonNull)
+                        .map(conflict -> conflict.field().path())
+                        .filter(dependency -> !dependency.equals("signatures.*.date") || !mapped.containsKey(BALANCE_DATE))
+                        .noneMatch(rule.dependsOn()::contains);
     }
 
     private static JsonNode choice(boolean yes) {

@@ -30,15 +30,21 @@ final class D01V3Gate {
         @Override public String toString() { return "Value[evidence=" + evidence.size() + "]"; }
     }
     record Rejection(String path, Reason reason) {}
-    record Unused(Entity evidence, List<String> candidatePaths) {}
-    record Result(Map<String, Value> extracted, Map<String, Value> derived, Map<String, String> defaults,
-                  Set<String> ask, List<Rejection> rejections, List<Entity> unused, int calls) {
-        Map<Reason, Integer> reasonCounts() {
-            var counts = new EnumMap<Reason, Integer>(Reason.class);
-            rejections.forEach(item -> counts.merge(item.reason(), 1, Integer::sum));
-            return Map.copyOf(counts);
-        }
+    record Unused(Entity evidence, List<String> candidatePaths, List<Entity> mentions) {
+        Unused(Entity evidence, List<String> candidatePaths) { this(evidence, candidatePaths, List.of(evidence)); }
     }
+    record Result(Map<String, Value> extracted, Map<String, Value> derived, Map<String, List<Value>> conflicts,
+                  Map<String, String> defaults,
+                  Set<String> ask, List<Rejection> rejections, List<Entity> unused, int calls) {
+        Map<Reason, Integer> reasonCounts() { return countReasons(rejections); }
+    }
+
+    static Map<Reason, Integer> countReasons(List<Rejection> rejections) {
+        var counts = new EnumMap<Reason, Integer>(Reason.class);
+        rejections.forEach(item -> counts.merge(item.reason(), 1, Integer::sum));
+        return Map.copyOf(counts);
+    }
+
     private record Pass(Map<String, Value> extracted, Map<String, Value> derived, Set<String> required,
                         Set<String> ask, Map<String, String> defaults, List<Rejection> rejections) {}
     private static final class Rejected extends RuntimeException {
@@ -49,35 +55,41 @@ final class D01V3Gate {
     private final D01FieldSpec spec;
     private final String source;
     private final QuoteLocator locator;
+    private final Set<String> computed;
 
-    private D01V3Gate(D01FieldSpec spec, String source) {
+    private D01V3Gate(D01FieldSpec spec, String source, Set<String> computed) {
         this.spec = spec;
         this.source = source;
+        this.computed = Set.copyOf(computed);
         locator = new QuoteLocator(source);
     }
 
     static Result run(String source, D01FieldSpec spec, D01FillClient client, int maximumCalls,
                       List<Unused> entities) {
-        return new D01V3Gate(spec, source).run(client, maximumCalls, entities);
+        return run(source, spec, client, maximumCalls, entities, Set.of());
+    }
+
+    static Result run(String source, D01FieldSpec spec, D01FillClient client, int maximumCalls,
+                      List<Unused> entities, Set<String> computed) {
+        return new D01V3Gate(spec, source, computed).run(client, maximumCalls, entities);
     }
 
     private Result run(D01FillClient client, int maximumCalls, List<Unused> supplied) {
         var budget = new D01FillClient.CallBudget(maximumCalls);
-        Batch initial = client.fill(source, spec, budget);
+        Batch initial = client.fill(source, spec, budget, computed);
         var proposals = new LinkedHashMap<String, Item>();
         initial.items().forEach(item -> proposals.put(item.path(), item));
         var history = new ArrayList<Rejection>();
         initial.issues().forEach(issue -> history.add(new Rejection(issue.path(), issue.reason())));
         var entities = new ArrayList<Unused>();
         for (var item : supplied) {
-            var ref = item.evidence();
-            if (ref.startUtf16() < 0 || ref.endUtf16() <= ref.startUtf16() || ref.endUtf16() > source.length()
-                    || !source.substring(ref.startUtf16(), ref.endUtf16()).equals(ref.quote())) {
+            if (!verified(item.evidence()) || item.mentions().stream().anyMatch(ref -> !verified(ref))) {
                 history.add(new Rejection("$ENTITY", Reason.INVALID_ENTITY));
             } else entities.add(item);
         }
         Pass pass = validate(proposals);
         history.addAll(pass.rejections());
+        var conflicts = conflicts(initial, pass, history);
         var unused = unused(pass, entities);
         var repairPaths = new LinkedHashSet<>(pass.required());
         for (String path : pass.required()) {
@@ -96,6 +108,8 @@ final class D01V3Gate {
                             && !pass.derived().containsKey(path))
                     .forEach(repairPaths::add);
         }
+        repairPaths.removeAll(computed);
+        repairPaths.removeAll(conflicts.keySet());
         if (!repairPaths.isEmpty() || !unused.isEmpty()) {
             var reasons = new LinkedHashMap<String, List<String>>();
             for (var path : repairPaths) {
@@ -106,26 +120,56 @@ final class D01V3Gate {
             Batch repaired = client.repair(source, spec, repairPaths, unused.stream().map(Unused::evidence).toList(),
                     reasons, budget);
             repaired.issues().forEach(issue -> history.add(new Rejection(issue.path(), issue.reason())));
-            if (repaired.items().stream().anyMatch(Item::found)) {
+            if (repaired.items().stream().anyMatch(Item::found) || !repaired.competing().isEmpty()) {
                 repaired.items().stream().filter(Item::found).forEach(item -> proposals.put(item.path(), item));
                 var checked = validate(proposals);
+                conflicts.putAll(conflicts(repaired, checked, history));
+                if (conflicts.keySet().stream().anyMatch(proposals.keySet()::contains)) {
+                    conflicts.keySet().forEach(proposals::remove);
+                    checked = validate(proposals);
+                }
                 history.addAll(checked.rejections());
-                return result(checked, unused(checked, entities), history, budget);
+                return result(checked, conflicts, unused(checked, entities), history, budget);
             }
         }
-        return result(pass, unused, history, budget);
+        return result(pass, conflicts, unused, history, budget);
     }
 
-    private static Result result(Pass pass, List<Unused> unused, List<Rejection> history, D01FillClient.CallBudget budget) {
-        return new Result(Map.copyOf(pass.extracted()), Map.copyOf(pass.derived()), Map.copyOf(pass.defaults()),
-                Set.copyOf(pass.ask()), List.copyOf(history), unused.stream().map(Unused::evidence).toList(), budget.used());
+    private Map<String, List<Value>> conflicts(Batch batch, Pass pass, List<Rejection> history) {
+        var competing = new LinkedHashMap<String, List<Value>>();
+        for (var item : batch.competing()) {
+            try {
+                if (!applies(item.path(), pass.extracted())) throw fail(Reason.FIELD_NOT_APPLICABLE);
+                var value = item.relative() == null ? literal(item, spec.resolve(item.path()).field())
+                        : relative(item, pass.extracted());
+                competing.computeIfAbsent(item.path(), ignored -> new ArrayList<>()).add(value);
+            } catch (Rejected rejection) {
+                history.add(new Rejection(item.path(), rejection.reason));
+            }
+        }
+        competing.values().removeIf(values -> values.stream().map(Value::value).distinct().count() < 2);
+        competing.replaceAll((path, values) -> List.copyOf(values));
+        return competing;
+    }
+
+    private static Result result(Pass pass, Map<String, List<Value>> conflicts, List<Unused> unused,
+                                 List<Rejection> history, D01FillClient.CallBudget budget) {
+        return new Result(Map.copyOf(pass.extracted()), Map.copyOf(pass.derived()), Map.copyOf(conflicts),
+                Map.copyOf(pass.defaults()), Set.copyOf(pass.ask()), List.copyOf(history),
+                unused.stream().map(Unused::evidence).toList(), budget.used());
+    }
+
+    private boolean verified(Entity ref) {
+        return ref.startUtf16() >= 0 && ref.endUtf16() > ref.startUtf16() && ref.endUtf16() <= source.length()
+                && source.substring(ref.startUtf16(), ref.endUtf16()).equals(ref.quote());
     }
 
     private static List<Unused> unused(Pass pass, List<Unused> entities) {
         var spans = java.util.stream.Stream.concat(pass.extracted().values().stream(), pass.derived().values().stream())
                 .flatMap(value -> value.evidence().stream()).toList();
-        return entities.stream().filter(item -> spans.stream().noneMatch(ref ->
-                ref.startUtf16() <= item.evidence().startUtf16() && ref.endUtf16() >= item.evidence().endUtf16())).toList();
+        return entities.stream().filter(item -> item.mentions().stream().noneMatch(mention ->
+                spans.stream().anyMatch(ref -> ref.startUtf16() <= mention.startUtf16()
+                        && ref.endUtf16() >= mention.endUtf16()))).toList();
     }
 
     private Pass validate(Map<String, Item> proposals) {
@@ -297,7 +341,10 @@ final class D01V3Gate {
 
     private boolean applies(String path, Map<String, Value> values) {
         var target = spec.resolve(path);
-        return D01CourtContent.applies(target.field().definition(), target.row(), key -> {
+        var definition = target.field().definition();
+        return D01CourtContent.applies(definition, target.row(), key -> {
+            // Completion checks this condition again once the code-only parent has been calculated.
+            if (computed.contains(key)) return JSON.getNodeFactory().textNode(definition.equalsValue());
             var parent = values.get(key);
             return parent == null || !applies(key, values) ? MissingNode.getInstance() : parent.value();
         });
@@ -307,10 +354,10 @@ final class D01V3Gate {
         var required = new LinkedHashSet<String>();
         var ask = new LinkedHashSet<String>();
         var defaults = new LinkedHashMap<String, String>();
-        var candidates = extracted.entrySet().stream().map(entry -> projection(entry.getKey(), entry.getValue())).toList();
+        var candidates = extracted.entrySet().stream().<JsonNode>map(entry -> projection(entry.getKey(), entry.getValue())).toList();
         var derivations = derived.entrySet().stream().map(entry -> JSON.createObjectNode().put("code", entry.getKey())
                 .set("value", entry.getValue().value())).map(ObjectNode.class::cast).toList();
-        for (var gap : D01CourtGaps.analyze(spec.template(), candidates, derivations)) {
+        for (var gap : D01CourtGaps.analyze(spec, candidates, derivations)) {
             String path = gap.path("path").asString();
             if (!D01FillClient.modelField(path)) continue;
             if ("REQUIRED_MISSING".equals(gap.path("reason").asString())) required.add(path);
@@ -336,7 +383,7 @@ final class D01V3Gate {
         else ask.add(path);
     }
 
-    private static JsonNode projection(String path, Value value) {
+    static ObjectNode projection(String path, Value value) {
         String suggestion = value.value().isArray()
                 ? value.value().valueStream().map(JsonNode::asString).collect(java.util.stream.Collectors.joining("\n"))
                 : value.value().asString();

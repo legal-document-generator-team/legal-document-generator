@@ -35,7 +35,7 @@
       "derive": {"rule": "PAST_DEADLINE_WITH_BALANCE", "operation": "compareDate", "dependsOn": ["facts.term.endDate", "claims.principal.asOfDate", "signatures.*.date", "claims.principal.amount"], "enabled": true}
     },
     "facts.overdue.since": {
-      "derive": {"rule": "OVERDUE_NEXT_DAY", "operation": "addDays", "dependsOn": ["facts.term.endDate"], "enabled": false}
+      "derive": {"rule": "OVERDUE_NEXT_DAY", "operation": "addDays", "dependsOn": ["facts.term.endDate", "claims.principal.asOfDate", "signatures.*.date", "claims.principal.amount"], "enabled": false}
     },
     "claims.totalAmount": {
       "derive": {"rule": "ADD_PRINCIPAL_AND_INTEREST_CLAIMS", "operation": "sum", "dependsOn": ["claims.principal.amount", "claims.interest.amount", "claims.interest.requested"], "enabled": true}
@@ -51,6 +51,30 @@
     },
     "facts.guarantee.signed": {
       "defaultValue": {"value": "否", "enabled": false}
+    },
+    "facts.securityContract.signed": {
+      "defaultValue": {"value": "否", "enabled": false}
+    },
+    "facts.maximumSecurity.isMaximum": {
+      "defaultValue": {"value": "否", "enabled": false}
+    },
+    "facts.registration.registered": {
+      "defaultValue": {"value": "否", "enabled": false}
+    },
+    "facts.otherSecurity.exists": {
+      "defaultValue": {"value": "否", "enabled": false}
+    },
+    "claims.securityRights.presence": {
+      "defaultValue": {"value": "否", "enabled": false}
+    },
+    "claims.accelerationOrTermination.presence": {
+      "defaultValue": {"value": "否", "enabled": true}
+    },
+    "claims.enforcementCosts.presence": {
+      "defaultValue": {"value": "否", "enabled": true}
+    },
+    "preservation.hasPriorPreservation": {
+      "defaultValue": {"value": "否", "enabled": true}
     },
     "claims.litigationCosts": {
       "aliases": {"是": ["请求对方承担诉讼费", "请求被告承担诉讼费用"],

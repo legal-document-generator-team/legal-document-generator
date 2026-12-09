@@ -50,7 +50,8 @@ final class D01FillClient {
         NO_RESPONSE, BUDGET_EXHAUSTED, TIMEOUT, EXCHANGE_FAILED,
         QUOTE_NOT_FOUND, QUOTE_AMBIGUOUS, CONTEXT_NOT_UNIQUE, PART_OUTSIDE_CONTEXT,
         OPTION_MISMATCH, EVIDENCE_FIELD_MISMATCH, VALUE_MISMATCH, INVALID_TYPE_VALUE,
-        AMOUNT_UNPARSEABLE, DATE_UNPARSEABLE, ANCHOR_UNRESOLVED, FIELD_NOT_APPLICABLE, INVALID_ENTITY }
+        AMOUNT_UNPARSEABLE, DATE_UNPARSEABLE, ANCHOR_UNRESOLVED, FIELD_NOT_APPLICABLE, INVALID_ENTITY, ROLE_UNVERIFIED,
+        DERIVATION_WITHOUT_EVIDENCE, DERIVED_VALUE_INVALID }
     record Issue(String path, Reason reason) {}
     record Entity(String quote, int startUtf16, int endUtf16) {
         @Override public String toString() { return "Entity[" + startUtf16 + "," + endUtf16 + "]"; }
@@ -70,7 +71,9 @@ final class D01FillClient {
         JsonNode responseSchema() { return RESPONSE_SCHEMA.deepCopy(); }
         @Override public String toString() { return "D01FillRequest[group=" + group + ", repair=" + repair + "]"; }
     }
-    record Batch(List<Item> items, List<Issue> issues) {}
+    record Batch(List<Item> items, List<Issue> issues, List<Item> competing) {
+        Batch(List<Item> items, List<Issue> issues) { this(items, issues, List.of()); }
+    }
     private record Response(List<Item> fields) {}
 
     @FunctionalInterface
@@ -114,10 +117,14 @@ final class D01FillClient {
     static boolean modelField(String path) { return !LAW_BASIS.equals(path); }
 
     Batch fill(String source, D01FieldSpec spec, CallBudget budget) {
+        return fill(source, spec, budget, Set.of());
+    }
+
+    Batch fill(String source, D01FieldSpec spec, CallBudget budget, Set<String> computed) {
         checkSource(source);
         var groups = new EnumMap<D01FieldSpec.Group, List<Field>>(D01FieldSpec.Group.class);
         for (var field : spec.fields()) {
-            if (modelField(field.path())) groups.computeIfAbsent(field.group(), ignored -> new ArrayList<>())
+            if (modelField(field.path()) && !computed.contains(field.path())) groups.computeIfAbsent(field.group(), ignored -> new ArrayList<>())
                     .add(promptField(field, field.path(), -1));
         }
         var futures = new ArrayList<CompletableFuture<Batch>>();
@@ -125,12 +132,14 @@ final class D01FillClient {
                 List.of(), Map.of(), false, timeout), spec, budget)));
         var items = new ArrayList<Item>();
         var issues = new ArrayList<Issue>();
+        var competing = new ArrayList<Item>();
         for (var future : futures) {
             var batch = future.join();
             items.addAll(batch.items());
             issues.addAll(batch.issues());
+            competing.addAll(batch.competing());
         }
-        return new Batch(List.copyOf(items), List.copyOf(issues));
+        return new Batch(List.copyOf(items), List.copyOf(issues), List.copyOf(competing));
     }
 
     Batch repair(String source, D01FieldSpec spec, Set<String> paths, List<Entity> unused,
@@ -147,7 +156,7 @@ final class D01FillClient {
                 true, timeout), spec, budget).join();
     }
 
-    private void checkSource(String source) {
+    void checkSource(String source) {
         if (source == null || source.isBlank() || source.length() > maxInputCharacters) {
             throw new IllegalArgumentException("INVALID_FILL_SOURCE");
         }
@@ -188,6 +197,7 @@ final class D01FillClient {
         for (var item : response.fields()) if (item != null) counts.merge(item.path(), 1, Integer::sum);
         var items = new ArrayList<Item>();
         var issues = new ArrayList<Issue>();
+        var competing = new ArrayList<Item>();
         for (var item : response.fields()) {
             String code = item == null ? null : item.path();
             var target = spec.resolve(code);
@@ -196,14 +206,16 @@ final class D01FillClient {
             else if (target == null) issues.add(new Issue(safePath, Reason.FIELD_NOT_FOUND));
             else if (!expected.contains(code) && (request.repair() || !expected.contains(target.field().path()))) {
                 issues.add(new Issue(safePath, Reason.FIELD_OUTSIDE_REQUEST));
-            } else if (counts.get(code) > 1) issues.add(new Issue(safePath, Reason.DUPLICATE_FIELD));
-            else if (!valid(item)) issues.add(new Issue(safePath, Reason.INVALID_ITEM));
+            } else if (counts.get(code) > 1) {
+                issues.add(new Issue(safePath, Reason.DUPLICATE_FIELD));
+                if (valid(item) && item.found()) competing.add(item);
+            } else if (!valid(item)) issues.add(new Issue(safePath, Reason.INVALID_ITEM));
             else items.add(item);
         }
         for (String path : expected.stream().sorted().toList()) {
             if (!path.contains("*") && !counts.containsKey(path)) issues.add(new Issue(path, Reason.NO_RESPONSE));
         }
-        return new Batch(List.copyOf(items), List.copyOf(issues));
+        return new Batch(List.copyOf(items), List.copyOf(issues), List.copyOf(competing));
     }
 
     private static boolean valid(Item item) {
