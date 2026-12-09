@@ -1,0 +1,1670 @@
+{
+  "templateId": "d01-private-loan-court-form",
+  "documentType": "D01",
+  "versionNo": 3,
+  "source": "无锡市梁溪区人民法院《67类纠纷要素式诉状范本汇总》第2项",
+  "applicability": "民间借贷纠纷民事起诉状（精简填写），适用于本课程项目非商业发布，按 D-33 / D-37 可信登记",
+  "fields": [
+    {
+      "key": "parties",
+      "required": true
+    },
+    {
+      "key": "claims",
+      "required": true
+    },
+    {
+      "key": "jurisdiction",
+      "required": false
+    },
+    {
+      "key": "preservation",
+      "required": false
+    },
+    {
+      "key": "facts",
+      "required": true
+    },
+    {
+      "key": "mediation",
+      "required": false
+    },
+    {
+      "key": "signatures",
+      "required": true
+    }
+  ],
+  "sections": [
+    "parties",
+    "claims",
+    "jurisdiction",
+    "preservation",
+    "facts",
+    "mediation",
+    "signatures"
+  ],
+  "layout": {
+    "title": "民事起诉状（民间借贷纠纷）",
+    "headings": {
+      "parties": "当事人信息",
+      "claims": "诉讼请求",
+      "jurisdiction": "约定管辖",
+      "preservation": "诉前保全",
+      "facts": "事实与理由",
+      "mediation": "对纠纷解决方式的意愿",
+      "signatures": "具状人及日期"
+    },
+    "courtForm": {
+      "sha256": "015b20831bcbe09bb0ee466ee55076c6fb57470357843960682f1767d0039b39",
+      "slots": [
+        "{{#parties.agents}}",
+        "{{#parties.defendant.natural}}",
+        "{{#parties.defendant.organization}}",
+        "{{#parties.plaintiff.natural}}",
+        "{{#parties.plaintiff.organization}}",
+        "{{#parties.thirdParty.natural}}",
+        "{{#parties.thirdParty.organization}}",
+        "{{#signatures}}",
+        "{{.authority=一般授权}}",
+        "{{.authority=特别授权}}",
+        "{{.birthDate.day}}",
+        "{{.birthDate.month}}",
+        "{{.birthDate.year}}",
+        "{{.date}}",
+        "{{.domicile}}",
+        "{{.employer}}",
+        "{{.ethnicity}}",
+        "{{.gender=女}}",
+        "{{.gender=男}}",
+        "{{.idNumber}}",
+        "{{.idTypeNote}}",
+        "{{.idType}}",
+        "{{.legalRepresentativePosition}}",
+        "{{.legalRepresentative}}",
+        "{{.mode.signatureMode}}",
+        "{{.name}}",
+        "{{.organizationType=上市公司}}",
+        "{{.organizationType=不具有法人资格的专业服务机构}}",
+        "{{.organizationType=个人独资企业}}",
+        "{{.organizationType=事业单位}}",
+        "{{.organizationType=其他企业法人}}",
+        "{{.organizationType=农村集体经济组织法人}}",
+        "{{.organizationType=合伙企业}}",
+        "{{.organizationType=城镇农村的合作经济组织法人}}",
+        "{{.organizationType=基层群众性自治组织法人}}",
+        "{{.organizationType=基金会}}",
+        "{{.organizationType=有限责任公司}}",
+        "{{.organizationType=机关法人}}",
+        "{{.organizationType=社会团体}}",
+        "{{.organizationType=社会服务机构}}",
+        "{{.organizationType=股份有限公司}}",
+        "{{.ownership=其他}}",
+        "{{.ownership=国有}}",
+        "{{.ownership=民营}}",
+        "{{.phone}}",
+        "{{.position}}",
+        "{{.principalRefs.names}}",
+        "{{.registeredAddress}}",
+        "{{.residence}}",
+        "{{.signatory}}",
+        "{{.stateOwnership=参股}}",
+        "{{.stateOwnership=控股}}",
+        "{{.unifiedSocialCreditCode}}",
+        "{{claims.accelerationOrTermination.presence=否}}",
+        "{{claims.accelerationOrTermination.presence=是}}",
+        "{{claims.accelerationOrTermination.types=提前还款（加速到期）}}",
+        "{{claims.accelerationOrTermination.types=解除合同}}",
+        "{{claims.enforcementCosts.detail}}",
+        "{{claims.enforcementCosts.presence=否}}",
+        "{{claims.enforcementCosts.presence=是}}",
+        "{{claims.interest.amount}}",
+        "{{claims.interest.asOfDate.day}}",
+        "{{claims.interest.asOfDate.month}}",
+        "{{claims.interest.asOfDate.year}}",
+        "{{claims.interest.calculation}}",
+        "{{claims.interest.toActualPayment=否}}",
+        "{{claims.interest.toActualPayment=是}}",
+        "{{claims.litigationCosts=否}}",
+        "{{claims.litigationCosts=是}}",
+        "{{claims.otherRequests}}",
+        "{{claims.principal.amount}}",
+        "{{claims.principal.asOfDate.day}}",
+        "{{claims.principal.asOfDate.month}}",
+        "{{claims.principal.asOfDate.year}}",
+        "{{claims.principal.currencyNote}}",
+        "{{claims.securityRights.content}}",
+        "{{claims.securityRights.presence=否}}",
+        "{{claims.securityRights.presence=是}}",
+        "{{claims.totalAmount}}",
+        "{{claims.totalCalculation}}",
+        "{{claims.totalCurrency}}",
+        "{{facts.basis.contract}}",
+        "{{facts.basis.law}}",
+        "{{facts.contract.borrower}}",
+        "{{facts.contract.lender}}",
+        "{{facts.contract.name.labelled}}",
+        "{{facts.contract.number.labelled}}",
+        "{{facts.contract.place.labelled}}",
+        "{{facts.contract.signDate.labelled}}",
+        "{{facts.evidenceList}}",
+        "{{facts.guarantee.guarantor}}",
+        "{{facts.guarantee.mainContent}}",
+        "{{facts.guarantee.method=一般保证}}",
+        "{{facts.guarantee.method=连带责任保证}}",
+        "{{facts.guarantee.signDate}}",
+        "{{facts.guarantee.signed=否}}",
+        "{{facts.guarantee.signed=是}}",
+        "{{facts.interest.contractClauseNo}}",
+        "{{facts.interest.hasAgreedRate=有约定利率}}",
+        "{{facts.interest.rateUnit=季}}",
+        "{{facts.interest.rateUnit=年}}",
+        "{{facts.interest.rateUnit=月}}",
+        "{{facts.interest.rate}}",
+        "{{facts.loan.actualAmount}}",
+        "{{facts.loan.agreedAmount}}",
+        "{{facts.loan.otherMethod}}",
+        "{{facts.loan.provisionMethod=其他}}",
+        "{{facts.loan.provisionMethod=现金}}",
+        "{{facts.loan.provisionMethod=转账}}",
+        "{{facts.maximumSecurity.determinationDate}}",
+        "{{facts.maximumSecurity.isMaximum=否}}",
+        "{{facts.maximumSecurity.isMaximum=是}}",
+        "{{facts.maximumSecurity.limit}}",
+        "{{facts.otherMatters}}",
+        "{{facts.otherSecurity.exists=否}}",
+        "{{facts.otherSecurity.exists=是}}",
+        "{{facts.otherSecurity.form}}",
+        "{{facts.otherSecurity.signDate}}",
+        "{{facts.overdue.exists=否}}",
+        "{{facts.overdue.exists=是}}",
+        "{{facts.overdue.since}}",
+        "{{facts.provision.amount}}",
+        "{{facts.provision.date.day}}",
+        "{{facts.provision.date.month}}",
+        "{{facts.provision.date.year}}",
+        "{{facts.registration.registered=否}}",
+        "{{facts.registration.registered=是}}",
+        "{{facts.registration.type=正式登记}}",
+        "{{facts.registration.type=预告登记}}",
+        "{{facts.repayment.interestPaidThrough.day}}",
+        "{{facts.repayment.interestPaidThrough.month}}",
+        "{{facts.repayment.interestPaidThrough.year}}",
+        "{{facts.repayment.interestPaid}}",
+        "{{facts.repayment.method=其他}}",
+        "{{facts.repayment.method=到期一次性还本付息}}",
+        "{{facts.repayment.method=按季计息、到期一次性还本}}",
+        "{{facts.repayment.method=按年计息、到期一次性还本}}",
+        "{{facts.repayment.method=按月计息、到期一次性还本}}",
+        "{{facts.repayment.otherMethod}}",
+        "{{facts.repayment.principalPaid}}",
+        "{{facts.security.collateral}}",
+        "{{facts.security.guarantor}}",
+        "{{facts.securityContract.signDate}}",
+        "{{facts.securityContract.signed=否}}",
+        "{{facts.securityContract.signed=是}}",
+        "{{facts.term.endDate.day}}",
+        "{{facts.term.endDate.month}}",
+        "{{facts.term.endDate.year}}",
+        "{{facts.term.isDue=否}}",
+        "{{facts.term.isDue=是}}",
+        "{{facts.term.startDate.day}}",
+        "{{facts.term.startDate.month}}",
+        "{{facts.term.startDate.year}}",
+        "{{jurisdiction.contractClause}}",
+        "{{jurisdiction.hasAgreement=无}}",
+        "{{jurisdiction.hasAgreement=有}}",
+        "{{mediation.benefit1=不了解}}",
+        "{{mediation.benefit1=了解}}",
+        "{{mediation.benefit2=不了解}}",
+        "{{mediation.benefit2=了解}}",
+        "{{mediation.benefit3=不了解}}",
+        "{{mediation.benefit3=了解}}",
+        "{{mediation.benefit4=不了解}}",
+        "{{mediation.benefit4=了解}}",
+        "{{mediation.benefit5=不了解}}",
+        "{{mediation.benefit5=了解}}",
+        "{{mediation.understandsNonLitigation=不了解}}",
+        "{{mediation.understandsNonLitigation=了解}}",
+        "{{mediation.willingness=否}}",
+        "{{mediation.willingness=是}}",
+        "{{mediation.willingness=暂不确定}}",
+        "{{parties.agentPresence=无}}",
+        "{{parties.agentPresence=有}}",
+        "{{preservation.caseNo}}",
+        "{{preservation.court}}",
+        "{{preservation.hasPriorPreservation=否}}",
+        "{{preservation.hasPriorPreservation=是}}",
+        "{{preservation.time}}"
+      ],
+      "fields": [
+        {
+          "path": "parties.plaintiff.*.id",
+          "label": "当事人编号",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "parties.plaintiff.*.kind",
+          "label": "当事人类型",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "natural",
+            "organization"
+          ]
+        },
+        {
+          "path": "parties.plaintiff.*.name",
+          "label": "姓名或名称",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "parties.plaintiff.*.domicile",
+          "label": "住所地",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "parties.plaintiff.*.phone",
+          "label": "联系电话",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "parties.plaintiff.*.gender",
+          "label": "性别",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "男",
+            "女"
+          ],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.plaintiff.*.birthDate",
+          "label": "出生日期",
+          "type": "DATE",
+          "required": false,
+          "options": [],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.plaintiff.*.ethnicity",
+          "label": "民族",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.plaintiff.*.employer",
+          "label": "工作单位",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.plaintiff.*.position",
+          "label": "职务",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.plaintiff.*.residence",
+          "label": "经常居住地",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.plaintiff.*.idType",
+          "label": "证件类型",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "居民身份证",
+            "护照",
+            "港澳居民来往内地通行证",
+            "台湾居民来往大陆通行证",
+            "其他"
+          ],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.plaintiff.*.idNumber",
+          "label": "证件号码",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.plaintiff.*.idTypeNote",
+          "label": "其他证件说明",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.plaintiff.*.idType",
+          "equalsValue": "其他"
+        },
+        {
+          "path": "parties.plaintiff.*.registeredAddress",
+          "label": "注册地或登记地",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.plaintiff.*.legalRepresentative",
+          "label": "法定代表人或负责人",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.plaintiff.*.legalRepresentativePosition",
+          "label": "法定代表人或负责人职务",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.plaintiff.*.unifiedSocialCreditCode",
+          "label": "统一社会信用代码",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.plaintiff.*.organizationType",
+          "label": "组织类型",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "有限责任公司",
+            "股份有限公司",
+            "上市公司",
+            "其他企业法人",
+            "事业单位",
+            "社会团体",
+            "基金会",
+            "社会服务机构",
+            "机关法人",
+            "农村集体经济组织法人",
+            "城镇农村的合作经济组织法人",
+            "基层群众性自治组织法人",
+            "个人独资企业",
+            "合伙企业",
+            "不具有法人资格的专业服务机构"
+          ],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.plaintiff.*.ownership",
+          "label": "所有制性质",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "国有",
+            "民营",
+            "其他"
+          ],
+          "when": "parties.plaintiff.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.plaintiff.*.stateOwnership",
+          "label": "国有控股或参股",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "控股",
+            "参股"
+          ],
+          "when": "parties.plaintiff.*.ownership",
+          "equalsValue": "国有"
+        },
+        {
+          "path": "parties.agentPresence",
+          "label": "是否有委托代理人",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "有",
+            "无"
+          ]
+        },
+        {
+          "path": "parties.agents.*.name",
+          "label": "代理人姓名",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "parties.agents.*.employer",
+          "label": "代理人单位",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "parties.agents.*.position",
+          "label": "代理人职务",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "parties.agents.*.phone",
+          "label": "代理人联系电话",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "parties.agents.*.authority",
+          "label": "代理权限",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "一般授权",
+            "特别授权"
+          ]
+        },
+        {
+          "path": "parties.agents.*.principalRefs",
+          "label": "委托当事人",
+          "type": "REFERENCES",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "parties.defendant.*.id",
+          "label": "当事人编号",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "parties.defendant.*.kind",
+          "label": "当事人类型",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "natural",
+            "organization"
+          ]
+        },
+        {
+          "path": "parties.defendant.*.name",
+          "label": "姓名或名称",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "parties.defendant.*.domicile",
+          "label": "住所地",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "parties.defendant.*.phone",
+          "label": "联系电话",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "parties.defendant.*.gender",
+          "label": "性别",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "男",
+            "女"
+          ],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.defendant.*.birthDate",
+          "label": "出生日期",
+          "type": "DATE",
+          "required": false,
+          "options": [],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.defendant.*.ethnicity",
+          "label": "民族",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.defendant.*.employer",
+          "label": "工作单位",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.defendant.*.position",
+          "label": "职务",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.defendant.*.residence",
+          "label": "经常居住地",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.defendant.*.idType",
+          "label": "证件类型",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "居民身份证",
+            "护照",
+            "港澳居民来往内地通行证",
+            "台湾居民来往大陆通行证",
+            "其他"
+          ],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.defendant.*.idNumber",
+          "label": "证件号码",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.defendant.*.idTypeNote",
+          "label": "其他证件说明",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.defendant.*.idType",
+          "equalsValue": "其他"
+        },
+        {
+          "path": "parties.defendant.*.registeredAddress",
+          "label": "注册地或登记地",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.defendant.*.legalRepresentative",
+          "label": "法定代表人或负责人",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.defendant.*.legalRepresentativePosition",
+          "label": "法定代表人或负责人职务",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.defendant.*.unifiedSocialCreditCode",
+          "label": "统一社会信用代码",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.defendant.*.organizationType",
+          "label": "组织类型",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "有限责任公司",
+            "股份有限公司",
+            "上市公司",
+            "其他企业法人",
+            "事业单位",
+            "社会团体",
+            "基金会",
+            "社会服务机构",
+            "机关法人",
+            "农村集体经济组织法人",
+            "城镇农村的合作经济组织法人",
+            "基层群众性自治组织法人",
+            "个人独资企业",
+            "合伙企业",
+            "不具有法人资格的专业服务机构"
+          ],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.defendant.*.ownership",
+          "label": "所有制性质",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "国有",
+            "民营",
+            "其他"
+          ],
+          "when": "parties.defendant.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.defendant.*.stateOwnership",
+          "label": "国有控股或参股",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "控股",
+            "参股"
+          ],
+          "when": "parties.defendant.*.ownership",
+          "equalsValue": "国有"
+        },
+        {
+          "path": "parties.thirdParty.*.id",
+          "label": "当事人编号",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "parties.thirdParty.*.kind",
+          "label": "当事人类型",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "natural",
+            "organization"
+          ]
+        },
+        {
+          "path": "parties.thirdParty.*.name",
+          "label": "姓名或名称",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "parties.thirdParty.*.domicile",
+          "label": "住所地",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "parties.thirdParty.*.phone",
+          "label": "联系电话",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "parties.thirdParty.*.gender",
+          "label": "性别",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "男",
+            "女"
+          ],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.thirdParty.*.birthDate",
+          "label": "出生日期",
+          "type": "DATE",
+          "required": false,
+          "options": [],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.thirdParty.*.ethnicity",
+          "label": "民族",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.thirdParty.*.employer",
+          "label": "工作单位",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.thirdParty.*.position",
+          "label": "职务",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.thirdParty.*.residence",
+          "label": "经常居住地",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.thirdParty.*.idType",
+          "label": "证件类型",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "居民身份证",
+            "护照",
+            "港澳居民来往内地通行证",
+            "台湾居民来往大陆通行证",
+            "其他"
+          ],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.thirdParty.*.idNumber",
+          "label": "证件号码",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "natural"
+        },
+        {
+          "path": "parties.thirdParty.*.idTypeNote",
+          "label": "其他证件说明",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.thirdParty.*.idType",
+          "equalsValue": "其他"
+        },
+        {
+          "path": "parties.thirdParty.*.registeredAddress",
+          "label": "注册地或登记地",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.thirdParty.*.legalRepresentative",
+          "label": "法定代表人或负责人",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.thirdParty.*.legalRepresentativePosition",
+          "label": "法定代表人或负责人职务",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.thirdParty.*.unifiedSocialCreditCode",
+          "label": "统一社会信用代码",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.thirdParty.*.organizationType",
+          "label": "组织类型",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "有限责任公司",
+            "股份有限公司",
+            "上市公司",
+            "其他企业法人",
+            "事业单位",
+            "社会团体",
+            "基金会",
+            "社会服务机构",
+            "机关法人",
+            "农村集体经济组织法人",
+            "城镇农村的合作经济组织法人",
+            "基层群众性自治组织法人",
+            "个人独资企业",
+            "合伙企业",
+            "不具有法人资格的专业服务机构"
+          ],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.thirdParty.*.ownership",
+          "label": "所有制性质",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "国有",
+            "民营",
+            "其他"
+          ],
+          "when": "parties.thirdParty.*.kind",
+          "equalsValue": "organization"
+        },
+        {
+          "path": "parties.thirdParty.*.stateOwnership",
+          "label": "国有控股或参股",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "控股",
+            "参股"
+          ],
+          "when": "parties.thirdParty.*.ownership",
+          "equalsValue": "国有"
+        },
+        {
+          "path": "claims.principal.asOfDate",
+          "label": "本金计算截止日期",
+          "type": "DATE",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "claims.principal.amount",
+          "label": "尚欠本金",
+          "type": "AMOUNT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "claims.principal.currencyNote",
+          "label": "本金的币种及备注",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "claims.interest.requested",
+          "label": "是否主张利息",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "claims.interest.asOfDate",
+          "label": "利息计算截止日期",
+          "type": "DATE",
+          "required": true,
+          "options": [],
+          "when": "claims.interest.requested",
+          "equalsValue": "是"
+        },
+        {
+          "path": "claims.interest.amount",
+          "label": "尚欠利息",
+          "type": "AMOUNT",
+          "required": true,
+          "options": [],
+          "when": "claims.interest.requested",
+          "equalsValue": "是"
+        },
+        {
+          "path": "claims.interest.calculation",
+          "label": "利息计算方式",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "claims.interest.requested",
+          "equalsValue": "是"
+        },
+        {
+          "path": "claims.interest.toActualPayment",
+          "label": "是否请求利息至实际清偿",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "是",
+            "否"
+          ],
+          "when": "claims.interest.requested",
+          "equalsValue": "是"
+        },
+        {
+          "path": "claims.accelerationOrTermination.presence",
+          "label": "是否要求提前还款或解除合同",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "claims.accelerationOrTermination.types",
+          "label": "提前还款或解除合同",
+          "type": "MULTIPLE",
+          "required": true,
+          "options": [
+            "提前还款（加速到期）",
+            "解除合同"
+          ],
+          "when": "claims.accelerationOrTermination.presence",
+          "equalsValue": "是"
+        },
+        {
+          "path": "claims.securityRights.presence",
+          "label": "是否主张担保权利",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "claims.securityRights.content",
+          "label": "担保权利内容",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "claims.securityRights.presence",
+          "equalsValue": "是"
+        },
+        {
+          "path": "claims.enforcementCosts.presence",
+          "label": "是否主张实现债权的费用",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "claims.enforcementCosts.detail",
+          "label": "实现债权的费用明细",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "claims.enforcementCosts.presence",
+          "equalsValue": "是"
+        },
+        {
+          "path": "claims.litigationCosts",
+          "label": "是否主张诉讼费用",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "claims.otherRequests",
+          "label": "其他请求",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "claims.totalAmount",
+          "label": "标的总额",
+          "type": "AMOUNT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "claims.totalCurrency",
+          "label": "标的总额币种",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "claims.totalCalculation",
+          "label": "标的总额暂计口径",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "jurisdiction.hasAgreement",
+          "label": "有无仲裁或管辖约定",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "有",
+            "无"
+          ]
+        },
+        {
+          "path": "jurisdiction.contractClause",
+          "label": "仲裁或管辖约定内容",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "jurisdiction.hasAgreement",
+          "equalsValue": "有"
+        },
+        {
+          "path": "preservation.hasPriorPreservation",
+          "label": "是否已诉前保全",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "preservation.court",
+          "label": "保全法院",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "preservation.hasPriorPreservation",
+          "equalsValue": "是"
+        },
+        {
+          "path": "preservation.time",
+          "label": "保全时间",
+          "type": "PARTIAL_DATE",
+          "required": false,
+          "options": [],
+          "when": "preservation.hasPriorPreservation",
+          "equalsValue": "是"
+        },
+        {
+          "path": "preservation.caseNo",
+          "label": "保全案号",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "preservation.hasPriorPreservation",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.contract.name",
+          "label": "合同名称",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "facts.contract.number",
+          "label": "合同编号",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "facts.contract.signDate",
+          "label": "合同签订时间",
+          "type": "DATE",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "facts.contract.place",
+          "label": "合同签订地点",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "facts.contract.lender",
+          "label": "出借人",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "facts.contract.borrower",
+          "label": "借款人",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "facts.loan.agreedAmount",
+          "label": "约定借款金额",
+          "type": "AMOUNT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "facts.loan.actualAmount",
+          "label": "实际提供金额",
+          "type": "AMOUNT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "facts.loan.provisionMethod",
+          "label": "借款提供方式",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "现金",
+            "转账",
+            "其他"
+          ]
+        },
+        {
+          "path": "facts.loan.otherMethod",
+          "label": "其他提供方式",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "facts.loan.provisionMethod",
+          "equalsValue": "其他"
+        },
+        {
+          "path": "facts.term.isDue",
+          "label": "借款是否到期",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "facts.term.startDate",
+          "label": "约定借款期限起",
+          "type": "DATE",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "facts.term.endDate",
+          "label": "约定借款期限止",
+          "type": "DATE",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "facts.interest.hasAgreedRate",
+          "label": "是否约定利率",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "有约定利率",
+            "无约定利率"
+          ]
+        },
+        {
+          "path": "facts.interest.rate",
+          "label": "约定利率百分值",
+          "type": "RATE",
+          "required": true,
+          "options": [],
+          "when": "facts.interest.hasAgreedRate",
+          "equalsValue": "有约定利率"
+        },
+        {
+          "path": "facts.interest.rateUnit",
+          "label": "利率单位",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "年",
+            "季",
+            "月"
+          ],
+          "when": "facts.interest.hasAgreedRate",
+          "equalsValue": "有约定利率"
+        },
+        {
+          "path": "facts.interest.contractClauseNo",
+          "label": "利率合同条款号",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "facts.interest.hasAgreedRate",
+          "equalsValue": "有约定利率"
+        },
+        {
+          "path": "facts.provision.date",
+          "label": "借款提供日期",
+          "type": "DATE",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "facts.provision.amount",
+          "label": "该日借款提供金额",
+          "type": "AMOUNT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "facts.repayment.method",
+          "label": "还款方式",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "到期一次性还本付息",
+            "按月计息、到期一次性还本",
+            "按季计息、到期一次性还本",
+            "按年计息、到期一次性还本",
+            "其他"
+          ]
+        },
+        {
+          "path": "facts.repayment.otherMethod",
+          "label": "其他还款方式",
+          "type": "TEXT",
+          "required": false,
+          "options": [],
+          "when": "facts.repayment.method",
+          "equalsValue": "其他"
+        },
+        {
+          "path": "facts.repayment.principalPaid",
+          "label": "已还本金",
+          "type": "AMOUNT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "facts.repayment.interestPaid",
+          "label": "已还利息",
+          "type": "AMOUNT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "facts.repayment.interestPaidThrough",
+          "label": "还息截止日期",
+          "type": "DATE",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "facts.overdue.exists",
+          "label": "是否存在逾期还款",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "facts.overdue.since",
+          "label": "逾期开始日期",
+          "type": "DATE",
+          "required": true,
+          "options": [],
+          "when": "facts.overdue.exists",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.securityContract.signed",
+          "label": "是否签订物的担保合同",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "facts.securityContract.signDate",
+          "label": "担保合同签订日期",
+          "type": "DATE",
+          "required": true,
+          "options": [],
+          "when": "facts.securityContract.signed",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.security.guarantor",
+          "label": "担保人",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "facts.securityContract.signed",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.security.collateral",
+          "label": "担保物",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "facts.securityContract.signed",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.maximumSecurity.isMaximum",
+          "label": "是否为最高额担保",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "facts.maximumSecurity.determinationDate",
+          "label": "担保债权确定日期",
+          "type": "DATE",
+          "required": true,
+          "options": [],
+          "when": "facts.maximumSecurity.isMaximum",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.maximumSecurity.limit",
+          "label": "担保额度",
+          "type": "AMOUNT",
+          "required": true,
+          "options": [],
+          "when": "facts.maximumSecurity.isMaximum",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.registration.registered",
+          "label": "是否办理抵押或质押登记",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "facts.registration.type",
+          "label": "登记类型",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "正式登记",
+            "预告登记"
+          ],
+          "when": "facts.registration.registered",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.guarantee.signed",
+          "label": "是否签订保证合同",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "facts.guarantee.signDate",
+          "label": "保证合同签订日期",
+          "type": "DATE",
+          "required": true,
+          "options": [],
+          "when": "facts.guarantee.signed",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.guarantee.guarantor",
+          "label": "保证人",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "facts.guarantee.signed",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.guarantee.mainContent",
+          "label": "保证合同主要内容",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "facts.guarantee.signed",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.guarantee.method",
+          "label": "保证方式",
+          "type": "CHOICE",
+          "required": true,
+          "options": [
+            "一般保证",
+            "连带责任保证"
+          ],
+          "when": "facts.guarantee.signed",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.otherSecurity.exists",
+          "label": "是否有其他担保方式",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否"
+          ]
+        },
+        {
+          "path": "facts.otherSecurity.form",
+          "label": "其他担保形式",
+          "type": "TEXT",
+          "required": true,
+          "options": [],
+          "when": "facts.otherSecurity.exists",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.otherSecurity.signDate",
+          "label": "其他担保签订日期",
+          "type": "DATE",
+          "required": true,
+          "options": [],
+          "when": "facts.otherSecurity.exists",
+          "equalsValue": "是"
+        },
+        {
+          "path": "facts.otherMatters",
+          "label": "其他需要说明的内容",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "facts.basis.contract",
+          "label": "合同约定依据",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "facts.basis.law",
+          "label": "法律规定依据",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "facts.evidenceList",
+          "label": "证据清单",
+          "type": "TEXT",
+          "required": false,
+          "options": []
+        },
+        {
+          "path": "mediation.understandsNonLitigation",
+          "label": "是否了解非诉讼调解",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "了解",
+            "不了解"
+          ]
+        },
+        {
+          "path": "mediation.benefit1",
+          "label": "排期安排",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "了解",
+            "不了解"
+          ]
+        },
+        {
+          "path": "mediation.benefit2",
+          "label": "诉讼费用",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "了解",
+            "不了解"
+          ]
+        },
+        {
+          "path": "mediation.benefit3",
+          "label": "调解组织选择",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "了解",
+            "不了解"
+          ]
+        },
+        {
+          "path": "mediation.benefit4",
+          "label": "调解保密性",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "了解",
+            "不了解"
+          ]
+        },
+        {
+          "path": "mediation.benefit5",
+          "label": "调解协议效力",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "了解",
+            "不了解"
+          ]
+        },
+        {
+          "path": "mediation.willingness",
+          "label": "是否考虑先行调解",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "是",
+            "否",
+            "暂不确定"
+          ]
+        },
+        {
+          "path": "signatures.*.signatory",
+          "label": "具状人姓名或名称",
+          "type": "TEXT",
+          "required": true,
+          "options": []
+        },
+        {
+          "path": "signatures.*.mode",
+          "label": "签署方式",
+          "type": "CHOICE",
+          "required": false,
+          "options": [
+            "签字",
+            "盖章",
+            "签字并盖章"
+          ]
+        },
+        {
+          "path": "signatures.*.date",
+          "label": "签署日期",
+          "type": "DATE",
+          "required": true,
+          "options": []
+        }
+      ],
+      "preservePartyTypeRows": true
+    }
+  }
+}

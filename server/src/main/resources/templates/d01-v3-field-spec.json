@@ -1,0 +1,65 @@
+{
+  "templateDigest": "cc7ced89d53dac5cdbbe42a25f48f7d4244b9926f71dd66dc0fa412f5b4afefb",
+  "fields": {
+    "parties.plaintiff.*.kind": {
+      "aliases": {"natural": ["自然人"], "organization": ["法人或非法人组织", "法人", "非法人组织"]}
+    },
+    "parties.defendant.*.kind": {
+      "aliases": {"natural": ["自然人"], "organization": ["法人或非法人组织", "法人", "非法人组织"]}
+    },
+    "parties.thirdParty.*.kind": {
+      "aliases": {"natural": ["自然人"], "organization": ["法人或非法人组织", "法人", "非法人组织"]}
+    },
+    "facts.loan.provisionMethod": {
+      "hint": "已经实际提供款项的方式",
+      "aliases": {"转账": ["银行转账", "网银转账", "微信转账"]}
+    },
+    "facts.interest.hasAgreedRate": {
+      "hint": "双方是否约定利率",
+      "aliases": {"有约定利率": ["约定利率"], "无约定利率": ["未约定利率", "未约定利息", "无约定利息"]}
+    },
+    "claims.interest.requested": {
+      "hint": "诉讼请求中是否主张利息",
+      "aliases": {"是": ["主张利息", "请求支付利息"], "否": ["不主张利息", "不请求利息", "未主张利息"]}
+    },
+    "facts.provision.date": {
+      "derive": {"rule": "PROVISION_ON_LOAN_DATE", "dependsOn": ["facts.contract.signDate"], "enabled": true}
+    },
+    "facts.term.startDate": {
+      "derive": {"rule": "TERM_START_FROM_LOAN_DATE", "dependsOn": ["facts.contract.signDate"], "enabled": true}
+    },
+    "facts.term.isDue": {
+      "derive": {"rule": "DEADLINE_BEFORE_AS_OF", "operation": "compareDate", "dependsOn": ["facts.term.endDate", "claims.principal.asOfDate", "signatures.*.date"], "enabled": true}
+    },
+    "facts.overdue.exists": {
+      "derive": {"rule": "PAST_DEADLINE_WITH_BALANCE", "operation": "compareDate", "dependsOn": ["facts.term.endDate", "claims.principal.asOfDate", "signatures.*.date", "claims.principal.amount"], "enabled": true}
+    },
+    "facts.overdue.since": {
+      "derive": {"rule": "OVERDUE_NEXT_DAY", "operation": "addDays", "dependsOn": ["facts.term.endDate"], "enabled": false}
+    },
+    "claims.totalAmount": {
+      "derive": {"rule": "ADD_PRINCIPAL_AND_INTEREST_CLAIMS", "operation": "sum", "dependsOn": ["claims.principal.amount", "claims.interest.amount", "claims.interest.requested"], "enabled": true}
+    },
+    "facts.repayment.interestPaid": {
+      "derive": {"rule": "NO_AGREED_RATE_OR_INTEREST_CLAIM", "dependsOn": ["facts.interest.hasAgreedRate", "claims.interest.requested", "claims.interest.amount"], "enabled": true}
+    },
+    "facts.contract.lender": {
+      "derive": {"rule": "ROLE_MATCHES_PARTY_NAME", "dependsOn": ["parties.plaintiff.*.name", "parties.defendant.*.name", "parties.thirdParty.*.name"], "enabled": true}
+    },
+    "facts.contract.borrower": {
+      "derive": {"rule": "ROLE_MATCHES_PARTY_NAME", "dependsOn": ["parties.plaintiff.*.name", "parties.defendant.*.name", "parties.thirdParty.*.name"], "enabled": true}
+    },
+    "facts.guarantee.signed": {
+      "defaultValue": {"value": "否", "enabled": false}
+    },
+    "claims.litigationCosts": {
+      "aliases": {"是": ["请求对方承担诉讼费", "请求被告承担诉讼费用"],
+                  "否": ["不主张诉讼费", "不请求对方承担诉讼费"]},
+      "ask": true
+    },
+    "mediation.willingness": {
+      "aliases": {"是": ["同意调解", "愿意调解"], "否": ["不同意调解", "拒绝调解", "不愿调解"]},
+      "ask": true
+    }
+  }
+}
