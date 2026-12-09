@@ -45,7 +45,7 @@ function date(raw: string, partial: boolean): string {
   return digits >= '01' && digits <= '12' ? month[1] + '-' + digits : '';
 }
 
-function normalizedValue(field: CourtField, quote: string, suggested?: string): string {
+export function normalizedValue(field: CourtField, quote: string, suggested?: string): string {
   const numeric = quote.normalize('NFKC').replace(/[\u200b\ufeff]/g, '').trim();
   switch (field.type) {
     case 'AMOUNT': return amount(numeric) || amount(suggested ?? '');
@@ -67,7 +67,7 @@ function normalizedValue(field: CourtField, quote: string, suggested?: string): 
   }
 }
 
-function boundField(fields: CourtField[], path: string): CourtField | undefined {
+export function boundField(fields: CourtField[], path: string): CourtField | undefined {
   if (path.includes('*')) return undefined;
   return fields.find((item: CourtField) => item.path === path.replace(/\.[0-9]+\./, '.*.'));
 }
@@ -85,7 +85,7 @@ function hasOriginalEvidence(candidate: CandidateElement, description: string): 
     description.slice(start, end) === candidate.value && candidate.value.trim() !== '';
 }
 
-function matchesExistingRow(group: string, index: string, inputs: CourtInput[], description: string,
+export function matchesExistingRow(group: string, index: string, inputs: CourtInput[], description: string,
   candidates: CandidateElement[]): boolean {
   const rows = courtRows(group, inputs);
   if (!rows.some((row: number): boolean => row.toString() === index)) return false;

@@ -399,3 +399,16 @@ test('a patch conflict still maps to a revision conflict without overwriting loc
     }
   );
 });
+
+test('forwards the V3 review contract only when the result includes a ledger', async () => {
+  const fixture = JSON.parse(await readFile(new URL('fixtures/d01-ledger-review.json', import.meta.url), 'utf8'));
+  const { review } = fixture;
+  const { api } = makeApi(async (_, index) => jsonResponse({ data: { status: 'SUCCEEDED', result: {
+    sourceRevision: 4, elements: [], courtPrefillElements: review.candidates, sourceFacts: review.facts,
+    coverage: review.coverage, derivedElements: review.derived, gaps: review.gaps, complete: true,
+    ...(index === 1 ? { ledger: review.ledger, unusedEntities: review.unusedEntities, rejections: review.rejections } : {})
+  } } }));
+  assert.deepEqual(await api.getCourtExtractionReview('fake-task', 4), review);
+  const { ledger, unusedEntities, rejections, ...legacy } = review;
+  assert.deepEqual(await api.getCourtExtractionReview('fake-task', 4), legacy);
+});

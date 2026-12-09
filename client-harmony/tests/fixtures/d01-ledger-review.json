@@ -1,0 +1,546 @@
+{
+  "source": "📄虚构甲与虚构乙于2026.1.10签订借条，约定金额30,000元。双方对实付金额分别记为30,000元和25,000元。还款日为2026年6月30日。2026年7月15日已还本金5,000元。截至2026年12月7日尚欠本金25,000元。",
+  "fields": [
+    {
+      "path": "facts.contract.signDate",
+      "label": "借条签订日期",
+      "type": "DATE",
+      "required": false,
+      "options": []
+    },
+    {
+      "path": "facts.loan.agreedAmount",
+      "label": "约定借款金额",
+      "type": "AMOUNT",
+      "required": false,
+      "options": []
+    },
+    {
+      "path": "facts.loan.actualAmount",
+      "label": "实际提供金额",
+      "type": "AMOUNT",
+      "required": false,
+      "options": []
+    },
+    {
+      "path": "facts.term.endDate",
+      "label": "最后到期日",
+      "type": "DATE",
+      "required": false,
+      "options": []
+    },
+    {
+      "path": "facts.repayment.principalPaid",
+      "label": "已还本金",
+      "type": "AMOUNT",
+      "required": false,
+      "options": []
+    },
+    {
+      "path": "claims.principal.asOfDate",
+      "label": "本金计算截止日期",
+      "type": "DATE",
+      "required": false,
+      "options": []
+    },
+    {
+      "path": "claims.principal.amount",
+      "label": "尚欠本金",
+      "type": "AMOUNT",
+      "required": false,
+      "options": []
+    },
+    {
+      "path": "facts.provision.date",
+      "label": "实际提供日期",
+      "type": "DATE",
+      "required": false,
+      "options": []
+    },
+    {
+      "path": "preservation.hasPriorPreservation",
+      "label": "是否已诉前保全",
+      "type": "CHOICE",
+      "required": false,
+      "options": [
+        "是",
+        "否"
+      ]
+    },
+    {
+      "path": "claims.litigationCosts",
+      "label": "是否主张诉讼费用",
+      "type": "CHOICE",
+      "required": true,
+      "options": [
+        "是",
+        "否"
+      ]
+    }
+  ],
+  "review": {
+    "complete": true,
+    "coverage": [
+      {
+        "segmentId": "source",
+        "status": "FACTS",
+        "startUtf16": 0,
+        "endUtf16": 123
+      }
+    ],
+    "facts": [
+      {
+        "id": "F1",
+        "label": "案情原文",
+        "evidence": [
+          {
+            "quote": "2026.1.10",
+            "startUtf16": 10,
+            "endUtf16": 19,
+            "segmentId": "source"
+          }
+        ]
+      },
+      {
+        "id": "F2",
+        "label": "案情原文",
+        "evidence": [
+          {
+            "quote": "30,000元",
+            "startUtf16": 28,
+            "endUtf16": 35,
+            "segmentId": "source"
+          }
+        ]
+      },
+      {
+        "id": "F3",
+        "label": "案情原文",
+        "evidence": [
+          {
+            "quote": "30,000元",
+            "startUtf16": 47,
+            "endUtf16": 54,
+            "segmentId": "source"
+          }
+        ]
+      },
+      {
+        "id": "F4",
+        "label": "案情原文",
+        "evidence": [
+          {
+            "quote": "25,000元",
+            "startUtf16": 55,
+            "endUtf16": 62,
+            "segmentId": "source"
+          }
+        ]
+      },
+      {
+        "id": "F5",
+        "label": "案情原文",
+        "evidence": [
+          {
+            "quote": "2026年6月30日",
+            "startUtf16": 67,
+            "endUtf16": 77,
+            "segmentId": "source"
+          }
+        ]
+      },
+      {
+        "id": "F6",
+        "label": "案情原文",
+        "evidence": [
+          {
+            "quote": "2026年7月15日",
+            "startUtf16": 78,
+            "endUtf16": 88,
+            "segmentId": "source"
+          }
+        ]
+      },
+      {
+        "id": "F7",
+        "label": "案情原文",
+        "evidence": [
+          {
+            "quote": "5,000元",
+            "startUtf16": 56,
+            "endUtf16": 62,
+            "segmentId": "source"
+          }
+        ]
+      },
+      {
+        "id": "F8",
+        "label": "案情原文",
+        "evidence": [
+          {
+            "quote": "2026年12月7日",
+            "startUtf16": 101,
+            "endUtf16": 111,
+            "segmentId": "source"
+          }
+        ]
+      },
+      {
+        "id": "F9",
+        "label": "案情原文",
+        "evidence": [
+          {
+            "quote": "25,000元",
+            "startUtf16": 115,
+            "endUtf16": 122,
+            "segmentId": "source"
+          }
+        ]
+      }
+    ],
+    "derived": [
+      {
+        "code": "facts.provision.date",
+        "value": "2026-01-10",
+        "origin": "DERIVED",
+        "rule": "PROVISION_ON_LOAN_DATE",
+        "basedOn": [
+          "F1"
+        ]
+      }
+    ],
+    "gaps": [
+      {
+        "path": "preservation.hasPriorPreservation",
+        "label": "是否已诉前保全",
+        "reason": "CONFIRM_DEFAULT",
+        "defaultValue": "否",
+        "origin": "DEFAULT"
+      },
+      {
+        "path": "claims.litigationCosts",
+        "label": "是否主张诉讼费用",
+        "reason": "REQUIRED_MISSING"
+      }
+    ],
+    "candidates": [
+      {
+        "code": "facts.contract.signDate",
+        "value": "2026.1.10",
+        "suggestedValue": "2026-01-10",
+        "factIds": [
+          "F1"
+        ],
+        "source": {
+          "kind": "INPUT",
+          "startUtf16": 10,
+          "endUtf16": 19
+        }
+      },
+      {
+        "code": "facts.loan.agreedAmount",
+        "value": "30,000元",
+        "suggestedValue": "30000",
+        "factIds": [
+          "F2"
+        ],
+        "source": {
+          "kind": "INPUT",
+          "startUtf16": 28,
+          "endUtf16": 35
+        }
+      },
+      {
+        "code": "facts.term.endDate",
+        "value": "2026年6月30日",
+        "suggestedValue": "2026-06-30",
+        "factIds": [
+          "F5"
+        ],
+        "source": {
+          "kind": "INPUT",
+          "startUtf16": 67,
+          "endUtf16": 77
+        }
+      },
+      {
+        "code": "facts.repayment.principalPaid",
+        "value": "5,000元",
+        "suggestedValue": "5000",
+        "factIds": [
+          "F7"
+        ],
+        "source": {
+          "kind": "INPUT",
+          "startUtf16": 56,
+          "endUtf16": 62
+        }
+      },
+      {
+        "code": "claims.principal.asOfDate",
+        "value": "2026年12月7日",
+        "suggestedValue": "2026-12-07",
+        "factIds": [
+          "F8"
+        ],
+        "source": {
+          "kind": "INPUT",
+          "startUtf16": 101,
+          "endUtf16": 111
+        }
+      },
+      {
+        "code": "claims.principal.amount",
+        "value": "25,000元",
+        "suggestedValue": "25000",
+        "factIds": [
+          "F9"
+        ],
+        "source": {
+          "kind": "INPUT",
+          "startUtf16": 115,
+          "endUtf16": 122
+        }
+      }
+    ],
+    "ledger": {
+      "schemaVersion": 1,
+      "templateVersion": "v3",
+      "templateDigest": "cc7ced89d53dac5cdbbe42a25f48f7d4244b9926f71dd66dc0fa412f5b4afefb",
+      "asOfDate": "2026-12-07",
+      "summary": {
+        "extracted": 6,
+        "derived": 1,
+        "defaultPending": 1,
+        "needsInput": 1,
+        "conflict": 1
+      },
+      "entries": [
+        {
+          "path": "facts.contract.signDate",
+          "state": "EXTRACTED",
+          "value": "2026-01-10",
+          "needsConfirmation": false,
+          "evidence": [
+            {
+              "factId": 1,
+              "start": 10,
+              "end": 19
+            }
+          ],
+          "basedOnFacts": [
+            1
+          ],
+          "basedOnPaths": [],
+          "rule": null,
+          "askKey": null,
+          "reasonCode": null,
+          "candidates": null
+        },
+        {
+          "path": "facts.loan.agreedAmount",
+          "state": "EXTRACTED",
+          "value": 30000,
+          "needsConfirmation": false,
+          "evidence": [
+            {
+              "factId": 2,
+              "start": 28,
+              "end": 35
+            }
+          ],
+          "basedOnFacts": [
+            2
+          ],
+          "basedOnPaths": [],
+          "rule": null,
+          "askKey": null,
+          "reasonCode": null,
+          "candidates": null
+        },
+        {
+          "path": "facts.term.endDate",
+          "state": "EXTRACTED",
+          "value": "2026-06-30",
+          "needsConfirmation": false,
+          "evidence": [
+            {
+              "factId": 5,
+              "start": 67,
+              "end": 77
+            }
+          ],
+          "basedOnFacts": [
+            5
+          ],
+          "basedOnPaths": [],
+          "rule": null,
+          "askKey": null,
+          "reasonCode": null,
+          "candidates": null
+        },
+        {
+          "path": "facts.repayment.principalPaid",
+          "state": "EXTRACTED",
+          "value": 5000,
+          "needsConfirmation": false,
+          "evidence": [
+            {
+              "factId": 7,
+              "start": 56,
+              "end": 62
+            }
+          ],
+          "basedOnFacts": [
+            7
+          ],
+          "basedOnPaths": [],
+          "rule": null,
+          "askKey": null,
+          "reasonCode": null,
+          "candidates": null
+        },
+        {
+          "path": "claims.principal.asOfDate",
+          "state": "EXTRACTED",
+          "value": "2026-12-07",
+          "needsConfirmation": false,
+          "evidence": [
+            {
+              "factId": 8,
+              "start": 101,
+              "end": 111
+            }
+          ],
+          "basedOnFacts": [
+            8
+          ],
+          "basedOnPaths": [],
+          "rule": null,
+          "askKey": null,
+          "reasonCode": null,
+          "candidates": null
+        },
+        {
+          "path": "claims.principal.amount",
+          "state": "EXTRACTED",
+          "value": 25000,
+          "needsConfirmation": false,
+          "evidence": [
+            {
+              "factId": 9,
+              "start": 115,
+              "end": 122
+            }
+          ],
+          "basedOnFacts": [
+            9
+          ],
+          "basedOnPaths": [],
+          "rule": null,
+          "askKey": null,
+          "reasonCode": null,
+          "candidates": null
+        },
+        {
+          "path": "facts.loan.actualAmount",
+          "state": "CONFLICT",
+          "value": null,
+          "needsConfirmation": false,
+          "evidence": [
+            {
+              "factId": 3,
+              "start": 47,
+              "end": 54
+            },
+            {
+              "factId": 4,
+              "start": 55,
+              "end": 62
+            }
+          ],
+          "basedOnFacts": [
+            3,
+            4
+          ],
+          "basedOnPaths": [],
+          "rule": null,
+          "askKey": null,
+          "reasonCode": "DUPLICATE_FIELD",
+          "candidates": [
+            30000,
+            25000
+          ]
+        },
+        {
+          "path": "facts.provision.date",
+          "state": "DERIVED",
+          "value": "2026-01-10",
+          "needsConfirmation": true,
+          "evidence": [
+            {
+              "factId": 1,
+              "start": 10,
+              "end": 19
+            }
+          ],
+          "basedOnFacts": [
+            1
+          ],
+          "basedOnPaths": [
+            "facts.contract.signDate"
+          ],
+          "rule": "PROVISION_ON_LOAN_DATE",
+          "askKey": null,
+          "reasonCode": null,
+          "candidates": null
+        },
+        {
+          "path": "preservation.hasPriorPreservation",
+          "state": "DEFAULT",
+          "value": "否",
+          "needsConfirmation": true,
+          "evidence": [],
+          "basedOnFacts": [],
+          "basedOnPaths": [],
+          "rule": null,
+          "askKey": null,
+          "reasonCode": null,
+          "candidates": null
+        },
+        {
+          "path": "claims.litigationCosts",
+          "state": "ASK",
+          "value": null,
+          "needsConfirmation": false,
+          "evidence": [],
+          "basedOnFacts": [],
+          "basedOnPaths": [],
+          "rule": null,
+          "askKey": "claims.litigationCosts",
+          "reasonCode": "REQUIRED_MISSING",
+          "candidates": null
+        }
+      ]
+    },
+    "unusedEntities": [
+      {
+        "type": "DATE",
+        "normalized": "2026-07-15",
+        "evidence": {
+          "factId": 6,
+          "start": 78,
+          "end": 88
+        }
+      }
+    ],
+    "rejections": [
+      {
+        "path": "facts.loan.actualAmount",
+        "stage": "GATE",
+        "reasonCode": "DUPLICATE_FIELD",
+        "repaired": false
+      }
+    ]
+  }
+}
