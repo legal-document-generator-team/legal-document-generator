@@ -298,7 +298,7 @@ export struct D01CourtFormEditor {
         }
       } catch (error) {
         if (error instanceof ApiFailure && error.status === 200) {
-          this.message = '提取结果不可用，可重试或直接填写。';
+          this.message = error.code === 'TEMPLATE_DIGEST_MISMATCH' ? error.message : '提取结果不可用，可重试或直接填写。';
         } else {
           if (error instanceof Error) throw error;
           throw new Error('暂时无法读取提取结果');
