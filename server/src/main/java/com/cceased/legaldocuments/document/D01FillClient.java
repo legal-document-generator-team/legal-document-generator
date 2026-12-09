@@ -47,7 +47,10 @@ final class D01FillClient {
             """);
 
     enum Reason { INVALID_JSON, INVALID_ITEM, FIELD_NOT_FOUND, FIELD_OUTSIDE_REQUEST, DUPLICATE_FIELD,
-        NO_RESPONSE, BUDGET_EXHAUSTED, TIMEOUT, EXCHANGE_FAILED }
+        NO_RESPONSE, BUDGET_EXHAUSTED, TIMEOUT, EXCHANGE_FAILED,
+        QUOTE_NOT_FOUND, QUOTE_AMBIGUOUS, CONTEXT_NOT_UNIQUE, PART_OUTSIDE_CONTEXT,
+        OPTION_MISMATCH, EVIDENCE_FIELD_MISMATCH, VALUE_MISMATCH, INVALID_TYPE_VALUE,
+        AMOUNT_UNPARSEABLE, DATE_UNPARSEABLE, ANCHOR_UNRESOLVED, FIELD_NOT_APPLICABLE, INVALID_ENTITY }
     record Issue(String path, Reason reason) {}
     record Entity(String quote, int startUtf16, int endUtf16) {
         @Override public String toString() { return "Entity[" + startUtf16 + "," + endUtf16 + "]"; }

@@ -1,6 +1,15 @@
 {
   "templateDigest": "cc7ced89d53dac5cdbbe42a25f48f7d4244b9926f71dd66dc0fa412f5b4afefb",
   "fields": {
+    "parties.plaintiff.*.kind": {
+      "aliases": {"natural": ["自然人"], "organization": ["法人或非法人组织", "法人", "非法人组织"]}
+    },
+    "parties.defendant.*.kind": {
+      "aliases": {"natural": ["自然人"], "organization": ["法人或非法人组织", "法人", "非法人组织"]}
+    },
+    "parties.thirdParty.*.kind": {
+      "aliases": {"natural": ["自然人"], "organization": ["法人或非法人组织", "法人", "非法人组织"]}
+    },
     "facts.loan.provisionMethod": {
       "hint": "已经实际提供款项的方式",
       "aliases": {"转账": ["银行转账", "网银转账", "微信转账"]}
@@ -10,7 +19,8 @@
       "aliases": {"有约定利率": ["约定利率"], "无约定利率": ["未约定利率", "未约定利息", "无约定利息"]}
     },
     "claims.interest.requested": {
-      "hint": "诉讼请求中是否主张利息"
+      "hint": "诉讼请求中是否主张利息",
+      "aliases": {"是": ["主张利息", "请求支付利息"], "否": ["不主张利息", "不请求利息", "未主张利息"]}
     },
     "facts.provision.date": {
       "derive": {"rule": "PROVISION_ON_LOAN_DATE", "dependsOn": ["facts.contract.signDate"], "enabled": true}
@@ -43,9 +53,12 @@
       "defaultValue": {"value": "否", "enabled": false}
     },
     "claims.litigationCosts": {
+      "aliases": {"是": ["请求对方承担诉讼费", "请求被告承担诉讼费用"],
+                  "否": ["不主张诉讼费", "不请求对方承担诉讼费"]},
       "ask": true
     },
     "mediation.willingness": {
+      "aliases": {"是": ["同意调解", "愿意调解"], "否": ["不同意调解", "拒绝调解", "不愿调解"]},
       "ask": true
     }
   }
