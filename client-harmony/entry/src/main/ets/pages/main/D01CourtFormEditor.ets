@@ -2,6 +2,9 @@ import { util } from '@kit.ArkTS';
 import { ApiFailure, DocumentApi } from '../../common/main/DocumentApi';
 import type { CourtCoverage, CourtField, CourtFieldGap, CourtInput } from '../../common/main/DocumentApi';
 import { GenerationPreviewEditor } from './GenerationPreviewEditor';
+import { D01CourtLedgerPanel } from './D01CourtLedgerPanel';
+import { adoptCourtLedger, courtLedgerReview, selectCourtLedgerConflict } from '../../common/main/CourtLedgerReview';
+import type { CourtLedgerReviewView } from '../../common/main/CourtLedgerReview';
 import { appliesToCourtField, CourtDateInputError, courtFieldPath, courtFieldReuse, courtRows, encodeCourtFields,
   showsCourtField } from '../../common/main/CourtFormDraft';
 import { adoptCourtPrefill, courtFactReview, courtGapReview, initiallySelectedCourtPrefill } from '../../common/main/CourtFormPrefill';
@@ -96,6 +99,7 @@ export struct D01CourtFormEditor {
   @State private savingDescription: boolean = false;
   @State private extractionTask: string = '';
   @State private candidates: CourtPrefill[] = [];
+  @State private ledgerView: CourtLedgerReviewView | null = null;
   @State private selected: string[] = [];
   @State private coverageGaps: CourtCoverage[] = [];
   @State private fieldQuestions: CourtFieldGap[] = [];
@@ -193,6 +197,7 @@ export struct D01CourtFormEditor {
     this.factText = value;
     this.message = '';
     this.candidates = [];
+    this.ledgerView = null;
     this.selected = [];
     this.coverageGaps = [];
     this.fieldQuestions = [];
@@ -233,7 +238,8 @@ export struct D01CourtFormEditor {
   private async extract(resume: boolean): Promise<void> {
     clearTimeout(this.saveTimer);
     clearTimeout(this.pollTimer);
-    if (!resume && this.extractionComplete && (this.candidates.length > 0 || this.fieldQuestions.length > 0) &&
+    if (!resume && this.extractionComplete &&
+      (this.ledgerView !== null || this.candidates.length > 0 || this.fieldQuestions.length > 0) &&
       this.extractionRevision === this.revision &&
       this.factText === this.savedFactText) {
       this.stage = 'review';
@@ -270,13 +276,22 @@ export struct D01CourtFormEditor {
         }
         this.extractionComplete = review.complete;
         this.coverageGaps = review.coverage.filter((item: CourtCoverage): boolean => item.status === 'PENDING');
-        this.candidates = courtFactReview(this.fields, this.inputs, this.savedFactText, review.candidates,
-          review.facts, review.complete, review.derived);
-        const gaps = courtGapReview(this.fields, this.inputs, review.complete ? review.gaps : []);
-        this.fieldQuestions = gaps.questions;
-        this.candidates = this.candidates.concat(gaps.defaults);
-        this.selected = initiallySelectedCourtPrefill(this.candidates);
-        if (this.candidates.length > 0 || this.fieldQuestions.length > 0 || !this.extractionComplete) {
+        if (review.ledger !== undefined) {
+          this.ledgerView = courtLedgerReview(this.fields, this.inputs, this.savedFactText, review);
+          this.candidates = [];
+          this.fieldQuestions = [];
+          this.selected = this.ledgerView.selected;
+        } else {
+          this.ledgerView = null;
+          this.candidates = courtFactReview(this.fields, this.inputs, this.savedFactText, review.candidates,
+            review.facts, review.complete, review.derived);
+          const gaps = courtGapReview(this.fields, this.inputs, review.complete ? review.gaps : []);
+          this.fieldQuestions = gaps.questions;
+          this.candidates = this.candidates.concat(gaps.defaults);
+          this.selected = initiallySelectedCourtPrefill(this.candidates);
+        }
+        if (this.ledgerView !== null || this.candidates.length > 0 ||
+          this.fieldQuestions.length > 0 || !this.extractionComplete) {
           this.stage = 'review';
         } else {
           this.message = '没有找到可核对的原文摘录，可补充案情或直接填写。';
@@ -300,7 +315,9 @@ export struct D01CourtFormEditor {
         this.message = '草稿内容已变动，请重新提取后核对。';
         return;
       }
-      const updated = adoptCourtPrefill(this.inputs, this.candidates, this.selected, this.fields);
+      const updated = this.ledgerView === null ?
+        adoptCourtPrefill(this.inputs, this.candidates, this.selected, this.fields) :
+        adoptCourtLedger(this.inputs, this.ledgerView, this.selected, this.fields);
       if ((updated.find((item: CourtInput): boolean => item.path === 'facts.otherMatters')?.value.length ?? 0) > 12000) {
         this.message = '补充事实超过该栏长度，请少选几条后再保存。';
         return;
@@ -312,6 +329,7 @@ export struct D01CourtFormEditor {
       if (saved.status !== 'CONFIRMED') this.snapshot = '';
       this.dirty = false;
       this.candidates = [];
+      this.ledgerView = null;
       this.selected = [];
       this.stage = 'form';
       this.message = '所选信息已保存。';
@@ -1020,7 +1038,19 @@ export struct D01CourtFormEditor {
       } else if (this.stage === 'describe') {
         this.describePanel()
       } else if (this.stage === 'review') {
-        this.reviewPanel()
+        if (this.ledgerView !== null) {
+          D01CourtLedgerPanel({ view: this.ledgerView, selected: this.selected, busy: this.busy, canEdit: this.canEdit,
+            onToggle: (path: string, checked: boolean) => { this.toggleCandidate(path, checked); },
+            onChoose: (key: string) => {
+              if (this.ledgerView !== null) this.selected = selectCourtLedgerConflict(this.ledgerView, this.selected, key);
+            },
+            onFill: (path: string) => { this.openForm(); this.openIssue(path); },
+            onApply: () => { this.adoptCandidates(); },
+            onBack: () => { this.stage = 'describe'; },
+            onManual: () => { this.openForm(); } })
+        } else {
+          this.reviewPanel()
+        }
       } else {
         this.formPanel()
       }

@@ -251,6 +251,60 @@ export interface CourtFieldGap {
   origin?: 'DEFAULT';
 }
 
+export type CourtLedgerState = 'EXTRACTED' | 'DERIVED' | 'DEFAULT' | 'ASK' | 'CONFLICT' | 'NOT_APPLICABLE';
+export type CourtLedgerValue = string | number | string[] | null;
+
+export interface CourtLedgerEvidence {
+  factId: number;
+  start: number;
+  end: number;
+}
+
+export interface CourtLedgerEntry {
+  path: string;
+  state: CourtLedgerState;
+  value: CourtLedgerValue;
+  needsConfirmation: boolean;
+  evidence: CourtLedgerEvidence[];
+  basedOnFacts: number[];
+  basedOnPaths: string[];
+  rule: string | null;
+  askKey: string | null;
+  reasonCode: string | null;
+  candidates: CourtLedgerValue[] | null;
+}
+
+export interface CourtLedgerSummary {
+  extracted: number;
+  derived: number;
+  defaultPending: number;
+  needsInput: number;
+  conflict: number;
+}
+
+export interface CourtLedger {
+  schemaVersion: number;
+  templateVersion: string;
+  templateDigest: string;
+  asOfDate: string | null;
+  summary: CourtLedgerSummary;
+  entries: CourtLedgerEntry[];
+}
+
+export interface CourtUnusedEntity {
+  type: 'DATE' | 'AMOUNT' | 'CURRENCY' | 'RATE';
+  normalized: string;
+  currency?: string;
+  evidence: CourtLedgerEvidence;
+}
+
+export interface CourtLedgerRejection {
+  path: string;
+  stage: string;
+  reasonCode: string;
+  repaired: boolean;
+}
+
 export interface CourtExtractionReview {
   candidates: CandidateElement[];
   facts: CourtSourceFact[];
@@ -258,6 +312,9 @@ export interface CourtExtractionReview {
   derived: CourtDerivedElement[];
   gaps: CourtFieldGap[];
   complete: boolean;
+  ledger?: CourtLedger;
+  unusedEntities?: CourtUnusedEntity[];
+  rejections?: CourtLedgerRejection[];
 }
 
 interface VersionTaskResult {
@@ -266,6 +323,9 @@ interface VersionTaskResult {
   courtPrefillElements?: CandidateElement[];
   derivedElements?: CourtDerivedElement[];
   gaps?: CourtFieldGap[];
+  ledger?: CourtLedger;
+  unusedEntities?: CourtUnusedEntity[];
+  rejections?: CourtLedgerRejection[];
   sourceFacts?: CourtSourceFact[];
   coverage?: CourtCoverage[];
   complete?: boolean;
@@ -639,7 +699,7 @@ export class DocumentApi {
     if (result.sourceRevision !== expectedRevision || result.elements === undefined) {
       throw new ApiFailure(200, 'STALE_INPUT', '提取结果与当前草稿版本不一致');
     }
-    return {
+    const review: CourtExtractionReview = {
       candidates: result.elements.concat(result.courtPrefillElements ?? []),
       facts: result.sourceFacts ?? [],
       coverage: result.coverage ?? [],
@@ -647,6 +707,12 @@ export class DocumentApi {
       gaps: result.gaps ?? [],
       complete: task.status === 'SUCCEEDED' && (result.complete ?? true)
     };
+    if (result.ledger !== undefined) {
+      review.ledger = result.ledger;
+      review.unusedEntities = result.unusedEntities ?? [];
+      review.rejections = result.rejections ?? [];
+    }
+    return review;
   }
 
   async saveDraft(documentId: string, versionId: string, request: DraftSaveRequest): Promise<DraftSaveResult> {

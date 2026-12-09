@@ -15,6 +15,274 @@
     {
       "name": "default_service_origin",
       "value": ""
+    },
+    {
+      "name": "ledger_title",
+      "value": "核对提取结果"
+    },
+    {
+      "name": "ledger_intro",
+      "value": "核对每项的来源，再选择要带入表单的内容。"
+    },
+    {
+      "name": "ledger_unavailable",
+      "value": "本次核对结果无法验证。可以回到案情重试，或直接填写表单。"
+    },
+    {
+      "name": "ledger_state_conflict",
+      "value": "冲突待人工选择"
+    },
+    {
+      "name": "ledger_state_derived",
+      "value": "已推导"
+    },
+    {
+      "name": "ledger_state_default",
+      "value": "默认待确认"
+    },
+    {
+      "name": "ledger_state_extracted",
+      "value": "已提取"
+    },
+    {
+      "name": "ledger_state_ask",
+      "value": "需补充"
+    },
+    {
+      "name": "ledger_count",
+      "value": "%d 项"
+    },
+    {
+      "name": "ledger_expand",
+      "value": "展开"
+    },
+    {
+      "name": "ledger_collapse",
+      "value": "收起"
+    },
+    {
+      "name": "ledger_pick",
+      "value": "采用 %s"
+    },
+    {
+      "name": "ledger_pick_option",
+      "value": "选择 %s"
+    },
+    {
+      "name": "ledger_reference",
+      "value": "原文依据"
+    },
+    {
+      "name": "ledger_dependencies",
+      "value": "依据字段 %s"
+    },
+    {
+      "name": "ledger_asof",
+      "value": "计算截至 %s"
+    },
+    {
+      "name": "ledger_default_basis",
+      "value": "依据模板规则给出建议，确认后才会写入。"
+    },
+    {
+      "name": "ledger_verify",
+      "value": "此项的原文依据未能核验，请到表单手动核对。"
+    },
+    {
+      "name": "ledger_option_unverified",
+      "value": "此候选未能与单独的原文依据配对。"
+    },
+    {
+      "name": "ledger_conflict_hint",
+      "value": "请选择一项可核验的候选值。"
+    },
+    {
+      "name": "ledger_conflict_evidence",
+      "value": "此栏收到的原文依据"
+    },
+    {
+      "name": "ledger_question",
+      "value": "请填写「%s」。"
+    },
+    {
+      "name": "ledger_review_reason",
+      "value": "请核对此栏的原文及表单要求。"
+    },
+    {
+      "name": "ledger_open_field",
+      "value": "填写此栏"
+    },
+    {
+      "name": "ledger_keep_current",
+      "value": "保留已填写内容 %s"
+    },
+    {
+      "name": "ledger_unused_title",
+      "value": "未使用信息"
+    },
+    {
+      "name": "ledger_unused_intro",
+      "value": "原文已记录，当前表单无对应栏位。此处仅供核对。"
+    },
+    {
+      "name": "ledger_unused_date",
+      "value": "日期"
+    },
+    {
+      "name": "ledger_unused_amount",
+      "value": "金额"
+    },
+    {
+      "name": "ledger_unused_currency",
+      "value": "币种"
+    },
+    {
+      "name": "ledger_unused_rate",
+      "value": "利率"
+    },
+    {
+      "name": "ledger_unused_other",
+      "value": "原文信息"
+    },
+    {
+      "name": "ledger_apply",
+      "value": "采用并继续（%d 项）"
+    },
+    {
+      "name": "ledger_back",
+      "value": "返回案情"
+    },
+    {
+      "name": "ledger_manual",
+      "value": "直接填写"
+    },
+    {
+      "name": "ledger_reason_required_missing",
+      "value": "原文缺少表单必填的信息，请在对应栏补充。"
+    },
+    {
+      "name": "ledger_reason_not_mentioned",
+      "value": "案情未提及这项信息，如了解情况可在对应栏补充。"
+    },
+    {
+      "name": "ledger_reason_no_response",
+      "value": "本次提取未给出这项信息，请核对后填写。"
+    },
+    {
+      "name": "ledger_reason_quote_not_found",
+      "value": "案情原文中找不到这段依据，请核对后填写。"
+    },
+    {
+      "name": "ledger_reason_quote_ambiguous",
+      "value": "原文有重复表述，请确认这项信息对应哪一处。"
+    },
+    {
+      "name": "ledger_reason_context_not_unique",
+      "value": "原文有多处相似情形，请确认这项信息对应的当事人或事件。"
+    },
+    {
+      "name": "ledger_reason_part_outside_context",
+      "value": "部分引用不在对应原文段落内，请核对后填写。"
+    },
+    {
+      "name": "ledger_reason_option_mismatch",
+      "value": "原文未能对应到表单选项，请手动选择。"
+    },
+    {
+      "name": "ledger_reason_evidence_field_mismatch",
+      "value": "原文依据与此栏的含义不符，请核对后填写。"
+    },
+    {
+      "name": "ledger_reason_value_mismatch",
+      "value": "建议值与原文不一致，请核对后填写。"
+    },
+    {
+      "name": "ledger_reason_invalid_type_value",
+      "value": "信息格式与此栏要求不符，请按表单格式填写。"
+    },
+    {
+      "name": "ledger_reason_amount_unparseable",
+      "value": "金额依据未能确认，请核对原文金额后填写。"
+    },
+    {
+      "name": "ledger_reason_date_unparseable",
+      "value": "日期依据未能确认，请核对年月日后填写。"
+    },
+    {
+      "name": "ledger_reason_anchor_unresolved",
+      "value": "相对日期缺少明确的起算日，请补充准确日期。"
+    },
+    {
+      "name": "ledger_reason_role_unverified",
+      "value": "请核对当事人的姓名及其借贷身份。"
+    },
+    {
+      "name": "ledger_reason_derivation_without_evidence",
+      "value": "计算所需的原文依据不足，请补充相关信息。"
+    },
+    {
+      "name": "ledger_reason_derived_value_invalid",
+      "value": "计算结果超出该栏可填写的范围，请核对原始数值。"
+    },
+    {
+      "name": "ledger_reason_duplicate_field",
+      "value": "此栏有多条建议，请对照原文核对。"
+    },
+    {
+      "name": "ledger_reason_field_not_found",
+      "value": "信息未能对应到已发布的表单栏目。"
+    },
+    {
+      "name": "ledger_reason_field_outside_request",
+      "value": "该信息未在本次的目标栏目中，请在表单中核对。"
+    },
+    {
+      "name": "ledger_reason_field_not_applicable",
+      "value": "该栏在当前所选条件下不适用。"
+    },
+    {
+      "name": "ledger_reason_invalid_entity",
+      "value": "原文中的数值或日期区间未能核验。"
+    },
+    {
+      "name": "ledger_reason_invalid_json",
+      "value": "本轮提取结果无法读取，请核对案情后重试。"
+    },
+    {
+      "name": "ledger_reason_invalid_item",
+      "value": "本轮有一条信息格式不完整，请核对后填写。"
+    },
+    {
+      "name": "ledger_reason_budget_exhausted",
+      "value": "本次核对已结束，仍缺少的信息可手动填写。"
+    },
+    {
+      "name": "ledger_reason_timeout",
+      "value": "本次提取尚未完成，请稍后重试或手动填写。"
+    },
+    {
+      "name": "ledger_reason_exchange_failed",
+      "value": "本次提取未完成，可手动填写或重试。"
+    },
+    {
+      "name": "ledger_group_plaintiff",
+      "value": "原告"
+    },
+    {
+      "name": "ledger_group_defendant",
+      "value": "被告"
+    },
+    {
+      "name": "ledger_group_third_party",
+      "value": "第三人"
+    },
+    {
+      "name": "ledger_group_agent",
+      "value": "诉讼代理人"
+    },
+    {
+      "name": "ledger_group_signatory",
+      "value": "署名"
     }
   ]
 }
