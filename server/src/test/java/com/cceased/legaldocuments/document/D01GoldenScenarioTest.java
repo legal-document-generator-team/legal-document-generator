@@ -26,6 +26,34 @@ import static com.cceased.legaldocuments.template.TemplateConfiguration.CourtFie
 import static org.junit.jupiter.api.Assertions.*;
 
 class D01GoldenScenarioTest {
+    @Test
+    void keepsTheExactCitationAndGroundsNewTypesAfterPunctuationNoise() {
+        String source = "虚构甲实付3万5千元，到账日期二〇二六年十二月七日，另提到二万五千元。";
+        var fixture = JSON.createObjectNode().put("id", "new-forms-with-competing-amounts").put("source", source);
+        var facts = fixture.putArray("facts");
+        facts.addObject().put("label", "实付").put("quote", "实付3万5千元");
+        facts.addObject().put("label", "交付日").put("quote", "二〇二六年十二月七日");
+        facts.addObject().put("label", "干扰金额").put("quote", "二万五千元");
+        var mappings = fixture.putArray("mappings");
+        mappings.addObject().put("path", "facts.loan.actualAmount").put("value", "3万5千元")
+                .putArray("factLabels").add("实付");
+        mappings.addObject().put("path", "facts.provision.date").put("value", "二〇二六年十二月七日")
+                .putArray("factLabels").add("交付日");
+        mappings.addObject().put("path", "claims.principal.amount").put("value", "五千元")
+                .putArray("factLabels").add("干扰金额");
+        var run = run(fixture, D01GoldenNoise.EXTRA_PUNCTUATION);
+        assertNull(run.outcome().failure());
+        var result = run.outcome().result();
+        var values = observations(source, result);
+        assertEquals(new Observed("EXTRACTED", "35000"), values.get("facts.loan.actualAmount"));
+        assertEquals(new Observed("EXTRACTED", "2026-12-07"), values.get("facts.provision.date"));
+        assertFalse(values.containsKey("claims.principal.amount"));
+        for (var item : result.path("courtPrefillElements")) {
+            assertOriginal(source, item.path("value").asString(), item.path("source"));
+            assertFalse(item.path("suggestedValue").asString().isBlank());
+        }
+    }
+
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final List<String> TYPES = List.of("A", "B", "C", "D", "E");
     private static final TemplateConfiguration TEMPLATE = template();

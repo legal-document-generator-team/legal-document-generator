@@ -3,6 +3,7 @@ package com.cceased.legaldocuments.document;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** Locates equivalent excerpts and projects the matches onto the original UTF-16 text. */
 final class QuoteLocator {
@@ -31,10 +32,18 @@ final class QuoteLocator {
     }
 
     Match locate(String quote, String context) {
-        var hits = find(quote);
+        return locate(quote, context, true);
+    }
+
+    Match locateStrict(String quote, String context) {
+        return locate(quote, context, false);
+    }
+
+    private Match locate(String quote, String context, boolean allowPunctuationFallback) {
+        var hits = find(quote, allowPunctuationFallback, hit -> true);
         if (hits.size() < 2) return unique(hits);
         if (context.codePoints().allMatch(QuoteLocator::ignored)) return new Match(null, Problem.AMBIGUOUS);
-        var contexts = find(context);
+        var contexts = find(context, allowPunctuationFallback, hit -> true);
         if (contexts.size() != 1) return new Match(null, Problem.CONTEXT_NOT_UNIQUE);
         return unique(hits.stream().filter(contexts.getFirst()::contains).toList());
     }
@@ -48,7 +57,41 @@ final class QuoteLocator {
     }
 
     List<Hit> find(String quote) {
+        return findWithin(quote, hit -> true);
+    }
+
+    List<Hit> findWithin(String quote, Predicate<Hit> inScope) {
+        return find(quote, true, inScope);
+    }
+
+    private List<Hit> find(String quote, boolean allowPunctuationFallback, Predicate<Hit> inScope) {
         var needle = normalize(quote).text();
+        var hits = findNormalized(needle, inScope);
+        if (!allowPunctuationFallback || !hits.isEmpty()) return hits;
+        String trimmed = trimPunctuation(needle);
+        return trimmed.equals(needle) ? hits : findNormalized(trimmed, inScope);
+    }
+
+    private static String trimPunctuation(String needle) {
+        int start = 0;
+        int end = needle.length();
+        while (start < end && edgePunctuation(needle.charAt(start))
+                && !(needle.charAt(start) == '.' && start + 1 < end && Character.isDigit(needle.charAt(start + 1)))) start++;
+        while (end > start && edgePunctuation(needle.charAt(end - 1))) end--;
+        return needle.substring(start, end);
+    }
+
+    private static boolean edgePunctuation(char symbol) {
+        return switch (Character.getType(symbol)) {
+            case Character.START_PUNCTUATION, Character.END_PUNCTUATION,
+                 Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION -> true;
+            // Keep punctuation that conveys a numeric sign, rate, or date separator.
+            case Character.OTHER_PUNCTUATION -> symbol != '%' && symbol != '/';
+            default -> false;
+        };
+    }
+
+    private List<Hit> findNormalized(String needle, Predicate<Hit> inScope) {
         if (needle.isEmpty()) return List.of();
         var hits = new ArrayList<Hit>();
         for (int index = text.text().indexOf(needle); index >= 0;
@@ -62,7 +105,7 @@ final class QuoteLocator {
             var hit = new Hit(first.start(), last.end());
             // Whitespace or compatibility punctuation can also separate digits of the same number.
             if (!D01CourtExcerpts.cutsDigits(source, hit.start(), hit.end() - hit.start())
-                    && !D01CourtExcerpts.cutsDigits(text.text(), index, needle.length())) hits.add(hit);
+                    && !D01CourtExcerpts.cutsDigits(text.text(), index, needle.length()) && inScope.test(hit)) hits.add(hit);
         }
         return hits;
     }

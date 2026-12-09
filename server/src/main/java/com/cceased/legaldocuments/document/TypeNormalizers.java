@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 /** Converts a whole cited value to the existing D01 form representation. */
 final class TypeNormalizers {
     private static final String DIGITS = "零壹贰叁肆伍陆柒捌玖";
+    private static final String LOWER_DIGITS = "〇一二三四五六七八九";
     private static final String SECTION = "[" + DIGITS + "拾佰仟]+";
     private static final Pattern AMOUNT = Pattern.compile(
             "^(?:(?:人民币|¥)\\s*)?([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.([0-9]{1,6}))?\\s*(万)?\\s*元?$");
@@ -18,9 +19,13 @@ final class TypeNormalizers {
             + ")万)?(?<units>" + SECTION + ")?[元圆](?:[整正]|(?:(?<jiao>[壹贰叁肆伍陆柒捌玖])角)?"
             + "(?:零?(?<fen>[壹贰叁肆伍陆柒捌玖])分)?)$");
     private static final Pattern NUMERIC_DATE = Pattern.compile(
-            "^([0-9]{4})\\s*([.-])\\s*([0-9]{1,2})\\s*\\2\\s*([0-9]{1,2})$");
+            "^([0-9]{4})\\s*([./-])\\s*([0-9]{1,2})\\s*\\2\\s*([0-9]{1,2})$");
     private static final Pattern CHINESE_DATE = Pattern.compile(
-            "^([0-9]{4})\\s*年\\s*([0-9]{1,2})\\s*月\\s*([0-9]{1,2})\\s*日$");
+            "^([0-9]{4})\\s*年\\s*([0-9]{1,2})\\s*月\\s*([0-9]{1,2})\\s*[日号]$");
+    private static final String HAN_DATE_COMPONENT = "([0-9]{1,2}|[" + DIGITS + "拾]{1,3})";
+    private static final Pattern HAN_DATE = Pattern.compile(
+            "^([" + DIGITS + "]{4}|[0-9]{4})\\s*年\\s*" + HAN_DATE_COMPONENT + "\\s*月\\s*"
+            + HAN_DATE_COMPONENT + "\\s*[日号]$");
     private static final Pattern MONTH = Pattern.compile(
             "^([0-9]{4})\\s*(?:[-.]\\s*([0-9]{1,2})|年\\s*([0-9]{1,2})\\s*月)$");
 
@@ -37,8 +42,19 @@ final class TypeNormalizers {
         return formatAmount(value);
     }
 
-    static String uppercaseAmount(String raw) {
-        var match = UPPERCASE_AMOUNT.matcher(raw.replaceAll("(?U)\\s", ""));
+    static String additionalAmount(String raw) {
+        String text = numericText(raw);
+        return AMOUNT.matcher(text).matches() ? "" : uppercaseAmount(text);
+    }
+
+    private static String uppercaseAmount(String raw) {
+        String compact = raw.replaceAll("(?U)\\s", "");
+        var canonical = new StringBuilder(compact.length());
+        for (int i = 0; i < compact.length(); i++) {
+            char c = compact.charAt(i);
+            canonical.append(c >= '0' && c <= '9' ? DIGITS.charAt(c - '0') : canonicalNumeral(c));
+        }
+        var match = UPPERCASE_AMOUNT.matcher(canonical);
         if (!match.matches()) return "";
         String hundredMillions = match.group("hundredMillions");
         String tenThousands = match.group("tenThousands");
@@ -79,6 +95,7 @@ final class TypeNormalizers {
                     case '仟' -> 1_000;
                     default -> throw new IllegalArgumentException("Unsupported Chinese amount unit");
                 };
+                if (unit == 10 && digit == 0 && (index == 0 || (index == 1 && zero && afterHigherSection))) digit = 1;
                 if (digit == 0 || unit >= previousUnit || (zero && unit * 10 >= previousUnit)) return -1;
                 total += digit * unit;
                 previousUnit = unit;
@@ -98,14 +115,21 @@ final class TypeNormalizers {
     }
 
     static boolean cutsUppercaseAmount(String input, int start, int end, int next) {
+        return cutsChineseAmount(input, start, end, next);
+    }
+
+    static boolean cutsChineseAmount(String input, int start, int end, int next) {
         String digitsAndUnits = DIGITS + "拾佰仟万亿";
         int before = start - 1;
         while (before >= 0 && QuoteLocator.ignored(input.charAt(before))) before--;
-        if (before >= 0 && digitsAndUnits.indexOf(input.charAt(start)) >= 0
-                && digitsAndUnits.indexOf(input.charAt(before)) >= 0) return true;
+        if (before >= 0 && (Character.isDigit(input.charAt(start))
+                || digitsAndUnits.indexOf(canonicalNumeral(input.charAt(start))) >= 0)
+                && digitsAndUnits.indexOf(canonicalNumeral(input.charAt(before))) >= 0) return true;
         if (next >= input.length() || "元圆".indexOf(input.charAt(end - 1)) < 0) return false;
-        if (input.charAt(next) == '零') next++;
-        if (next >= input.length() || DIGITS.indexOf(input.charAt(next)) <= 0) return false;
+        if (canonicalNumeral(input.charAt(next)) == '零') {
+            do next++; while (next < input.length() && QuoteLocator.ignored(input.charAt(next)));
+        }
+        if (next >= input.length() || DIGITS.indexOf(canonicalNumeral(input.charAt(next))) <= 0) return false;
         do next++; while (next < input.length() && QuoteLocator.ignored(input.charAt(next)));
         return next < input.length() && "角分".indexOf(input.charAt(next)) >= 0;
     }
@@ -117,6 +141,16 @@ final class TypeNormalizers {
             if (numeric.matches()) return date(numeric.group(1), numeric.group(3), numeric.group(4));
             var chinese = CHINESE_DATE.matcher(text);
             if (chinese.matches()) return date(chinese.group(1), chinese.group(2), chinese.group(3));
+            var han = HAN_DATE.matcher(canonicalNumerals(text));
+            if (han.matches()) {
+                String year = han.group(1);
+                if (DIGITS.indexOf(year.charAt(0)) >= 0) {
+                    var digits = new StringBuilder(4);
+                    for (int i = 0; i < year.length(); i++) digits.append(DIGITS.indexOf(year.charAt(i)));
+                    year = digits.toString();
+                }
+                return LocalDate.of(Integer.parseInt(year), dateComponent(han.group(2)), dateComponent(han.group(3))).toString();
+            }
             var month = MONTH.matcher(text);
             if (partial && month.matches()) {
                 return YearMonth.of(Integer.parseInt(month.group(1)),
@@ -126,6 +160,36 @@ final class TypeNormalizers {
             return "";
         }
         return "";
+    }
+
+    static String additionalDate(String raw, boolean partial) {
+        String text = numericText(raw);
+        if ((text.contains("-") && NUMERIC_DATE.matcher(text).matches())
+                || (text.endsWith("日") && CHINESE_DATE.matcher(text).matches())
+                || (partial && !text.contains(".") && MONTH.matcher(text).matches())) return "";
+        return date(raw, partial);
+    }
+
+    private static int dateComponent(String value) {
+        return Character.isDigit(value.charAt(0)) ? Integer.parseInt(value) : section(value, false);
+    }
+
+    private static String canonicalNumerals(String text) {
+        var canonical = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) canonical.append(canonicalNumeral(text.charAt(i)));
+        return canonical.toString();
+    }
+
+    private static char canonicalNumeral(char c) {
+        int digit = LOWER_DIGITS.indexOf(c);
+        if (digit >= 0) return DIGITS.charAt(digit);
+        return switch (c) {
+            case '两' -> '贰';
+            case '十' -> '拾';
+            case '百' -> '佰';
+            case '千' -> '仟';
+            default -> c;
+        };
     }
 
     private static String date(String year, String month, String day) {

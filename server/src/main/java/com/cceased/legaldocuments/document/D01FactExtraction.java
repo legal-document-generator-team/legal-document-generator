@@ -65,7 +65,8 @@ final class D01FactExtraction {
             for (var batch : batches) {
                 var payload = sourcePayload(batch);
                 var extracted = exchange.request(CourtPhase.EXTRACT, payload, snapshot());
-                extractRejections.put(batch, recordFacts(requiredArray(extracted, "facts"), batch).rejected());
+                // Keep v1's first pass literal. Its existing audit handles lossy matches and repair.
+                extractRejections.put(batch, recordFacts(requiredArray(extracted, "facts"), batch, false).rejected());
             }
             var repair = new LinkedHashSet<Rejection>();
             for (var batch : batches) {
@@ -125,7 +126,7 @@ final class D01FactExtraction {
             payload.set("repairSegmentIds", JSON.valueToTree(rejected.stream().map(Rejection::segmentId).distinct().toList()));
         }
         var response = exchange.request(CourtPhase.AUDIT, payload, snapshot());
-        var checked = recordFacts(requiredArray(response, "facts"), targets);
+        var checked = recordFacts(requiredArray(response, "facts"), targets, true);
         var invalid = checked.rejected().stream().map(Rejection::segmentId).collect(Collectors.toSet());
         rejected.stream().filter(item -> !checked.repairs(item)).map(Rejection::segmentId).forEach(invalid::add);
         recordCoverage(requiredArray(response, "coverage"), targets, invalid);
@@ -158,7 +159,7 @@ final class D01FactExtraction {
         return payload;
     }
 
-    private CheckedFacts recordFacts(JsonNode output, List<String> targets) {
+    private CheckedFacts recordFacts(JsonNode output, List<String> targets, boolean audited) {
         var rejected = new LinkedHashSet<Rejection>();
         var accepted = new LinkedHashSet<Citation>();
         for (var item : output) {
@@ -171,7 +172,7 @@ final class D01FactExtraction {
             var evidence = new LinkedHashSet<Reference>();
             var issues = new LinkedHashSet<RejectionReason>();
             for (var reference : references) {
-                var verified = verify(reference);
+                var verified = verify(reference, audited);
                 if (verified.reference() != null) evidence.add(verified.reference());
                 else issues.add(verified.reason());
             }
@@ -201,12 +202,14 @@ final class D01FactExtraction {
         return new CheckedFacts(rejected, accepted);
     }
 
-    private Verification verify(JsonNode reference) {
+    private Verification verify(JsonNode reference, boolean audited) {
         var segment = segments.get(reference.path("segmentId").asString(""));
         String quote = reference.path("quote").asString("");
         if (segment == null) return new Verification(null, RejectionReason.NOT_FOUND);
         String text = segment.text();
-        var located = new QuoteLocator(text).locate(quote, reference.path("context").asString(""));
+        var locator = new QuoteLocator(text);
+        String context = reference.path("context").asString("");
+        var located = audited ? locator.locate(quote, context) : locator.locateStrict(quote, context);
         if (located.hit() == null) return new Verification(null,
                 located.problem() == QuoteLocator.Problem.NOT_FOUND ? RejectionReason.NOT_FOUND : RejectionReason.AMBIGUOUS);
         var hit = located.hit();

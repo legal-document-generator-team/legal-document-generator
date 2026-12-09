@@ -62,26 +62,24 @@ final class D01CourtExcerpts {
 
     private static String supplementaryTypeValue(CourtFieldType type, String quote) {
         return switch (type) {
-            case AMOUNT -> TypeNormalizers.uppercaseAmount(TypeNormalizers.numericText(quote));
-            case DATE, PARTIAL_DATE -> TypeNormalizers.numericText(quote).contains(".")
-                    ? TypeNormalizers.date(quote, type == CourtFieldType.PARTIAL_DATE) : "";
+            case AMOUNT -> TypeNormalizers.additionalAmount(quote);
+            case DATE, PARTIAL_DATE -> TypeNormalizers.additionalDate(quote, type == CourtFieldType.PARTIAL_DATE);
             default -> "";
         };
     }
 
     private static D01FactExtraction.Reference locate(QuoteLocator locator, List<D01FactExtraction.Reference> evidence,
                                                        String value, String input) {
-        D01FactExtraction.Reference located = null;
-        for (var hit : locator.find(value)) {
-            for (var reference : evidence) {
-                if (hit.start() < reference.startUtf16() || hit.end() > reference.endUtf16()) continue;
-                if (located != null) return null;
-                located = new D01FactExtraction.Reference(reference.segmentId(),
-                        input.substring(hit.start(), hit.end()), hit.start(), hit.end());
-                break;
-            }
-        }
-        return located;
+        var hits = locator.findWithin(value, hit -> evidence.stream().anyMatch(reference -> contains(reference, hit)));
+        if (hits.size() != 1) return null;
+        var hit = hits.getFirst();
+        var witness = evidence.stream().filter(reference -> contains(reference, hit)).findFirst().orElseThrow();
+        return new D01FactExtraction.Reference(witness.segmentId(), input.substring(hit.start(), hit.end()),
+                hit.start(), hit.end());
+    }
+
+    private static boolean contains(D01FactExtraction.Reference reference, QuoteLocator.Hit hit) {
+        return hit.start() >= reference.startUtf16() && hit.end() <= reference.endUtf16();
     }
 
     static JsonNode result(JsonNode output, String input, long revision, TemplateConfiguration config) {
@@ -157,7 +155,7 @@ final class D01CourtExcerpts {
                 yield cutsDigits(input, start, length) || (field.type() == CourtFieldType.AMOUNT
                         && ((Character.isDigit(input.charAt(end - 1)) && next < input.length()
                         && "万亿".indexOf(input.charAt(next)) >= 0)
-                        || TypeNormalizers.cutsUppercaseAmount(input, start, end, next)));
+                        || TypeNormalizers.cutsChineseAmount(input, start, end, next)));
             }
             default -> false;
         };
