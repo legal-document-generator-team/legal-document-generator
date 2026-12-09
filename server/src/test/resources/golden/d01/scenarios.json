@@ -48,28 +48,28 @@
       {"path":"signatures.0.date","value":"2026 年 12 月 7 日","factLabels":["签署日期"]}
     ],
     "expected": [
-      {"path":"parties.plaintiff.0.domicile","value":"示例市清和路 12 号","type":"A"},
-      {"path":"parties.defendant.0.domicile","value":"示例市安平路 28 号","type":"A"},
-      {"path":"facts.loan.agreedAmount","value":"30000","type":"A"},
-      {"path":"facts.loan.actualAmount","value":"30000","type":"A"},
-      {"path":"facts.repayment.principalPaid","value":"5000","type":"A"},
-      {"path":"claims.principal.amount","value":"25000","type":"A"},
-      {"path":"facts.term.endDate","value":"2026-06-30","type":"A"},
-      {"path":"signatures.0.date","value":"2026-12-07","type":"A"},
-      {"path":"facts.evidenceList","value":"借条\n借款转账记录\n还款转账记录","type":"A"},
-      {"path":"facts.provision.date","value":"2026-01-10","type":"B"},
-      {"path":"parties.plaintiff.0.kind","value":"natural","type":"C"},
-      {"path":"parties.defendant.0.kind","value":"natural","type":"C"},
-      {"path":"facts.contract.lender","value":"虚构甲","type":"C"},
-      {"path":"facts.contract.borrower","value":"虚构乙","type":"C"},
-      {"path":"facts.term.isDue","value":"是","type":"D"},
-      {"path":"facts.overdue.exists","value":"是","type":"D"},
-      {"path":"claims.totalAmount","value":"25000.00","type":"D"},
-      {"path":"facts.repayment.interestPaid","value":"0","type":"D"},
-      {"path":"facts.term.startDate","value":"2026-01-10","type":"D"},
-      {"path":"facts.guarantee.signed","value":"CONFIRM_DEFAULT:否","type":"E"},
-      {"path":"claims.litigationCosts","value":"NOT_MENTIONED","type":"E"},
-      {"path":"mediation.willingness","value":"NOT_MENTIONED","type":"E"}
+      {"path":"parties.plaintiff.0.domicile","value":"示例市清和路 12 号","type":"A","status":"EXTRACTED"},
+      {"path":"parties.defendant.0.domicile","value":"示例市安平路 28 号","type":"A","status":"EXTRACTED"},
+      {"path":"facts.loan.agreedAmount","value":"30000","type":"A","status":"EXTRACTED"},
+      {"path":"facts.loan.actualAmount","value":"30000","type":"A","status":"EXTRACTED"},
+      {"path":"facts.repayment.principalPaid","value":"5000","type":"A","status":"EXTRACTED"},
+      {"path":"claims.principal.amount","value":"25000","type":"A","status":"EXTRACTED"},
+      {"path":"facts.term.endDate","value":"2026-06-30","type":"A","status":"EXTRACTED"},
+      {"path":"signatures.0.date","value":"2026-12-07","type":"A","status":"EXTRACTED"},
+      {"path":"facts.evidenceList","value":"借条\n借款转账记录\n还款转账记录","type":"A","status":"EXTRACTED"},
+      {"path":"facts.provision.date","value":"2026-01-10","type":"B","status":"DERIVED"},
+      {"path":"parties.plaintiff.0.kind","value":"natural","type":"C","status":"EXTRACTED"},
+      {"path":"parties.defendant.0.kind","value":"natural","type":"C","status":"EXTRACTED"},
+      {"path":"facts.contract.lender","value":"虚构甲","type":"C","status":"DERIVED"},
+      {"path":"facts.contract.borrower","value":"虚构乙","type":"C","status":"DERIVED"},
+      {"path":"facts.term.isDue","value":"是","type":"D","status":"DERIVED"},
+      {"path":"facts.overdue.exists","value":"是","type":"D","status":"DERIVED"},
+      {"path":"claims.totalAmount","value":"25000.00","type":"D","status":"DERIVED"},
+      {"path":"facts.repayment.interestPaid","value":"0","type":"D","status":"DERIVED"},
+      {"path":"facts.term.startDate","value":"2026-01-10","type":"D","status":"DERIVED"},
+      {"path":"facts.guarantee.signed","value":"CONFIRM_DEFAULT:否","type":"E","status":"DEFAULT"},
+      {"path":"claims.litigationCosts","value":"NOT_MENTIONED","type":"E","status":"ASK"},
+      {"path":"mediation.willingness","value":"NOT_MENTIONED","type":"E","status":"ASK"}
     ]
   },
   {
@@ -86,9 +86,9 @@
       {"path":"claims.principal.amount","value":"8,000元","factLabels":["本金诉请"]}
     ],
     "expected": [
-      {"path":"facts.provision.date","value":"2026-03-02","type":"A"},
-      {"path":"facts.loan.actualAmount","value":"8000","type":"A"},
-      {"path":"claims.principal.amount","value":"8000","type":"A"}
+      {"path":"facts.provision.date","value":"2026-03-02","type":"A","status":"EXTRACTED"},
+      {"path":"facts.loan.actualAmount","value":"8000","type":"A","status":"EXTRACTED"},
+      {"path":"claims.principal.amount","value":"8000","type":"A","status":"EXTRACTED"}
     ]
   },
   {
@@ -108,11 +108,11 @@
       {"path":"facts.loan.actualAmount","value":"12,000元","factLabels":["放款金额"]}
     ],
     "expected": [
-      {"path":"parties.defendant.0.name","value":"虚构己","type":"C"},
-      {"path":"parties.defendant.1.name","value":"虚构庚","type":"C"},
-      {"path":"parties.defendant.0.kind","value":"natural","type":"C"},
-      {"path":"parties.defendant.1.kind","value":"natural","type":"C"},
-      {"path":"facts.loan.actualAmount","value":"12000","type":"A"}
+      {"path":"parties.defendant.0.name","value":"虚构己","type":"C","status":"EXTRACTED"},
+      {"path":"parties.defendant.1.name","value":"虚构庚","type":"C","status":"EXTRACTED"},
+      {"path":"parties.defendant.0.kind","value":"natural","type":"C","status":"EXTRACTED"},
+      {"path":"parties.defendant.1.kind","value":"natural","type":"C","status":"EXTRACTED"},
+      {"path":"facts.loan.actualAmount","value":"12000","type":"A","status":"EXTRACTED"}
     ]
   },
   {
@@ -129,9 +129,9 @@
       {"path":"facts.loan.actualAmount","value":"人民币 3,000 元","factLabels":["放款金额"]}
     ],
     "expected": [
-      {"path":"facts.provision.date","value":"REQUIRED_MISSING","type":"B"},
-      {"path":"signatures.0.date","value":"REQUIRED_MISSING","type":"B"},
-      {"path":"facts.loan.actualAmount","value":"3000","type":"A"}
+      {"path":"facts.provision.date","value":"REQUIRED_MISSING","type":"B","status":"ASK"},
+      {"path":"signatures.0.date","value":"REQUIRED_MISSING","type":"B","status":"ASK"},
+      {"path":"facts.loan.actualAmount","value":"3000","type":"A","status":"EXTRACTED"}
     ]
   },
   {
@@ -144,7 +144,7 @@
       {"path":"facts.provision.date","value":"2026.1.10","factLabels":["放款日期"]}
     ],
     "expected": [
-      {"path":"facts.provision.date","value":"2026-01-10","type":"A"}
+      {"path":"facts.provision.date","value":"2026-01-10","type":"A","status":"EXTRACTED"}
     ]
   },
   {
@@ -157,7 +157,7 @@
       {"path":"facts.loan.actualAmount","value":"叁万元整","factLabels":["放款金额"]}
     ],
     "expected": [
-      {"path":"facts.loan.actualAmount","value":"30000","type":"A"}
+      {"path":"facts.loan.actualAmount","value":"30000","type":"A","status":"EXTRACTED"}
     ]
   }
 ]

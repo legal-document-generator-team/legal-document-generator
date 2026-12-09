@@ -24,6 +24,7 @@ final class D01CourtExcerpts {
         var fields = D01CourtContent.extractionFields(config).stream()
                 .collect(Collectors.toMap(CourtField::path, field -> field));
         var candidates = new ArrayList<JsonNode>();
+        var quotes = new QuoteLocator(input);
         for (var item : mappings) {
             String path = item.path("path").asString("");
             var field = fields.get(ROW.matcher(path).replaceFirst(".*."));
@@ -37,16 +38,17 @@ final class D01CourtExcerpts {
                 suggested = selection(field, item.path("options"), located.quote());
                 if (suggested == null) continue;
             } else if (field.type() == CourtFieldType.TEXT && item.path("parts").isArray()) {
-                var parts = item.path("parts").valueStream().map(value -> locate(evidence, value.asString(""))).toList();
+                var parts = item.path("parts").valueStream()
+                        .map(value -> locate(quotes, evidence, value.asString(""), input)).toList();
                 if (parts.isEmpty() || parts.contains(null)) continue;
                 suggested = parts.stream().map(D01FactExtraction.Reference::quote).distinct()
                         .collect(Collectors.joining("\n"));
             } else {
-                located = locate(evidence, item.path("value").asString(""));
+                located = locate(quotes, evidence, item.path("value").asString(""), input);
                 if (located == null || cutsNumber(field, input, located.startUtf16(), located.quote().length())) {
                     continue;
                 }
-                suggested = "";
+                suggested = supplementaryTypeValue(field.type(), located.quote());
             }
             var candidate = JSON.createObjectNode().put("code", path).put("value", located.quote());
             candidate.set("factIds", JSON.valueToTree(ids));
@@ -58,19 +60,26 @@ final class D01CourtExcerpts {
         return candidates;
     }
 
-    private static D01FactExtraction.Reference locate(List<D01FactExtraction.Reference> evidence, String value) {
-        if (value.isBlank()) return null;
+    private static String supplementaryTypeValue(CourtFieldType type, String quote) {
+        return switch (type) {
+            case AMOUNT -> TypeNormalizers.uppercaseAmount(TypeNormalizers.numericText(quote));
+            case DATE, PARTIAL_DATE -> TypeNormalizers.numericText(quote).contains(".")
+                    ? TypeNormalizers.date(quote, type == CourtFieldType.PARTIAL_DATE) : "";
+            default -> "";
+        };
+    }
+
+    private static D01FactExtraction.Reference locate(QuoteLocator locator, List<D01FactExtraction.Reference> evidence,
+                                                       String value, String input) {
         D01FactExtraction.Reference located = null;
-        for (var reference : evidence) {
-            var hits = QuoteLocator.find(reference.quote(), value);
-            if (hits.isEmpty()) continue;
-            if (hits.size() > 1) return null;
-            var hit = hits.getFirst();
-            int start = reference.startUtf16() + hit.start();
-            int end = reference.startUtf16() + hit.end();
-            if (located != null && (located.startUtf16() != start || located.endUtf16() != end)) return null;
-            located = new D01FactExtraction.Reference(reference.segmentId(),
-                    reference.quote().substring(hit.start(), hit.end()), start, end);
+        for (var hit : locator.find(value)) {
+            for (var reference : evidence) {
+                if (hit.start() < reference.startUtf16() || hit.end() > reference.endUtf16()) continue;
+                if (located != null) return null;
+                located = new D01FactExtraction.Reference(reference.segmentId(),
+                        input.substring(hit.start(), hit.end()), hit.start(), hit.end());
+                break;
+            }
         }
         return located;
     }
@@ -146,8 +155,9 @@ final class D01CourtExcerpts {
                 int next = end;
                 while (next < input.length() && QuoteLocator.ignored(input.charAt(next))) next++;
                 yield cutsDigits(input, start, length) || (field.type() == CourtFieldType.AMOUNT
-                        && Character.isDigit(input.charAt(end - 1)) && next < input.length()
-                        && "万亿".indexOf(input.charAt(next)) >= 0);
+                        && ((Character.isDigit(input.charAt(end - 1)) && next < input.length()
+                        && "万亿".indexOf(input.charAt(next)) >= 0)
+                        || TypeNormalizers.cutsUppercaseAmount(input, start, end, next)));
             }
             default -> false;
         };

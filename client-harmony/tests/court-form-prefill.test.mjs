@@ -28,6 +28,20 @@ function quoted(text, code, value) {
   return { code, value, source: { kind: 'INPUT', startUtf16, endUtf16: startUtf16 + value.length } };
 }
 
+test('uses a typed normalization from the server only for a verified source excerpt', () => {
+  const text = '📄本金叁万元整，计算日为２０２６．１．１０。原约定4万元。';
+  const candidates = [
+    { ...quoted(text, 'claims.principal.amount', '叁万元整'), suggestedValue: '30000' },
+    { ...quoted(text, 'claims.principal.asOfDate', '２０２６．１．１０'), suggestedValue: '2026-01-10' },
+    { ...quoted(text, 'facts.loan.agreedAmount', '4万元'), suggestedValue: '50000' },
+  ];
+  const review = courtPrefill(fields, [], text, candidates);
+  assert.deepEqual(review.map(({value}) => value), ['30000', '2026-01-10', '40000']);
+  assert.match(review[0].context, /叁万元整/);
+  assert.equal(courtPrefill(fields, [], text, [{ ...candidates[0], value: '伍万元整' }]).length, 0);
+  assert.equal(courtPrefill(fields, [], text, [{ ...candidates[0], suggestedValue: '三万元' }])[0].canApply, false);
+});
+
 test('shows required and optional questions and applies a default only after explicit selection', () => {
   const guarantee = { path: 'facts.guarantee.signed', label: '是否签订保证合同', type: 'CHOICE',
     required: false, options: ['是', '否'] };

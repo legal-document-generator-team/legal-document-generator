@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -30,36 +29,34 @@ class D01GoldenScenarioTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final List<String> TYPES = List.of("A", "B", "C", "D", "E");
     private static final TemplateConfiguration TEMPLATE = template();
-    private static final Map<Noise, String> REPORT = new ConcurrentHashMap<>();
+    private static final Map<D01GoldenNoise, String> REPORT = new ConcurrentHashMap<>();
+    private static final Map<D01GoldenNoise, List<String>> FOUNDATION_REPORT = new ConcurrentHashMap<>();
     private static JsonNode scenarios;
+    private static List<JsonNode> foundation;
 
-    private enum Noise {
-        NONE, NO_SPACES, FULLWIDTH_DIGITS, FULLWIDTH_COMMAS, EXTRA_PUNCTUATION;
-
-        String apply(String value) {
-            return switch (this) {
-                case NONE -> value;
-                case NO_SPACES -> value.replaceAll("\\s", "");
-                case FULLWIDTH_DIGITS -> value.chars().collect(StringBuilder::new,
-                        (out, code) -> out.append((char) (code >= '0' && code <= '9' ? '０' + code - '0' : code)),
-                        StringBuilder::append).toString();
-                case FULLWIDTH_COMMAS -> value.replace(',', '，');
-                case EXTRA_PUNCTUATION -> "【" + value + "】";
-            };
-        }
+    private record Observed(String status, String value) {
+        boolean filled() { return status.equals("EXTRACTED") || status.equals("DERIVED"); }
     }
+    private record Run(D01FactExtraction.Outcome outcome, List<CourtPhase> phases, Set<String> repairs) {}
 
     @BeforeAll
     static void loadFixtures() throws IOException {
-        try (var input = D01GoldenScenarioTest.class.getResourceAsStream("/golden/d01/scenarios.json")) {
+        scenarios = fixtures("scenarios.json");
+        foundation = new ArrayList<>(scenarios.valueStream().toList());
+        fixtures("foundation.json").forEach(foundation::add);
+    }
+
+    private static JsonNode fixtures(String name) throws IOException {
+        try (var input = D01GoldenScenarioTest.class.getResourceAsStream("/golden/d01/" + name)) {
             assertNotNull(input);
-            scenarios = JSON.readTree(input);
+            return JSON.readTree(input);
         }
     }
 
     @ParameterizedTest
-    @EnumSource(Noise.class)
-    void measuresFieldRecallWithNoisyModelResponses(Noise noise) {
+    @EnumSource(value = D01GoldenNoise.class, names = {"NONE", "NO_SPACES", "FULLWIDTH_DIGITS",
+            "FULLWIDTH_COMMAS", "EXTRA_PUNCTUATION"})
+    void measuresFieldRecallWithNoisyModelResponses(D01GoldenNoise noise) {
         var hits = new LinkedHashMap<String, Integer>();
         var totals = new LinkedHashMap<String, Integer>();
         for (var fixture : scenarios) {
@@ -82,37 +79,153 @@ class D01GoldenScenarioTest {
         REPORT.put(noise, row.toString());
     }
 
+    @ParameterizedTest
+    @EnumSource(D01GoldenNoise.class)
+    void reportsV1FoundationWithoutQualityThresholds(D01GoldenNoise noise) {
+        assertTrue(foundation.size() >= 20);
+        assertEquals(foundation.size(), foundation.stream().map(item -> item.path("id").asString()).distinct().count());
+        var rows = new ArrayList<String>();
+        var scores = new LinkedHashMap<String, Score>();
+        TYPES.forEach(type -> scores.put(type, new Score()));
+        int calls = 0;
+        int incomplete = 0;
+        int rejectedFabrications = 0;
+        for (var fixture : foundation) {
+            var run = run(fixture, noise);
+            calls += run.phases().size();
+            if (!run.outcome().result().path("complete").asBoolean()) incomplete++;
+            if (run.repairs().contains("编造的诉讼费请求")) rejectedFabrications++;
+            var actual = observations(fixture.path("source").asString(), run.outcome().result());
+            var paths = new LinkedHashSet<String>();
+            for (var expected : fixture.path("expected")) {
+                String path = expected.path("path").asString();
+                String type = expected.path("type").asString();
+                String status = expected.path("status").asString();
+                assertTrue(paths.add(path), path);
+                assertTrue(scores.containsKey(type), type);
+                assertTrue(Set.of("EXTRACTED", "DERIVED", "DEFAULT", "ASK", "CONFLICT",
+                        "NOT_APPLICABLE").contains(status), path + ": " + status);
+                scores.get(type).record(new Observed(status, expected.path("value").asString()), actual.get(path));
+            }
+        }
+        rows.add("| %s | %d | %d | %d | %d |".formatted(noise, foundation.size(), calls, incomplete, rejectedFabrications));
+        for (var score : scores.entrySet()) rows.add(score.getValue().row(noise, score.getKey()));
+        FOUNDATION_REPORT.put(noise, rows);
+    }
+
+    private static final class Score {
+        int fields;
+        int matched;
+        int filled;
+        int correctFilled;
+        int shouldBeEmpty;
+        int hallucinations;
+        int silent;
+
+        void record(Observed expected, Observed actual) {
+            fields++;
+            boolean correct = expected.equals(actual);
+            if (correct) matched++;
+            boolean empty = expected.status().equals("ASK") || expected.status().equals("NOT_APPLICABLE");
+            if (empty) shouldBeEmpty++;
+            if (actual == null) {
+                silent++;
+            } else if (actual.filled()) {
+                filled++;
+                if (correct) correctFilled++;
+                if (empty) hallucinations++;
+            }
+        }
+
+        String row(D01GoldenNoise noise, String type) {
+            return "| %s | %s | %d/%d | %d/%d | %d/%d | %d |".formatted(noise, type,
+                    matched, fields, correctFilled, filled, hallucinations, shouldBeEmpty, silent);
+        }
+    }
+
     @AfterAll
     static void printRecall() {
         System.out.println("D01 golden fixtures (model substitute; matching fields / annotated fields)");
         System.out.println("| Noise | A | B | C | D | E |");
         System.out.println("| --- | ---: | ---: | ---: | ---: | ---: |");
-        for (var noise : Noise.values()) {
+        for (var noise : D01GoldenNoise.values()) {
             if (REPORT.containsKey(noise)) System.out.println(REPORT.get(noise));
         }
+        System.out.println("D01 v1 foundation (model substitute)");
+        System.out.println("| Noise | Scenarios | Model calls | Incomplete | Fabrications reported |");
+        System.out.println("| --- | ---: | ---: | ---: | ---: |");
+        FOUNDATION_REPORT.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> System.out.println(entry.getValue().getFirst()));
+        System.out.println("| Noise | Type | State recall | Fill precision | Hallucination rate | Silent losses |");
+        System.out.println("| --- | --- | ---: | ---: | ---: | ---: |");
+        FOUNDATION_REPORT.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> entry.getValue().stream().skip(1).forEach(System.out::println));
     }
 
     @Test
-    @Disabled("已知缺口：金额解析不支持大写中文金额")
     void uppercaseYuan() {
         assertExpected("unsupported-uppercase-amount");
+        assertSuggestion("unsupported-uppercase-amount", "叁万元整", "30000");
     }
 
     @Test
-    @Disabled("已知缺口：日期解析不支持点分日期")
     void dottedDate() {
         assertExpected("unsupported-dotted-date");
+        assertSuggestion("unsupported-dotted-date", "2026.1.10", "2026-01-10");
     }
 
     private static void assertExpected(String id) {
         var fixture = scenarios.valueStream().filter(item -> id.equals(item.path("id").asString())).findFirst().orElseThrow();
-        var actual = review(fixture, Noise.NONE);
+        var actual = review(fixture, D01GoldenNoise.NONE);
         for (var expected : fixture.path("expected")) {
             assertEquals(expected.path("value").asString(), actual.get(expected.path("path").asString()));
         }
     }
 
-    private static Map<String, String> review(JsonNode fixture, Noise noise) {
+    private static void assertSuggestion(String id, String original, String normalized) {
+        var fixture = scenarios.valueStream().filter(item -> id.equals(item.path("id").asString()))
+                .findFirst().orElseThrow();
+        var result = run(fixture, D01GoldenNoise.NONE).outcome().result();
+        var item = result.path("courtPrefillElements").path(0);
+        assertEquals(original, item.path("value").asString());
+        assertEquals(normalized, item.path("suggestedValue").asString());
+        assertOriginal(fixture.path("source").asString(), original, item.path("source"));
+    }
+
+    @Test
+    void eachPartMustBeLocatedWithinALinkedCitation() {
+        var fixture = foundation.stream().filter(item -> item.path("id").asString().equals("multiple-evidence-mentions"))
+                .findFirst().orElseThrow();
+        String source = fixture.path("source").asString();
+        var result = run(fixture, D01GoldenNoise.NONE).outcome().result();
+        var candidate = result.path("courtPrefillElements").path(0);
+        assertEquals("借条\n借款记录\n还款记录", candidate.path("suggestedValue").asString());
+        assertEquals(source.indexOf("证据包括"), candidate.path("source").path("startUtf16").asInt());
+        assertOriginal(source, "证据包括借条、借款记录和还款记录", candidate.path("source"));
+
+        var invalid = (ObjectNode) fixture.deepCopy();
+        invalid.put("source", source + "其他说明包括签署日期。");
+        ((ObjectNode) invalid.path("mappings").path(0)).putArray("parts").add("借条").add("签署日期");
+        var rejected = run(invalid, D01GoldenNoise.NONE).outcome();
+        assertTrue(rejected.result().path("courtPrefillElements").isEmpty());
+    }
+
+    private static Map<String, String> review(JsonNode fixture, D01GoldenNoise noise) {
+        String source = fixture.path("source").asString();
+        var run = run(fixture, noise);
+        var result = run.outcome();
+        assertNull(result.failure(), fixture.path("id").asString());
+        assertTrue(result.result().path("complete").asBoolean());
+        assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.MAP), run.phases());
+        if (noise == D01GoldenNoise.EXTRA_PUNCTUATION) assertFalse(run.repairs().isEmpty());
+        else assertTrue(run.repairs().isEmpty());
+        assertEquals(fixture.path("facts").size(), result.result().path("sourceFacts").size());
+        var values = new LinkedHashMap<String, String>();
+        observations(source, result.result()).forEach((path, observation) -> values.put(path, observation.value()));
+        return values;
+    }
+
+    private static Run run(JsonNode fixture, D01GoldenNoise noise) {
         String source = fixture.path("source").asString();
         var phases = new ArrayList<CourtPhase>();
         var repairs = new LinkedHashSet<String>();
@@ -125,7 +238,7 @@ class D01GoldenScenarioTest {
                     var rejected = new LinkedHashSet<String>();
                     input.path("rejected").forEach(item -> rejected.add(item.path("label").asString()));
                     repairs.addAll(rejected);
-                    var output = facts(fixture, input, Noise.NONE, rejected);
+                    var output = facts(fixture, input, D01GoldenNoise.NONE, rejected);
                     var covered = new LinkedHashSet<String>();
                     for (var list : List.of(input.path("facts"), output.path("facts"))) {
                         for (var fact : list) fact.path("evidence").forEach(ref -> covered.add(ref.path("segmentId").asString()));
@@ -140,37 +253,39 @@ class D01GoldenScenarioTest {
                 case MAP -> mappings(fixture, input, noise);
             };
         });
-        assertNull(result.failure(), fixture.path("id").asString());
-        assertTrue(result.result().path("complete").asBoolean());
-        assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.MAP), phases);
-        if (noise == Noise.EXTRA_PUNCTUATION) assertFalse(repairs.isEmpty());
-        else assertTrue(repairs.isEmpty());
-        var seenFacts = result.result().path("sourceFacts");
-        assertEquals(fixture.path("facts").size(), seenFacts.size());
+        return new Run(result, phases, repairs);
+    }
+
+    private static Map<String, Observed> observations(String source, JsonNode result) {
+        var seenFacts = result.path("sourceFacts");
         for (var fact : seenFacts) {
             for (var ref : fact.path("evidence")) assertOriginal(source, ref.path("quote").asString(), ref);
         }
-        var values = new LinkedHashMap<String, String>();
+        var values = new LinkedHashMap<String, Observed>();
         var fields = D01Derivations.fields(TEMPLATE);
         for (String list : List.of("elements", "courtPrefillElements")) {
-            for (var candidate : result.result().path(list)) {
+            for (var candidate : result.path(list)) {
                 String path = candidate.path("code").asString();
                 assertOriginal(source, candidate.path("value").asString(), candidate.path("source"));
                 var value = D01CourtContent.candidateValue(fields.get(path.replaceFirst("\\.[0-9]+\\.", ".*.")), candidate);
-                if (value != null) values.put(path, value.isNumber() ? value.decimalValue().toPlainString() : value.asString());
+                if (value != null) values.put(path, new Observed("EXTRACTED",
+                        value.isNumber() ? value.decimalValue().toPlainString() : value.asString()));
             }
         }
-        for (var item : result.result().path("derivedElements")) {
-            values.put(item.path("code").asString(), item.path("value").asString());
+        for (var item : result.path("derivedElements")) {
+            values.put(item.path("code").asString(), new Observed("DERIVED", item.path("value").asString()));
         }
-        for (var item : result.result().path("gaps")) {
-            values.putIfAbsent(item.path("path").asString(), item.path("reason").asString()
-                    + (item.has("defaultValue") ? ":" + item.path("defaultValue").asString() : ""));
+        for (var item : result.path("gaps")) {
+            String reason = item.path("reason").asString();
+            var observation = item.has("defaultValue")
+                    ? new Observed("DEFAULT", reason + ":" + item.path("defaultValue").asString())
+                    : new Observed("ASK", reason);
+            values.putIfAbsent(item.path("path").asString(), observation);
         }
         return values;
     }
 
-    private static ObjectNode facts(JsonNode fixture, ObjectNode input, Noise noise, Set<String> repair) {
+    private static ObjectNode facts(JsonNode fixture, ObjectNode input, D01GoldenNoise noise, Set<String> repair) {
         boolean audit = input.has("facts");
         var response = JSON.createObjectNode();
         var facts = response.putArray("facts");
@@ -182,13 +297,18 @@ class D01GoldenScenarioTest {
             var segments = input.path("segments").valueStream().filter(segment ->
                     segment.path("text").asString().contains(anchor)).toList();
             assertEquals(1, segments.size(), label);
-            facts.addObject().put("label", label).putArray("evidence").addObject()
-                    .put("segmentId", segments.getFirst().path("id").asString()).put("quote", noise.apply(quote));
+            var reference = facts.addObject().put("label", label).putArray("evidence").addObject()
+                    .put("segmentId", segments.getFirst().path("id").asString()).put("quote", noise.text(quote));
+            if (item.has("context")) reference.put("context", noise.text(anchor));
+        }
+        if (!audit && noise == D01GoldenNoise.FABRICATED_QUOTE && fixture.path("fabricateLitigationCosts").asBoolean()) {
+            facts.addObject().put("label", "编造的诉讼费请求").putArray("evidence").addObject()
+                    .put("segmentId", input.path("targetSegmentIds").path(0).asString()).put("quote", "请求对方承担诉讼费");
         }
         return response;
     }
 
-    private static ObjectNode mappings(JsonNode fixture, ObjectNode input, Noise noise) {
+    private static ObjectNode mappings(JsonNode fixture, ObjectNode input, D01GoldenNoise noise) {
         var ids = new LinkedHashMap<String, String>();
         input.path("facts").forEach(item -> ids.put(item.path("label").asString(), item.path("id").asString()));
         var response = JSON.createObjectNode();
@@ -201,12 +321,20 @@ class D01GoldenScenarioTest {
                 assertNotNull(id, label.asString());
                 factIds.add(id);
             }
-            if (item.has("value")) mapping.put("value", noise.apply(item.path("value").asString()));
-            if (item.has("options")) mapping.set("options", item.path("options"));
+            if (item.has("value")) mapping.put("value", noise.text(item.path("value").asString()));
+            if (noise == D01GoldenNoise.OPTION_ALIAS && item.has("optionAlias")) {
+                mapping.putArray("options").add(item.path("optionAlias").asString());
+            } else if (item.has("options")) mapping.set("options", item.path("options"));
             if (item.has("parts")) {
                 var parts = mapping.putArray("parts");
-                item.path("parts").forEach(part -> parts.add(noise.apply(part.asString())));
+                item.path("parts").forEach(part -> parts.add(noise.text(part.asString())));
             }
+        }
+        String fabricatedId = ids.get("编造的诉讼费请求");
+        if (fabricatedId != null) {
+            var fabricated = mappings.addObject().put("path", "claims.litigationCosts");
+            fabricated.putArray("factIds").add(fabricatedId);
+            fabricated.putArray("options").add("是");
         }
         return response;
     }
@@ -225,7 +353,8 @@ class D01GoldenScenarioTest {
                 field("parties.defendant.*.kind", CHOICE, "natural", "organization"),
                 field("facts.contract.lender", TEXT), field("facts.contract.borrower", TEXT),
                 field("facts.loan.agreedAmount", AMOUNT), field("facts.loan.actualAmount", AMOUNT),
-                field("facts.provision.date", DATE), field("facts.term.startDate", DATE), field("facts.term.endDate", DATE),
+                field("facts.provision.date", DATE), field("facts.provision.method", CHOICE, "现金", "转账", "其他"),
+                field("facts.term.startDate", DATE), field("facts.term.endDate", DATE),
                 field("facts.term.isDue", CHOICE, "是", "否"), field("facts.overdue.exists", CHOICE, "是", "否"),
                 field("facts.interest.hasAgreedRate", CHOICE, "有约定利率", "无约定利率"),
                 field("facts.repayment.principalPaid", AMOUNT), field("facts.repayment.interestPaid", AMOUNT),

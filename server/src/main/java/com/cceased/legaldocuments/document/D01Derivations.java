@@ -98,7 +98,7 @@ final class D01Derivations {
     }
 
     private List<ObjectNode> derive() {
-        var loanDate = grounded(DATE_OF_LOAN, raw -> D01CourtContent.quotedDate(raw, false));
+        var loanDate = grounded(DATE_OF_LOAN, raw -> TypeNormalizers.date(raw, false));
         if (loanDate != null) {
             var sameDay = grounded(SAME_DAY_PAYMENT, raw -> "借款当天");
             var provision = mapped.get(PROVISION_DATE);
@@ -133,7 +133,7 @@ final class D01Derivations {
         if (!mappedPaths.contains("facts.term.isDue")) {
             add("facts.term.isDue", choice(due), "DEADLINE_BEFORE_AS_OF", ids(end, asOf), asOf.text(), false);
         }
-        var balance = grounded(BALANCE, D01CourtContent::quotedAmount);
+        var balance = grounded(BALANCE, TypeNormalizers::amount);
         if (balance != null && !mappedPaths.contains("facts.overdue.exists")) {
             add("facts.overdue.exists", choice(due && new BigDecimal(balance.text()).signum() > 0),
                     "PAST_DEADLINE_WITH_BALANCE", ids(end, asOf, balance), asOf.text(), false);
