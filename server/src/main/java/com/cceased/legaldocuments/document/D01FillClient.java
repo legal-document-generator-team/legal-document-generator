@@ -21,6 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Isolated, bounded FILL protocol. The exchange is supplied by the caller. */
 final class D01FillClient {
+    static final int MAX_CALLS = D01FieldSpec.Group.values().length + 1;
     private static final String LAW_BASIS = "facts.basis.law";
     private static final int MAX_OUTPUT_CHARS = 1_048_576;
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -69,6 +70,18 @@ final class D01FillClient {
                    List<Entity> unusedEntities, Map<String, List<String>> reasons, boolean repair, Duration timeout) {
         String instructions() { return INSTRUCTIONS; }
         JsonNode responseSchema() { return RESPONSE_SCHEMA.deepCopy(); }
+
+        tools.jackson.databind.node.ObjectNode payload() {
+            var input = JSON.createObjectNode().put("source", source).put("templateDigest", templateDigest)
+                    .put("repair", repair);
+            if (group != null) input.put("group", group.name());
+            input.set("fields", JSON.valueToTree(fields));
+            if (repair) {
+                input.set("unusedEntities", JSON.valueToTree(unusedEntities));
+                input.set("reasons", JSON.valueToTree(reasons));
+            }
+            return input;
+        }
         @Override public String toString() { return "D01FillRequest[group=" + group + ", repair=" + repair + "]"; }
     }
     record Batch(List<Item> items, List<Issue> issues, List<Item> competing) {

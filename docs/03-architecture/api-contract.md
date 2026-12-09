@@ -49,19 +49,25 @@
 - `GET .../court-form-source` 在生成来源关联的法院草稿指定版本上读取旧版核对资料，需新旧两份文书当前的 `VIEW`。200 返回旧版 `versionId`、`versionNo` 及冻结正文 `body`。不存在关联或可见性不足时返回 404。旧文仅存来源关联，法院出件使用新文书自己的同版审核结果。
 
 
-#### D01 V3 账本影响评估（待契约负责人确认）
+#### D01 V3 账本契约（已定稿 v1，draft，开关默认关闭）
 
-V3-5 的独立实现只在显式启用的测试入口生成账本。当前 HTTP 响应、任务持久化、修订号校验和鸿蒙读写路径均按现行契约执行。以下字段仅供接入前评审。
+定稿依据为项目负责人 2026-12-09 的指示，未经契约负责人评审。任何非测试环境开启开关之前，若字段还有变动须重新确认。三项新属性只在启用的 v3 法院版提取成功时返回。
 
-| 拟增加的可选结果属性 | 评估中的内容与兼容行为 |
+| 已定稿 v1 的可选结果属性 | 结构与兼容行为 |
 | --- | --- |
 | `result.ledger` | 按绑定模板的具体字段路径记录唯一终态 `EXTRACTED`、`DERIVED`、`DEFAULT`、`ASK`、`CONFLICT` 或 `NOT_APPLICABLE`。适用行受模板和既有行上限控制，系统 ID 与引用结构由应用保留。证据应复用 `sourceFacts` 的事实编号，派生另存规则名、字段依赖和适用时点。未确认的派生和默认继续要求点选。 |
 | `result.unusedEntities` | 日期、金额、币种、利率的值级去重结果以及真实原文区间。重复提及共用同一实体标识。冲突中的实体保留各自引用，用户核对前无自动填写值。 |
 | `result.rejections` | 受控字段路径或组标识和拒绝原因码。日志只允许原因码计数。异常响应继续使用现有 `failureCode` 和状态，避免把原文或模型候选串入错误日志。 |
 
-旧端读取 `elements`、`courtPrefillElements`、`sourceFacts`、`coverage`、`derivedElements`、`gaps` 等已知属性。兼容路径需继续投影现有数组，`derivedElements[].basedOn` 必须能在返回的 `sourceFacts` 中解析，`gaps` 沿用现有原因码。新字段缺失的历史结果沿用旧数组。冲突状态在旧端的提示方式需由契约负责人确认。
+旧端读取 `elements`、`courtPrefillElements`、`sourceFacts`、`coverage`、`derivedElements`、`gaps` 等已知属性。兼容路径需继续投影现有数组，`derivedElements[].basedOn` 必须能在返回的 `sourceFacts` 中解析，`gaps` 沿用现有原因码。新字段缺失的历史结果沿用旧数组。关闭开关或使用 v1 响应模式时，读取曾由 v3 生成的任务也只展示现行字段，数据库原记录保持可读。旧端仍可通过现有缺项与候选数组核对，冲突值不进入可采用候选。
 
-`AI_TASK.result_json` 当前使用 MySQL 原生 JSON。v3 规格包含 80 个固定路径和 68 个重复项路径。按每组最多 25 行估算，账本最多 1,780 个具体路径，引用和实体提及随输入长度增长。如果在响应中同时内联 `sourceFacts`、账本引文和实体原文，最坏情况会重复保存同一案情。评审时需决定引用复用、序列化字节上限、超限降级方式，并在获准的 MySQL 与鸿蒙测试环境验证最坏情况。当前没有引入数据库迁移或应用层容量阈值。
+`ledger` 对象包含 `schemaVersion`、`templateVersion`、`templateDigest`、`asOfDate`、`summary` 及 `entries`。`schemaVersion` 固定为数字 1，`templateVersion` 固定为 `v3`，`asOfDate` 为 ISO 日期或 null。`summary` 分别统计 `extracted`、`derived`、`defaultPending`、`needsInput` 和 `conflict`，不适用字段不计入这五类。
+
+每条 `entries` 记录包含 `path`、`state`、`value`、`needsConfirmation`、`evidence`、`basedOnFacts`、`basedOnPaths`、`rule`、`askKey`、`reasonCode` 和 `candidates`。存在冲突时 `candidates` 为不同的已核验候选值数组，对应证据仍在条目的 `evidence`。证据是由数字 `factId`、`start`、`end` 组成的对象，区间沿用原文 UTF-16 偏移。数字 ID 对应同一结果 `sourceFacts` 中的字符串 `F<编号>`，既有 `derivedElements[].basedOn` 继续使用这个字符串编号。`basedOnFacts` 是数字事实编号数组，`basedOnPaths` 是字段路径数组。`needsConfirmation` 仅对派生和默认建议为 true。`askKey` 指向对应 `gaps[].path`，仅对有兼容缺项条目的 `ASK` 填写。没有值、规则、追问键、原因或冲突候选时对应属性为 null，证据及依赖始终为数组。
+
+`unusedEntities` 的各项包含 `type`、`normalized` 和单个 `evidence`。金额可带由原文支持的 `currency`。`rejections` 的各项包含 `path`、`stage`、`reasonCode` 和 `repaired`。日志记录数量和受控原因码，原文与字段值只存在于获授权的任务结果内。
+
+`AI_TASK.result_json` 当前使用 MySQL 原生 JSON。v3 规格包含 80 个固定路径和 68 个重复项路径。按每组最多 25 行估算，账本最多 1,780 个具体路径，引用和实体提及随输入长度增长。如果在响应中同时内联 `sourceFacts`、账本引文和实体原文，最坏情况会重复保存同一案情。评审时需决定引用复用、序列化字节上限、超限降级方式，并在获准的 MySQL 与鸿蒙测试环境验证最坏情况。V3-6 将 1 MiB 作为 v3 结果 JSON 的 UTF-8 序列化上限。超出上限返回 `RESULT_VALIDATION_FAILED`，记录 `RESULT_TOO_LARGE` 原因码，不写入半成品。旧任务读取和 v1 链路沿用原行为。无需数据库迁移。
 
 ### 3.1 身份、模板与文书
 

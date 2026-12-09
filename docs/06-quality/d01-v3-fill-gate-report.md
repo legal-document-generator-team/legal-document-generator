@@ -1,4 +1,4 @@
-# D01 V3-2 至 V3-5 离线验证
+# D01 V3-2 至 V3-6 离线验证
 
 基线为 PR #89 合并后的主线 `38dd511`。关联 SPEC-03 / FR03 / AC03。生产任务入口、API 和数据库契约均沿用 v1。
 
@@ -82,3 +82,35 @@ v2 没有独立的利息诉请选择。该版 FILL 替身未提供「不主张�
 每案最多 6 次替身调用，每种模板每组 26 案共 156 次。逐条核对替身给出的候选均形成提取、派生或带原因的拒绝。拒绝只记录原因码计数。代码及评估停在 V3-5。真实模型、真实 MySQL、鸿蒙设备和部署环境未验证。 [契约影响评估](../03-architecture/api-contract.md#d01-v3-账本影响评估待契约负责人确认)
 
 最终离线验证运行 `mvn -o -B -ntp -f server/pom.xml verify`。使用隔离的既有法院模板测试副本及内存测试数据库，442 项通过，0 失败、0 跳过。Git 差异格式检查通过。
+
+## V3-6 任务层接入
+
+关联 SPEC-03 / FR03 / AC03。主线基线是 PR #91 的合并提交 `868ca9f`。定稿依据是项目负责人于 2026-12-09 提供的 ledger v1 结构。状态为已定稿 v1（draft，开关默认关闭），未经契约负责人评审。任何非测试环境开启前，字段有变动时需重新确认。 [API 契约](../03-architecture/api-contract.md#d01-v3-账本契约已定稿-v1draft开关默认关闭)
+
+### 开工核对与兼容基线
+
+- 实际编排位于 `D01ModelTasks`，既有法院版提取链路为 `D01FactExtraction`。V3-5 已有 `D01V3Completion`、`D01FillClient`、`D01V3Gate`、`D01V3Ledger` 和 `D01FieldSpec`，此前只有隔离入口的布尔开关。V3-6 新增任务级模板分流配置。已发布 v3 配置仍绑定原摘要，v2 及其他版本沿用 v1。
+- 既有失败码为 `INCOMPLETE_COVERAGE`、`RESULT_VALIDATION_FAILED`、`MODEL_TIMEOUT`、`OUTCOME_UNKNOWN`、`MODEL_RATE_LIMITED`、`MODEL_RESPONSE_TRUNCATED`、`PROVIDER_ERROR`、`PERMISSION_REVOKED`、`STALE_INPUT`、`REVIEWER_INELIGIBLE`。`TEMPLATE_DIGEST_MISMATCH` 从规格加载透传，`MODEL_BUDGET_EXHAUSTED` 作为 v3 额度失败码。受控失败状态不提交账本。
+- 原法院版 `result_json` 可为 SQL NULL。现行结果字段为 `sourceRevision`、`complete`、`elements`、`courtPrefillElements`、`sourceFacts`、`coverage`，运行期可有 `phase`，完成后按需附带 `derivedElements`、`gaps`。v3 同一份账本生成两类兼容数组，保留既有命名及 `basedOn` 字符串事实编号。新账本的数字证据引用对应同一结果中的 `F<编号>`。两类兼容数组的字段名无冲突。
+- v3 成功结果采用现有 JSON 列、上限 1 MiB（UTF-8 序列化后）。超限返回 `RESULT_VALIDATION_FAILED`，日志原因码为 `RESULT_TOO_LARGE`。历史结果兼容读取，无数据库迁移。切回 v1 时，新任务走原链路，读取已保存的 v3 提取结果时只在响应中隐去三个新键，保留存量数据。
+
+### 开关、回滚与模型调用上界
+
+| 配置 | 可见响应 | 模型调用上界 |
+| --- | --- | --- |
+| `D01_PIPELINE=v1`（默认） | v1 响应 | 既有 v1 上界 `2B + R + ceil(F/40)` |
+| `D01_PIPELINE=v3` | 仅已绑定的 v3 法院版提取返回 v3 账本 | 5 组 FILL 加 1 次修复，最多 6 次 |
+| `D01_PIPELINE=v3` 并启用 `D01_PIPELINE_COMPARE_V1=true` | 同一 v3 响应，旁路 v1 只统计差异 | 两条链路各最多 6 次，总计最多 12 次 |
+| `D01_PIPELINE=shadow` | v1 响应，旁路 v3 只统计差异 | 既有 v1 上界加最多 6 次 |
+
+其中 B 为案情分批数，R 为 0 或 1 次额外查漏，F 为 v1 验证事实数。`D01_PIPELINE_MAX_CALLS` 控制 v3 及有界的 v1 旁路，允许 0 至 6，默认 6。两种对照均在独立执行路径运行，旁路不写任务检查点或结果。回滚使用 `D01_PIPELINE=v1` 后重新加载服务配置。本任务未改变运行环境。
+
+现有 `D01_MODEL_BUDGET` 是按 deployment 累计的 `INT` 预留计数，数据库未设业务或费用上限。每次新增链路调用沿用该计数，在调用前事务内完成预留，并在 `2,147,483,647` 处拒绝后续增量。计数与原 v1 结果无耦合。验证覆盖了调用上限和计数达到边界时零模型调用。
+
+### 验证范围
+
+任务替身测试覆盖默认及显式 v1 的结果字节对比、v2 保持 v1、两种影子对照、三个新增键的回滚过滤、终态唯一、`needsConfirmation`、`askKey` 与兼容缺项、只含受控字段的拒绝记录、编造引文及修复、全空、无效输出、超预算、超时、摘要不匹配和历史 JSON 读取。
+
+v3 主评在同一份 26 条虚构案情上跑七种模型替身扰动，每组原文提取均为 46/46。每组单独统计 78 条默认待确认建议，静默丢失为 0。编造引文组记录 4 条拒绝，其余各组为 3 条。v2 仅做沿用 v1 的任务层对照，v4 未进入黄金评测。真实模型、真实 MySQL、鸿蒙设备和部署环境未实测。
+
+基线提交 PR #91 的完整离线测试为 442 项。本次最终运行 `mvn -o -B -ntp -f server/pom.xml verify`，采用既有公版模板的隔离测试副本与内存测试数据库。456 项通过，0 失败、0 跳过。Git 暂存差异格式检查通过。

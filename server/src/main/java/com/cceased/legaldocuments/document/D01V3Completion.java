@@ -152,7 +152,10 @@ final class D01V3Completion {
             if (covered.isEmpty()) unused.add(entity);
             else destinations.put(entity.key(), covered);
         }
-        return new D01V3Ledger(entries, labels, proofs, destinations, unused, rejections, validated.calls());
+        var events = new ArrayList<>(validated.events());
+        rejections.subList(events.size(), rejections.size()).forEach(rejection ->
+                events.add(new D01V3Gate.RejectionEvent(rejection, D01V3Gate.Stage.COMPLETION, false)));
+        return new D01V3Ledger(entries, labels, proofs, destinations, unused, events, validated.calls());
     }
 
     private Entry entry(String path, boolean applies, Map<String, Value> accepted, Map<String, ObjectNode> derivations,

@@ -132,17 +132,23 @@ final class D01Derivations {
         return List.copyOf(derived);
     }
 
+    static Answer asOf(Map<String, Answer> values, Set<String> mappedPaths, Set<String> conflicts) {
+        if (conflicts.contains(BALANCE_DATE)) return null;
+        var balanceDate = values.get(BALANCE_DATE);
+        if (balanceDate != null) return balanceDate;
+        if (mappedPaths.contains(BALANCE_DATE) || conflicts.stream().anyMatch(SIGNATURE_DATE.asMatchPredicate())) {
+            return null;
+        }
+        var signatures = values.entrySet().stream().filter(item -> SIGNATURE_DATE.matcher(item.getKey()).matches())
+                .map(Map.Entry::getValue).toList();
+        if (signatures.isEmpty() || signatures.stream().map(Answer::text).distinct().count() != 1) return null;
+        return new Answer(signatures.getFirst().value(), ids(signatures.toArray(Answer[]::new)));
+    }
+
     private void deriveMaturity() {
         var end = mapped.get(END_DATE);
-        var asOf = mapped.get(BALANCE_DATE);
-        if (asOf == null && !mappedPaths.contains(BALANCE_DATE)) {
-            var signatures = mapped.entrySet().stream().filter(item -> SIGNATURE_DATE.matcher(item.getKey()).matches())
-                    .map(Map.Entry::getValue).toList();
-            if (!signatures.isEmpty() && signatures.stream().map(Answer::text).distinct().count() == 1) {
-                asOf = new Answer(signatures.getFirst().value(), ids(signatures.toArray(Answer[]::new)));
-            }
-        }
-        if (end == null || asOf == null || (spec != null && conflicts.contains(BALANCE_DATE))) return;
+        var asOf = asOf(mapped, mappedPaths, conflicts);
+        if (end == null || asOf == null) return;
         boolean due = LocalDate.parse(end.text()).isBefore(LocalDate.parse(asOf.text()));
         if (!mappedPaths.contains("facts.term.isDue")) {
             add("facts.term.isDue", choice(due), "DEADLINE_BEFORE_AS_OF", ids(end, asOf), asOf.text(), false);

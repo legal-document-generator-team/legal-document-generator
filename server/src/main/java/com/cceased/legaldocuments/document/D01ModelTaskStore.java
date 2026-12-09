@@ -24,6 +24,11 @@ final class D01ModelTaskStore {
     record Task(UUID id, UUID documentId, UUID versionId, UUID actorId, UUID sessionId, UUID reviewerId,
                 UUID snapshotId, Kind kind, Status status, long sourceRevision, String input, String model,
                 String deployment, String digest, UUID attempt, boolean expired, String failure, JsonNode result) {
+        Task withResult(JsonNode value) {
+            return new Task(id, documentId, versionId, actorId, sessionId, reviewerId, snapshotId, kind, status,
+                    sourceRevision, input, model, deployment, digest, attempt, expired, failure, value);
+        }
+
         @Override public String toString() { return "Task[" + id + ", " + status + "]"; }
     }
 
@@ -82,6 +87,28 @@ final class D01ModelTaskStore {
                 """, deployment)) {
             if (statement.executeUpdate() == 0) throw new SQLException("Model attempt was not recorded");
         }
+    }
+
+    boolean recordBoundedAttempt(Connection connection, String deployment) throws SQLException {
+        try (var row = bind(connection, """
+                INSERT INTO D01_MODEL_BUDGET(deployment_id,reserved_calls) VALUES(?,0)
+                ON DUPLICATE KEY UPDATE reserved_calls=reserved_calls
+                """, deployment)) {
+            row.executeUpdate();
+        }
+        try (var increment = bind(connection, """
+                UPDATE D01_MODEL_BUDGET SET reserved_calls=reserved_calls+1
+                WHERE deployment_id=? AND reserved_calls < ?
+                """, deployment, Integer.MAX_VALUE)) {
+            return increment.executeUpdate() == 1;
+        }
+    }
+
+    void extendDeadline(Connection connection, Task task, int timeout) throws SQLException {
+        change(connection, """
+                UPDATE AI_TASK SET deadline_at=TIMESTAMPADD(SECOND,?,CURRENT_TIMESTAMP(6))
+                WHERE id=? AND status='RUNNING' AND attempt_token=?
+                """, timeout, task.id(), task.attempt());
     }
 
     void start(Connection connection, UUID id, UUID attempt, int timeout) throws SQLException {

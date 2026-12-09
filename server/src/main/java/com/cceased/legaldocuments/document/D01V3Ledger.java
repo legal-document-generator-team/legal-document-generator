@@ -3,6 +3,7 @@ package com.cceased.legaldocuments.document;
 import com.cceased.legaldocuments.document.D01FillClient.Reason;
 import com.cceased.legaldocuments.document.D01V3Gate.Evidence;
 import com.cceased.legaldocuments.document.D01V3Gate.Rejection;
+import com.cceased.legaldocuments.document.D01V3Gate.RejectionEvent;
 import com.cceased.legaldocuments.document.D01V3Gate.Value;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -14,7 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Internal review data. No serialization into the AI task response at this stage. */
+/** Source-backed terminal decisions shared by both the review and legacy projections. */
 final class D01V3Ledger {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -31,18 +32,18 @@ final class D01V3Ledger {
     private final Map<String, Evidence> facts;
     private final Map<D01EntityScanner.Key, List<String>> destinations;
     private final List<D01EntityScanner.Entity> unusedEntities;
-    private final List<Rejection> rejections;
+    private final List<RejectionEvent> events;
     private final int calls;
 
     D01V3Ledger(Map<String, Entry> entries, Map<String, String> labels, Map<String, Evidence> facts,
                 Map<D01EntityScanner.Key, List<String>> destinations, List<D01EntityScanner.Entity> unusedEntities,
-                List<Rejection> rejections, int calls) {
+                List<RejectionEvent> events, int calls) {
         this.entries = Collections.unmodifiableMap(new LinkedHashMap<>(entries));
         this.labels = Map.copyOf(labels);
         this.facts = Map.copyOf(facts);
         this.destinations = Map.copyOf(destinations);
         this.unusedEntities = List.copyOf(unusedEntities);
-        this.rejections = List.copyOf(rejections);
+        this.events = List.copyOf(events);
         this.calls = calls;
     }
 
@@ -50,10 +51,11 @@ final class D01V3Ledger {
     Map<String, Evidence> facts() { return facts; }
     Map<D01EntityScanner.Key, List<String>> destinations() { return destinations; }
     List<D01EntityScanner.Entity> unusedEntities() { return unusedEntities; }
-    List<Rejection> rejections() { return rejections; }
+    List<RejectionEvent> events() { return events; }
+    List<Rejection> rejections() { return events.stream().map(RejectionEvent::rejection).toList(); }
     int calls() { return calls; }
 
-    Map<Reason, Integer> reasonCounts() { return D01V3Gate.countReasons(rejections); }
+    Map<Reason, Integer> reasonCounts() { return D01V3Gate.countReasons(rejections()); }
 
     List<ObjectNode> derivedElements() {
         return entries.entrySet().stream().filter(row -> row.getValue().status() == Status.DERIVED)
