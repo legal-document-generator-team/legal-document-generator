@@ -37,13 +37,13 @@ final class D01CourtExcerpts {
             String suggested;
             if (field.type() == CourtFieldType.CHOICE || field.type() == CourtFieldType.MULTIPLE) {
                 var proposed = item.path("options");
-                if (!proposed.isArray() && item.path("value").isString()) {
+                if ((!proposed.isArray() || proposed.isEmpty()) && item.path("value").isString()) {
                     proposed = JSON.createArrayNode().add(item.path("value").asString());
                 }
-                suggested = selection(field, proposed, located.quote());
+                suggested = selection(field, spec, path, proposed, located.quote());
                 if (suggested != null && !groundedChoice(field, spec, path, suggested, evidence)) suggested = null;
                 if (suggested == null) continue;
-            } else if (field.type() == CourtFieldType.TEXT && item.path("parts").isArray()) {
+            } else if (field.type() == CourtFieldType.TEXT && item.path("parts").isArray() && !item.path("parts").isEmpty()) {
                 var parts = item.path("parts").valueStream()
                         .map(value -> locate(quotes, evidence, value.asString(""), input)).toList();
                 if (parts.isEmpty() || parts.contains(null)) continue;
@@ -129,16 +129,23 @@ final class D01CourtExcerpts {
                 && Integer.parseInt(index) < D01CourtContent.MAX_ROWS;
     }
 
-    private static String selection(CourtField field, JsonNode options, String quote) {
-        if (field == null) return null;
-        if (field.type() != CourtFieldType.CHOICE && field.type() != CourtFieldType.MULTIPLE) return "";
-        if (options.isMissingNode()) return field.options().contains(quote) ? quote : null;
+    private static String selection(CourtField field, D01FieldSpec spec, String path, JsonNode options, String quote) {
+        if (options.isMissingNode() && field.options().contains(quote)) return quote;
         if (!options.isArray() || options.isEmpty() || (field.type() == CourtFieldType.CHOICE && options.size() != 1)) {
             return null;
         }
-        var chosen = options.valueStream().map(node -> node.isString() ? node.stringValue() : "").toList();
-        return new HashSet<>(chosen).size() == chosen.size() && field.options().containsAll(chosen)
-                ? String.join("\n", chosen) : null;
+        var binding = spec == null ? null : spec.resolve(path);
+        var chosen = new java.util.LinkedHashSet<String>();
+        for (var proposed : options) {
+            String value = D01FieldSpec.optionKey(proposed.asString(""));
+            var matches = field.options().stream().filter(option -> D01FieldSpec.optionKey(option).equals(value)
+                    || (binding != null && binding.field().rules().aliases().getOrDefault(option, List.of()).stream()
+                        .map(D01FieldSpec::optionKey).anyMatch(value::equals))
+                    || (path.endsWith(".kind") && (("natural".equals(option) && "自然人".equals(value))
+                        || ("organization".equals(option) && (value.equals("法人") || value.equals("组织")))))).toList();
+            if (matches.size() != 1 || !chosen.add(matches.getFirst())) return null;
+        }
+        return String.join("\n", chosen);
     }
 
     private static boolean cutsNumber(CourtField field, String input, int start, int length) {

@@ -235,7 +235,11 @@ class D01GoldenScenarioTest {
         invalid.put("source", source + "其他说明包括签署日期。");
         ((ObjectNode) invalid.path("mappings").path(0)).putArray("parts").add("借条").add("签署日期");
         var rejected = run(invalid, D01GoldenNoise.NONE).outcome();
-        assertTrue(rejected.result().path("courtPrefillElements").isEmpty());
+        var fallback = rejected.result().path("courtPrefillElements");
+        assertEquals(1, fallback.size());
+        assertEquals("借条、借款记录和还款记录", fallback.get(0).path("value").asString());
+        assertFalse(fallback.get(0).has("suggestedValue"));
+        assertOriginal(source, "借条、借款记录和还款记录", fallback.get(0).path("source"));
     }
 
     private static Map<String, String> review(JsonNode fixture, D01GoldenNoise noise) {
