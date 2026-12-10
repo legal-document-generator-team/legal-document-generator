@@ -27,6 +27,10 @@ final class D01Derivations {
     private static final String PRINCIPAL = "claims.principal.amount";
     private static final String BALANCE_DATE = "claims.principal.asOfDate";
     private static final String END_DATE = "facts.term.endDate";
+    private static final String OVERDUE = "facts.overdue.exists";
+    private static final Pattern MATURITY_UNCERTAIN = Pattern.compile(
+            "展期|延期|延长(?:了)?(?:借款|还款|履行)期限|宽限期|提前到期|加速到期|(?:已经|全部|全额|已)(?:还清|清偿|结清)"
+                    + "|(?:全部|全额)(?:归还|还清|付清|清偿|结清)|(?:还清|清偿|结清)全部");
     private static final Pattern SIGNATURE_DATE = Pattern.compile("signatures\\.[0-9]+\\.date");
     private static final Pattern PARTY_NAME = Pattern.compile("parties\\.(plaintiff|defendant|thirdParty)\\.[0-9]+\\.name");
     private static final String SPACE = "[\\p{javaWhitespace}\\p{Zs}\\u200B\\uFEFF]*";
@@ -151,11 +155,17 @@ final class D01Derivations {
             add("facts.term.isDue", choice(due), "DEADLINE_BEFORE_AS_OF", ids(end, asOf), asOf.text(), false);
         }
         var balance = grounded(BALANCE, TypeNormalizers::amount);
-        if (balance != null && !mappedPaths.contains("facts.overdue.exists")) {
-            add("facts.overdue.exists", choice(due && new BigDecimal(balance.text()).signum() > 0),
+        boolean uncertain = MATURITY_UNCERTAIN.matcher(source).find();
+        if (balance != null && !uncertain && !mappedPaths.contains(OVERDUE)) {
+            add(OVERDUE, choice(due && new BigDecimal(balance.text()).signum() > 0),
                     "PAST_DEADLINE_WITH_BALANCE", ids(end, asOf, balance), asOf.text(), false);
         }
-        if (spec != null && due && balance != null && new BigDecimal(balance.text()).signum() > 0
+        var principal = mapped.get(PRINCIPAL);
+        var explicitOverdue = mapped.get(OVERDUE);
+        if (spec != null && due && !uncertain && balance != null && new BigDecimal(balance.text()).signum() > 0
+                && mapped.containsKey(BALANCE_DATE) && !conflicts.contains(OVERDUE)
+                && (explicitOverdue == null || "是".equals(explicitOverdue.text()))
+                && (principal == null || new BigDecimal(balance.text()).compareTo(principal.value().decimalValue()) == 0)
                 && enabled("facts.overdue.since", "OVERDUE_NEXT_DAY")) {
             var start = LocalDate.parse(end.text()).plusDays(1);
             if (!mappedPaths.contains("facts.overdue.since")) {

@@ -6,9 +6,13 @@ import com.cceased.legaldocuments.template.TemplateConfiguration;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,6 +41,40 @@ class D01FieldSpecTest {
     static D01FieldSpec load(TemplateConfiguration template, String digest, String fields) throws IOException {
         String document = "{\"templateDigest\":\"" + digest + "\",\"fields\":" + fields + "}";
         return D01FieldSpec.load(template, new ByteArrayInputStream(document.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "D01_COURT_NARRATIVE_CANDIDATE", matches = ".+")
+    void derivesTheExplicitNextDayOnlyWhenThePublishedV5DependenciesAreGrounded() throws Exception {
+        var configPath = Path.of(System.getenv("D01_COURT_NARRATIVE_CANDIDATE"), "D01-private-loan-candidate.json");
+        TemplateConfiguration config;
+        try (var input = Files.newInputStream(configPath)) {
+            config = new TemplateConfigLoader().load(input);
+        }
+        var spec = D01FieldSpec.load(config);
+        assertTrue(spec.resolve("facts.overdue.since").field().rules().derive().enabled());
+        assertFalse(D01Derivations.fields(config).keySet().stream().anyMatch(path -> path.endsWith(".statement")));
+        var json = JsonMapper.builder().build();
+        String source = "双方约定2026年6月30日前归还。截至2026年12月7日尚欠本金25,000元。";
+        var witness = new CaseFactExtraction.Reference("s1", source, 0, source.length());
+        var facts = java.util.Map.of("f1", new CaseFactExtraction.Fact("f1", "到期日及本金余额", List.of(witness)));
+        var candidates = List.<tools.jackson.databind.JsonNode>of(
+                json.createObjectNode().put("code", "facts.term.endDate").put("value", "2026年6月30日")
+                        .set("factIds", json.createArrayNode().add("f1")),
+                json.createObjectNode().put("code", "claims.principal.asOfDate").put("value", "2026年12月7日")
+                        .set("factIds", json.createArrayNode().add("f1")),
+                json.createObjectNode().put("code", "claims.principal.amount").put("value", "25,000元")
+                        .set("factIds", json.createArrayNode().add("f1")));
+        var suggestions = D01Derivations.derive(config, candidates, facts, source, spec, java.util.Set.of());
+        var since = suggestions.stream().filter(item -> item.path("code").asString().equals("facts.overdue.since"))
+                .findFirst().orElseThrow();
+        assertEquals("2026-07-01", since.path("value").asString());
+        for (String change : List.of("双方同意展期。", "被告称已经还清。")) {
+            assertFalse(D01Derivations.derive(config, candidates, facts, source + change, spec, java.util.Set.of())
+                    .stream().anyMatch(item -> item.path("code").asString().startsWith("facts.overdue.")));
+        }
+        assertFalse(D01Derivations.derive(config, candidates, facts, source, spec, java.util.Set.of("facts.term.endDate"))
+                .stream().anyMatch(item -> item.path("code").asString().equals("facts.overdue.since")));
     }
 
     @Test

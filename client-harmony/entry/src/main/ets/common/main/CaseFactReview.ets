@@ -17,6 +17,67 @@ export interface FactReviewRow {
   evidence: CourtSourceReference[];
 }
 
+export interface FactExcerpt {
+  start: number;
+  end: number;
+  highlights: CourtSourceReference[];
+}
+
+export function reviewDisplayValue(path: string, value: string): string {
+  if (!path.startsWith('parties.') || !path.endsWith('.kind')) return value;
+  if (value === 'natural') return '自然人';
+  if (value === 'organization') return '法人或非法人组织';
+  return value;
+}
+
+export function excerptWindows(source: string, refs: CourtSourceReference[]): FactExcerpt[] {
+  const verified = verifiedEvidence(source, refs);
+  const precise = verified.filter((ref: CourtSourceReference): boolean => !verified.some(
+    (other: CourtSourceReference): boolean => other.startUtf16 >= ref.startUtf16 && other.endUtf16 <= ref.endUtf16 &&
+      (other.startUtf16 !== ref.startUtf16 || other.endUtf16 !== ref.endUtf16)));
+  return evidenceWindows(source, precise, 28);
+}
+
+function evidenceWindows(source: string, refs: CourtSourceReference[], context: number): FactExcerpt[] {
+  const output: FactExcerpt[] = [];
+  const ordered = verifiedEvidence(source, refs).sort((a: CourtSourceReference, b: CourtSourceReference): number =>
+    a.startUtf16 - b.startUtf16 || b.endUtf16 - a.endUtf16);
+  for (const ref of ordered) {
+    const start = Math.max(0, ref.startUtf16 - context);
+    const end = Math.min(source.length, ref.endUtf16 + context);
+    const last = output[output.length - 1];
+    if (last === undefined || last.end < start) {
+      output.push({ start, end, highlights: [ref] });
+      continue;
+    }
+    last.end = Math.max(last.end, end);
+    const previous = last.highlights[last.highlights.length - 1];
+    if (previous.endUtf16 <= ref.startUtf16) {
+      last.highlights.push(ref);
+    } else if (previous.endUtf16 < ref.endUtf16) {
+      last.highlights[last.highlights.length - 1] = { startUtf16: previous.startUtf16, endUtf16: ref.endUtf16,
+        quote: source.slice(previous.startUtf16, ref.endUtf16) };
+    }
+  }
+  return output;
+}
+
+export function excerptPieces(source: string, window: FactExcerpt): string[] {
+  const pieces: string[] = [];
+  let cursor = window.start;
+  for (const ref of window.highlights) {
+    pieces.push(source.slice(cursor, ref.startUtf16), ref.quote);
+    cursor = ref.endUtf16;
+  }
+  pieces.push(source.slice(cursor, window.end));
+  return pieces;
+}
+
+export function appendSelectedCaseFacts(current: string, rows: FactReviewRow[], source: string): string {
+  const excerpts = evidenceWindows(source, rows.flatMap((row: FactReviewRow): CourtSourceReference[] => row.evidence), 0);
+  return appendCaseFacts(current, excerpts.map((excerpt: FactExcerpt): string => source.slice(excerpt.start, excerpt.end)));
+}
+
 export function verifiedEvidence(source: string, refs: CourtSourceReference[]): CourtSourceReference[] {
   return refs.filter((ref: CourtSourceReference): boolean => Number.isInteger(ref.startUtf16) &&
     Number.isInteger(ref.endUtf16) && ref.startUtf16 >= 0 && ref.endUtf16 > ref.startUtf16 &&

@@ -1,7 +1,8 @@
 import { factInputHint, isContract } from '../../common/main/D01Display';
-import type { CourtSourceReference } from '../../common/main/DocumentApi';
-import { factTab, selectFactRow } from '../../common/main/CaseFactReview';
-import type { FactReviewRow, FactTab } from '../../common/main/CaseFactReview';
+import {
+  excerptPieces, excerptWindows, factTab, reviewDisplayValue, selectFactRow
+} from '../../common/main/CaseFactReview';
+import type { FactExcerpt, FactReviewRow, FactTab } from '../../common/main/CaseFactReview';
 
 const TEXT = '#192D25';
 const MUTED = '#40554E';
@@ -130,14 +131,18 @@ export struct CaseFactReviewPanel {
   excerpts(row: FactReviewRow) {
     Column({ space: 8 }) {
       Text('原文依据').fontWeight(FontWeight.Medium).fontColor(TEXT)
-      ForEach(row.evidence, (ref: CourtSourceReference) => {
+      ForEach(excerptWindows(this.source, row.evidence), (excerpt: FactExcerpt) => {
         Text() {
-          Span(this.source.slice(Math.max(0, ref.startUtf16 - 28), ref.startUtf16))
-          Span(ref.quote).fontWeight(FontWeight.Bold).fontColor(GREEN)
-            .decoration({ type: TextDecorationType.Underline, color: GREEN })
-          Span(this.source.slice(ref.endUtf16, ref.endUtf16 + 28))
+          ForEach(excerptPieces(this.source, excerpt), (piece: string, index: number) => {
+            if (index % 2 === 1) {
+              Span(piece).fontWeight(FontWeight.Bold).fontColor(GREEN)
+                .decoration({ type: TextDecorationType.Underline, color: GREEN })
+            } else {
+              Span(piece)
+            }
+          }, (_piece: string, index: number): string => index.toString())
         }.fontSize(15).lineHeight(24).width('100%').copyOption(CopyOptions.LocalDevice)
-      }, (ref: CourtSourceReference): string => ref.startUtf16.toString() + ':' + ref.endUtf16.toString())
+      }, (excerpt: FactExcerpt): string => excerpt.start.toString() + ':' + excerpt.end.toString())
     }.alignItems(HorizontalAlign.Start).width('100%').padding(12).backgroundColor(SOFT).borderRadius(8)
   }
 
@@ -147,16 +152,21 @@ export struct CaseFactReviewPanel {
       Row({ space: 8 }) {
         if (row.action !== 'fill' && row.action !== 'view') {
           Checkbox({ name: row.id }).select(this.selected.includes(row.id)).width(48).height(48)
-            .enabled(this.canEdit && !this.busy).accessibilityText('采用 ' + row.label + ' ' + row.value)
+            .enabled(this.canEdit && !this.busy).accessibilityText('采用 ' + row.label + ' ' + reviewDisplayValue(row.path, row.value))
             .onChange((checked: boolean) => this.pick(row, checked))
         }
         Column({ space: 4 }) {
           if (row.group !== '') Text(row.group).fontSize(13).fontColor(MUTED)
           Text(row.label).fontSize(16).fontWeight(FontWeight.Medium).fontColor(TEXT)
-          if (row.value !== '') Text(row.value).fontSize(16).fontColor(TEXT).maxLines(this.focused === row.id ? 20 : 3)
+          if (row.value !== '') {
+            Text(reviewDisplayValue(row.path, row.value)).fontSize(16).fontColor(TEXT).maxLines(this.focused === row.id ? 20 : 3)
+          }
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.width('100%')
-      if (row.current !== '') Text('当前表单值：' + row.current).fontSize(14).fontColor(MUTED)
+      if (row.current !== '') {
+        Text(reviewDisplayValue(row.path, row.value).trim() === reviewDisplayValue(row.path, row.current).trim()
+          ? '已填写' : '当前表单值：' + reviewDisplayValue(row.path, row.current)).fontSize(14).fontColor(MUTED)
+      }
       if (row.action === 'choice') Text('此栏有不同候选，请择一核对').fontSize(14).fontColor(MUTED)
       if (row.action === 'derived') Text('推导建议，需确认').fontSize(14).fontColor(MUTED)
       if (row.action === 'default') Text('默认建议，需确认').fontSize(14).fontColor(MUTED)

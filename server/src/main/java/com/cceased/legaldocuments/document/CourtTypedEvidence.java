@@ -32,6 +32,11 @@ final class CourtTypedEvidence {
 
     private CourtTypedEvidence() {}
 
+    static boolean directlyTransferredLoan(String clause) {
+        return !PROPOSED.matcher(clause).find() && TRANSFER_PROVISION.matcher(clause).find()
+                && clause.matches("^[^。！？；;，,]{0,24}通过银行转账(?:交付|支付|发放|提供)(?:了)?借款[。！？；;]?$");
+    }
+
     static List<Cue> find(String source, List<CourtPartyEvidence.Party> parties) {
         var output = new ArrayList<Cue>();
         var entities = D01EntityScanner.scan(source);
