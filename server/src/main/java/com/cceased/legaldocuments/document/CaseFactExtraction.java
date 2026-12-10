@@ -9,16 +9,18 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Comparator;
 import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Extracts and audits source facts before providing any court template information to the model. */
-final class D01FactExtraction {
+/** Extracts evidence once, then maps the verified facts to the draft’s bound template. */
+final class CaseFactExtraction {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final int TARGET_CHARS = 2200;
-    private static final int FACTS_PER_MAPPING = 40;
+    private static final int FACTS_PER_MAPPING = 32;
+    private static final int MAX_RESULT_BYTES = 1_048_576;
 
     interface Exchange {
         JsonNode request(CourtPhase phase, ObjectNode request, ObjectNode checkpoint);
@@ -42,110 +44,155 @@ final class D01FactExtraction {
     private final String source;
     private final Map<String, Segment> segments;
     private final long revision;
+    private final int segmentLimit;
+    private CaseFactMapping mapping;
+    private final Set<String> pendingFactIds = new LinkedHashSet<>();
     private final Map<String, Fact> facts = new LinkedHashMap<>();
     private final Set<Citation> cited = new LinkedHashSet<>();
     private final Map<String, String> coverage = new LinkedHashMap<>();
-    private final List<JsonNode> mappings = new ArrayList<>();
 
-    private D01FactExtraction(String source, long revision) {
+
+    private CaseFactExtraction(String source, long revision, int modelInputLimit) {
         this.source = source;
         this.revision = revision;
-        this.segments = segments(source);
+        this.segmentLimit = Math.max(1, Math.min(TARGET_CHARS, modelInputLimit / 4));
+        this.segments = segments(source, segmentLimit);
         segments.keySet().forEach(id -> coverage.put(id, "PENDING"));
     }
 
     static Outcome run(String source, long revision, TemplateConfiguration template, Exchange exchange) {
-        return new D01FactExtraction(source, revision).run(template, exchange);
+        return run(source, revision, template, 12_000, exchange);
+    }
+
+    static Outcome run(String source, long revision, TemplateConfiguration template, int modelInputLimit, Exchange exchange) {
+        return new CaseFactExtraction(source, revision, modelInputLimit).run(template, exchange);
     }
 
     private Outcome run(TemplateConfiguration template, Exchange exchange) {
-        var batches = batches();
         try {
-            var extractRejections = new LinkedHashMap<List<String>, Set<Rejection>>();
-            for (var batch : batches) {
-                var payload = sourcePayload(batch);
-                var extracted = exchange.request(CourtPhase.EXTRACT, payload, snapshot());
-                // Keep v1's first pass literal. Its existing audit handles lossy matches and repair.
-                extractRejections.put(batch, recordFacts(requiredArray(extracted, "facts"), batch, false).rejected());
-            }
-            var repair = new LinkedHashSet<Rejection>();
-            for (var batch : batches) {
-                var rejected = extractRejections.get(batch);
-                var retried = rejected.stream().map(Rejection::segmentId).collect(Collectors.toSet());
-                // The normal audit also repairs failed extracts, so those targets get no extra attempt.
-                audit(batch, rejected, exchange).stream()
-                        .filter(item -> !retried.contains(item.segmentId())).forEach(repair::add);
-            }
-            if (!repair.isEmpty()) {
-                var targets = repair.stream().map(Rejection::segmentId).distinct().toList();
-                audit(targets, repair, exchange);
-            }
-            if (coverage.containsValue("PENDING")) return incomplete("INCOMPLETE_COVERAGE");
-            var ids = List.copyOf(facts.keySet());
-            for (int start = 0; start < ids.size(); start += FACTS_PER_MAPPING) {
-                var targets = ids.subList(start, Math.min(start + FACTS_PER_MAPPING, ids.size()));
-                var payload = JSON.createObjectNode();
-                payload.set("facts", JSON.valueToTree(facts.values()));
-                payload.set("targetFactIds", JSON.valueToTree(targets));
-                payload.set("fields", JSON.valueToTree(D01CourtContent.extractionFields(template)));
-                var mapped = exchange.request(CourtPhase.MAP, payload, snapshot());
-                for (var mapping : requiredArray(mapped, "mappings")) {
-                    var idsNode = mapping.path("factIds");
-                    if (idsNode.isArray() && idsNode.valueStream().anyMatch(id -> targets.contains(id.asString("")))) {
-                        mappings.add(mapping);
+            mapping = new CaseFactMapping(source, template, facts);
+        } catch (D01ModelClient.Failure error) {
+            return new Outcome(JSON.createObjectNode().put("sourceRevision", revision).put("complete", false)
+                    .set("elements", JSON.createArrayNode()), error.getMessage());
+        }
+        String failure = null;
+        try {
+            for (var batch : batches()) {
+                Set<Rejection> rejected = Set.of();
+                try {
+                    var extracted = exchange.request(CourtPhase.EXTRACT, sourcePayload(batch), snapshot());
+                    rejected = recordFacts(requiredArray(extracted, "facts"), batch, false).rejected();
+                } catch (D01ModelClient.Failure error) {
+                    if (!recoverable(error)) throw error;
+                }
+                try {
+                    rejected = audit(batch, rejected, exchange);
+                } catch (D01ModelClient.Failure error) {
+                    if (!recoverable(error)) throw error;
+                }
+                var pending = batch.stream().filter(id -> "PENDING".equals(coverage.get(id))).toList();
+                if (!pending.isEmpty()) {
+                    try {
+                        audit(pending, rejected.stream().filter(item -> pending.contains(item.segmentId()))
+                                .collect(Collectors.toSet()), exchange);
+                    } catch (D01ModelClient.Failure error) {
+                        if (!recoverable(error)) throw error;
+                        failure = error.getMessage();
                     }
                 }
             }
-            var result = snapshot();
-            var candidates = D01CourtExcerpts.mapped(mappings, facts, source, template);
-            var derived = D01Derivations.derive(template, candidates, facts, source);
-            if (!derived.isEmpty()) result.set("derivedElements", JSON.valueToTree(derived));
-            var extracted = candidates.stream().filter(candidate -> {
-                String path = candidate.path("code").asString("");
-                return !D01Derivations.LENDER.equals(path) && !D01Derivations.BORROWER.equals(path);
-            }).toList();
-            var gaps = D01CourtGaps.analyze(template, extracted, derived);
-            if (!gaps.isEmpty()) result.set("gaps", gaps);
-            for (var candidate : extracted) {
-                String path = candidate.path("code").asString("");
-                result.withArray(path.startsWith("facts.") && !candidate.has("suggestedValue")
-                        ? "elements" : "courtPrefillElements").add(candidate);
+            var ids = List.copyOf(facts.keySet());
+            pendingFactIds.addAll(ids);
+            for (int start = 0; start < ids.size(); start += FACTS_PER_MAPPING) {
+                var targets = ids.subList(start, Math.min(start + FACTS_PER_MAPPING, ids.size()));
+                try {
+                    if (map(targets, exchange, false)) continue;
+                } catch (D01ModelClient.Failure error) {
+                    if (!recoverable(error)) throw error;
+                }
+                try {
+                    map(targets, exchange, true);
+                } catch (D01ModelClient.Failure error) {
+                    if (!recoverable(error)) throw error;
+                    failure = error.getMessage();
+                }
             }
-            result.put("complete", true);
-            return new Outcome(result, null);
-        } catch (D01ModelClient.Failure failure) {
-            return incomplete(failure.getMessage());
+        } catch (D01ModelClient.Failure error) {
+            failure = error.getMessage();
         }
+        boolean complete = failure == null && !coverage.containsValue("PENDING") && pendingFactIds.isEmpty();
+        ObjectNode result;
+        try {
+            result = snapshot().put("complete", complete);
+        } catch (D01ModelClient.Failure error) {
+            return new Outcome(null, error.getMessage());
+        }
+        return new Outcome(result, complete ? null : failure == null ? "INCOMPLETE_COVERAGE" : failure);
+    }
+
+    private boolean map(List<String> targets, Exchange exchange, boolean finalAttempt) {
+        var request = JSON.createObjectNode();
+        request.set("facts", JSON.valueToTree(targets.stream().map(facts::get).toList()));
+        request.set("targetFactIds", JSON.valueToTree(targets));
+        request.set("fields", mapping.fields());
+        var response = exchange.request(CourtPhase.MAP, request, snapshot());
+        if (!mapping.accept(requiredArray(response, "mappings"), Set.copyOf(targets)) && !finalAttempt) return false;
+        pendingFactIds.removeAll(targets);
+        return true;
+    }
+
+    private static boolean recoverable(D01ModelClient.Failure error) {
+        return Set.of("MODEL_RESPONSE_TRUNCATED", "RESULT_VALIDATION_FAILED").contains(error.getMessage());
     }
 
     private Set<Rejection> audit(List<String> targets, Set<Rejection> rejected, Exchange exchange) {
         var payload = sourcePayload(targets);
-        payload.set("facts", JSON.valueToTree(facts.values()));
+        var present = new LinkedHashSet<String>();
+        payload.path("segments").forEach(segment -> present.add(segment.path("id").asString()));
+        payload.set("facts", JSON.valueToTree(facts.values().stream()
+                .filter(fact -> fact.evidence().stream().anyMatch(ref -> present.contains(ref.segmentId())))
+                .map(fact -> Map.of("id", fact.id(), "label", fact.label(), "evidence", fact.evidence().stream()
+                        .filter(ref -> present.contains(ref.segmentId()))
+                        .map(ref -> Map.of("segmentId", ref.segmentId(), "quote", ref.quote())).toList()))
+                .toList()));
+        var anchors = payload.putArray("sourceMentions");
+        for (String id : targets) {
+            var segment = segments.get(id);
+            for (var entity : D01EntityScanner.scan(segment.text())) {
+                for (var mention : entity.mentions()) {
+                    if (anchors.size() >= 64) break;
+                    anchors.addObject().put("segmentId", id).put("kind", entity.key().kind().name())
+                            .put("quote", segment.text().substring(mention.startUtf16(), mention.endUtf16()));
+                }
+            }
+        }
         if (!rejected.isEmpty()) {
             payload.set("rejected", JSON.valueToTree(rejected));
             payload.set("repairSegmentIds", JSON.valueToTree(rejected.stream().map(Rejection::segmentId).distinct().toList()));
         }
         var response = exchange.request(CourtPhase.AUDIT, payload, snapshot());
         var checked = recordFacts(requiredArray(response, "facts"), targets, true);
-        var invalid = checked.rejected().stream().map(Rejection::segmentId).collect(Collectors.toSet());
-        rejected.stream().filter(item -> !checked.repairs(item)).map(Rejection::segmentId).forEach(invalid::add);
+        var unresolved = new LinkedHashSet<>(checked.rejected());
+        rejected.stream().filter(item -> !checked.repairs(item)).forEach(unresolved::add);
+        var invalid = unresolved.stream().map(Rejection::segmentId).collect(Collectors.toSet());
         recordCoverage(requiredArray(response, "coverage"), targets, invalid);
-        return checked.rejected();
-    }
-
-    private Outcome incomplete(String failure) {
-        return new Outcome(snapshot(), failure);
+        return unresolved;
     }
 
     private ObjectNode snapshot() {
         var result = JSON.createObjectNode().put("sourceRevision", revision).put("complete", false);
-        result.putArray("elements");
-        result.putArray("courtPrefillElements");
-        result.set("sourceFacts", JSON.valueToTree(facts.values()));
         var progress = result.putArray("coverage");
         for (var segment : segments.values()) {
             progress.addObject().put("segmentId", segment.id()).put("status", coverage.get(segment.id()))
                     .put("startUtf16", segment.offset()).put("endUtf16", segment.offset() + segment.text().length());
+        }
+        var ordered = facts.values().stream()
+                .sorted(Comparator.comparingInt(fact -> fact.evidence().getFirst().startUtf16())).toList();
+        result.set("sourceFacts", JSON.valueToTree(ordered));
+        result.set("pendingFactIds", JSON.valueToTree(pendingFactIds));
+        mapping.project(result, ordered);
+        if (JSON.writeValueAsBytes(result).length > MAX_RESULT_BYTES) {
+            throw new D01ModelClient.Failure("RESULT_VALIDATION_FAILED");
         }
         return result;
     }
@@ -153,8 +200,12 @@ final class D01FactExtraction {
     private ObjectNode sourcePayload(List<String> targets) {
         var payload = JSON.createObjectNode();
         var original = payload.putArray("segments");
-        segments.values().forEach(segment ->
-                original.addObject().put("id", segment.id()).put("text", segment.text()));
+        var ids = List.copyOf(segments.keySet());
+        for (int i = Math.max(0, ids.indexOf(targets.getFirst()) - 1);
+                i <= Math.min(ids.size() - 1, ids.indexOf(targets.getLast()) + 1); i++) {
+            var segment = segments.get(ids.get(i));
+            original.addObject().put("id", segment.id()).put("text", segment.text());
+        }
         payload.set("targetSegmentIds", JSON.valueToTree(targets));
         return payload;
     }
@@ -176,7 +227,7 @@ final class D01FactExtraction {
                 if (verified.reference() != null) evidence.add(verified.reference());
                 else issues.add(verified.reason());
             }
-            if (evidence.isEmpty()) issues.add(RejectionReason.NOT_FOUND);
+            if (evidence.isEmpty() && issues.isEmpty()) issues.add(RejectionReason.NOT_FOUND);
             String label = item.path("label").asString("").strip();
             if (label.isEmpty() || label.length() > 160) {
                 label = "";
@@ -218,6 +269,7 @@ final class D01FactExtraction {
     }
 
     private void recordCoverage(JsonNode output, List<String> targets, Set<String> invalid) {
+        targets.forEach(id -> coverage.put(id, "PENDING"));
         var counts = new LinkedHashMap<String, Integer>();
         for (var result : output) {
             String id = result.path("segmentId").asString("");
@@ -240,7 +292,7 @@ final class D01FactExtraction {
         var current = new ArrayList<String>();
         int length = 0;
         for (var segment : segments.values()) {
-            if (!current.isEmpty() && length + segment.text().length() > TARGET_CHARS) {
+            if (!current.isEmpty() && (length + segment.text().length() > segmentLimit || current.size() >= 12)) {
                 batches.add(List.copyOf(current));
                 current.clear();
                 length = 0;
@@ -252,15 +304,13 @@ final class D01FactExtraction {
         return batches;
     }
 
-    private static Map<String, Segment> segments(String input) {
+    private static Map<String, Segment> segments(String input, int limit) {
         var result = new LinkedHashMap<String, Segment>();
         int start = 0;
         for (int at = 0; at < input.length(); at++) {
             char character = input.charAt(at);
-            if ("。！？；;\n".indexOf(character) >= 0
-                    || (at - start >= TARGET_CHARS && "，、".indexOf(character) >= 0
-                    && !(at > 0 && at + 1 < input.length() && Character.isDigit(input.charAt(at - 1))
-                    && Character.isDigit(input.charAt(at + 1))))) {
+            if ("。！？；;\n".indexOf(character) >= 0 || (at - start + 1 >= limit
+                    && !Character.isHighSurrogate(character))) {
                 addSegment(result, input, start, at + 1);
                 start = at + 1;
             }

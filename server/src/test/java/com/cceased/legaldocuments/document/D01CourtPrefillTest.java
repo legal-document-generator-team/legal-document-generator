@@ -34,21 +34,16 @@ class D01CourtPrefillTest {
                   {"quote":"对账时双方保存了微信记录"}
                 ]}
                 """);
-        var result = D01ModelTasks.extractResult(model, input, 8, COURT);
-
-        assertNotNull(result);
-        assertEquals(8, result.path("sourceRevision").asLong());
-        var facts = result.path("elements");
-        assertEquals(3, facts.size());
-        assertEquals(input.indexOf("30000元"), facts.path(0).path("source").path("startUtf16").asInt());
-        assertEquals(input.lastIndexOf("30000元"), facts.path(1).path("source").path("startUtf16").asInt());
-        assertEquals("facts.caseSpecificReceipt", facts.path(2).path("code").asString());
+        var result = review(input, model);
         var excerpts = result.path("courtPrefillElements");
-        assertEquals(6, excerpts.size());
-        assertEquals("parties.plaintiff.0.domicile", excerpts.path(0).path("code").asString());
-        assertEquals("parties.defendant.0.domicile", excerpts.path(1).path("code").asString());
-        assertEquals("否", excerpts.path(4).path("suggestedValue").asString());
-        assertEquals("", excerpts.path(5).path("code").asString());
+        assertEquals(8, excerpts.size());
+        var byPath = excerpts.valueStream().collect(java.util.stream.Collectors.toMap(
+                item -> item.path("code").asString(), item -> item));
+        assertEquals(input.indexOf("30000元"), byPath.get("facts.loan.agreedAmount").path("source").path("startUtf16").asInt());
+        assertEquals(input.lastIndexOf("30000元"), byPath.get("facts.provision.amount").path("source").path("startUtf16").asInt());
+        assertEquals("虚构E-7", byPath.get("facts.caseSpecificReceipt").path("value").asString());
+        assertEquals("否", byPath.get("claims.interest.requested").path("suggestedValue").asString());
+        assertEquals(1, result.path("unmappedFactIds").size());
         for (var item : excerpts) {
             var source = item.path("source");
             assertEquals("INPUT", source.path("kind").asString());
@@ -69,10 +64,53 @@ class D01CourtPrefillTest {
                   {"quote":"编造的地址","path":"parties.plaintiff.0.domicile"}
                 ]}
                 """);
-        var excerpts = D01ModelTasks.extractResult(model, input, 0, COURT).path("courtPrefillElements");
-        assertEquals(4, excerpts.size());
-        assertTrue(excerpts.valueStream().allMatch(item -> item.path("code").asString().isEmpty()));
-        assertNull(D01ModelTasks.extractResult(JSON.readTree("{\"excerpts\":42}"), input, 0, COURT));
+        var result = review(input, model);
+        assertEquals(0, result.path("courtPrefillElements").size());
+        assertEquals(4, result.path("unmappedFactIds").size());
+    }
+
+    @Test
+    void aNegatedStatementCannotGroundTheOppositeChoice() {
+        String input = "原告明确不主张利息。";
+        var candidates = JSON.readTree("""
+                {"excerpts":[
+                  {"path":"claims.interest.requested","quote":"不主张利息","options":["是"]},
+                  {"path":"claims.interest.requested","quote":"不主张利息","options":["否"]}
+                ]}
+                """);
+        var result = review(input, candidates);
+        assertEquals(0, result.path("fieldConflicts").size());
+        assertEquals(1, result.path("courtPrefillElements").size());
+        assertEquals("否", result.path("courtPrefillElements").get(0).path("suggestedValue").asString());
+    }
+
+    private static JsonNode review(String input, JsonNode response) {
+        var facts = new java.util.LinkedHashMap<String, CaseFactExtraction.Fact>();
+        var mappings = JSON.createArrayNode();
+        for (var item : response.path("excerpts")) {
+            String quote = item.path("quote").asString();
+            int first = input.indexOf(quote);
+            if (first < 0) continue;
+            String context = item.path("context").asString();
+            int at = context.isEmpty() ? first : input.indexOf(context) + context.indexOf(quote);
+            String id = "f" + (facts.size() + 1);
+            var witnesses = new java.util.ArrayList<CaseFactExtraction.Reference>();
+            witnesses.add(new CaseFactExtraction.Reference("s1", quote, at, at + quote.length()));
+            if (context.isEmpty() && input.indexOf(quote, first + quote.length()) >= 0) {
+                int last = input.lastIndexOf(quote);
+                witnesses.add(new CaseFactExtraction.Reference("s1", quote, last, last + quote.length()));
+            }
+            facts.put(id, new CaseFactExtraction.Fact(id, quote, witnesses));
+            if (!item.has("path")) continue;
+            var candidate = mappings.addObject().put("path", item.path("path").asString()).put("value", quote);
+            candidate.putArray("factIds").add(id);
+            if (item.has("options")) candidate.set("options", item.path("options"));
+        }
+        var mapping = new CaseFactMapping(input, COURT, facts);
+        mapping.accept(mappings, facts.keySet());
+        var result = JSON.createObjectNode();
+        mapping.project(result, List.copyOf(facts.values()));
+        return result;
     }
 
     private static TemplateConfiguration template() {

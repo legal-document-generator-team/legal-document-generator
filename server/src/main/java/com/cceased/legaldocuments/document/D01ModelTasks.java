@@ -19,7 +19,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -27,8 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -50,7 +47,6 @@ final class D01ModelTasks {
     private final JdbcReviewService reviews;
     private final D01PublishedTemplate templates;
     private final D01ModelClient model;
-    private final D01V3TaskPipeline.Settings pipeline;
     private final JdbcDocumentStore documents = new JdbcDocumentStore();
     private final D01ModelTaskStore tasks = new D01ModelTaskStore();
 
@@ -65,7 +61,6 @@ final class D01ModelTasks {
         this.reviews = reviews;
         this.templates = templates;
         this.model = D01ModelClient.configured(environment);
-        this.pipeline = D01V3TaskPipeline.Settings.load(environment);
     }
 
     record Submission(Kind kind, UUID documentId, UUID versionId, long revision,
@@ -200,10 +195,6 @@ final class D01ModelTasks {
                     throw error(Code.REVISION_CONFLICT, "Preview is no longer current");
                 }
             }
-            if (pipeline.mode() != D01V3TaskPipeline.Mode.V3 && task.kind() == Kind.EXTRACT) {
-                var compatible = D01V3TaskResult.withoutV3(task.result());
-                if (compatible != task.result()) return task.withResult(compatible);
-            }
             return task;
         });
     }
@@ -212,121 +203,44 @@ final class D01ModelTasks {
     // and a durable attempt commit before network I/O. Expired/uncertain attempts are never replayed.
     @Scheduled(fixedDelay = 1000)
     void runNext() {
-        runNext((extract, template, input) -> model.complete(extract, template, input), model,
-                model == null ? null : model::courtFactStage,
-                model == null ? null : request -> model.fill(request.instructions(), request.payload(), request.responseSchema()));
+        runNext((extract, template, input) -> model.complete(template, input), model,
+                model == null ? null : model::courtFactStage);
     }
 
     void runNext(ModelCompletion completion) {
-        runNext(completion, null, null, null);
+        runNext(completion, null, (phase, input) -> {
+            throw new D01ModelClient.Failure("PROVIDER_ERROR");
+        });
     }
 
-    void runNext(ModelCompletion completion, CourtCompletion court) {
-        runNext(completion, null, court, null);
+    void runNext(ModelCompletion completion, CourtCompletion facts) {
+        runNext(completion, null, facts);
     }
 
-    void runNext(ModelCompletion completion, CourtCompletion court, D01FillClient.Exchange fill) {
-        runNext(completion, null, court, fill);
-    }
-
-    private void runNext(ModelCompletion completion, D01ModelClient provider, CourtCompletion court,
-                         D01FillClient.Exchange fill) {
+    private void runNext(ModelCompletion completion, D01ModelClient provider, CourtCompletion facts) {
         UUID id = transaction(tasks::next);
         if (id == null) return;
-        Claim claim = transaction(connection -> claim(connection, id, court != null));
+        Claim claim = transaction(connection -> claim(connection, id));
         if (claim == null) return;
-        if (court != null && claim.task().kind() == Kind.EXTRACT && claim.template().layout().courtForm() != null) {
-            var mode = pipeline.forTemplate(claim.template());
-            if (mode == D01V3TaskPipeline.Mode.V3) {
-                var comparison = pipeline.compareV1()
-                        ? CompletableFuture.supplyAsync(() -> compareV1(claim, court), Thread::startVirtualThread) : null;
-                var outcome = runV3(claim, fill, false);
-                finishV3(claim, outcome);
-                if (comparison != null && outcome.failure() == null) {
-                    comparison.thenAccept(v1 -> D01V3TaskPipeline.logComparison(v1, outcome.result(), claim.template()));
-                }
-                return;
-            }
-            CompletableFuture<D01V3TaskPipeline.Outcome> shadow = mode == D01V3TaskPipeline.Mode.SHADOW
-                    ? CompletableFuture.supplyAsync(() -> runV3(claim, fill, true), Thread::startVirtualThread) : null;
-            var outcome = D01FactExtraction.run(claim.input(), claim.task().sourceRevision(), claim.template(),
-                    (phase, input, progress) -> {
-                        beginCourtStage(claim, phase, progress);
-                        return court.complete(phase, input);
+        if (claim.task().kind() == Kind.EXTRACT) {
+            var outcome = CaseFactExtraction.run(claim.input(), claim.task().sourceRevision(), claim.template(),
+                    model.maxInputCharacters(), (phase, input, progress) -> {
+                        beginFactStage(claim, phase, progress);
+                        return facts.complete(phase, input);
                     });
-            finishCourtExtraction(claim, outcome);
-            if (shadow != null && outcome.failure() == null) {
-                shadow.thenAccept(v3 -> D01V3TaskPipeline.logComparison(outcome.result(), v3.result(), claim.template()));
-            }
+            finishExtraction(claim, outcome);
             return;
         }
         JsonNode result;
         try {
             result = provider != null && claim.task().kind() == Kind.PREVIEW
                     ? provider.rewrite(DraftSections.narrativeKey(claim.template()), claim.input())
-                    : completion.complete(claim.task().kind() == Kind.EXTRACT, claim.template(), claim.input());
+                    : completion.complete(false, claim.template(), claim.input());
         } catch (D01ModelClient.Failure failure) {
             complete(claim, null, failure.getMessage());
             return;
         }
         complete(claim, result, null);
-    }
-
-    private D01V3TaskPipeline.Outcome runV3(Claim claim, D01FillClient.Exchange fill, boolean shadow) {
-        if (fill == null) return new D01V3TaskPipeline.Outcome(null, "PROVIDER_ERROR");
-        return D01V3TaskPipeline.run(claim.input(), claim.task().sourceRevision(), claim.template(),
-                model.maxInputCharacters(), Duration.ofSeconds(model.timeoutSeconds()), pipeline.maximumCalls(),
-                () -> reservePipelineCall(claim, shadow), fill);
-    }
-
-    private ObjectNode compareV1(Claim claim, CourtCompletion court) {
-        var calls = new D01FillClient.CallBudget(pipeline.maximumCalls());
-        var sent = new AtomicInteger();
-        var outcome = D01FactExtraction.run(claim.input(), claim.task().sourceRevision(), claim.template(),
-                (phase, input, progress) -> {
-                    if (!calls.reserve(false)) throw new D01ModelClient.Failure("MODEL_BUDGET_EXHAUSTED");
-                    reservePipelineCall(claim, true);
-                    sent.incrementAndGet();
-                    return court.complete(phase, input);
-                });
-        D01V3TaskPipeline.logV1Comparison(outcome.failure(), sent.get());
-        return outcome.failure() == null ? outcome.result() : null;
-    }
-
-    private void reservePipelineCall(Claim claim, boolean shadow) {
-        String rejected = transaction(connection -> {
-            Locked locked = lock(connection, claim.task().id(), shadow);
-            boolean completed = locked != null && shadow && locked.task().status() == Status.SUCCEEDED
-                    && claim.attempt().equals(locked.task().attempt());
-            if (!completed && (!currentAttempt(locked, claim) || locked.task().expired())) return "OUTCOME_UNKNOWN";
-            String invalid = checkCurrent(connection, locked);
-            if (invalid != null) return invalid;
-            if (!tasks.recordBoundedAttempt(connection, locked.task().deployment())) return "MODEL_BUDGET_EXHAUSTED";
-            if (!shadow) tasks.extendDeadline(connection, locked.task(), model.timeoutSeconds());
-            return null;
-        });
-        if (rejected != null) throw new D01ModelClient.Failure(rejected);
-    }
-
-    private void finishV3(Claim claim, D01V3TaskPipeline.Outcome outcome) {
-        transaction(connection -> {
-            Locked locked = lock(connection, claim.task().id());
-            if (!currentAttempt(locked, claim)) return null;
-            String invalid = checkCurrent(connection, locked);
-            if (invalid != null) {
-                terminate(connection, locked, Status.FAILED, invalid);
-                return null;
-            }
-            String failure = outcome.failure();
-            if (locked.task().expired() || "MODEL_TIMEOUT".equals(failure) || "OUTCOME_UNKNOWN".equals(failure)) {
-                terminate(connection, locked, Status.TIMED_OUT, failure == null ? "OUTCOME_UNKNOWN" : failure);
-            } else if (failure != null) {
-                terminate(connection, locked, Status.FAILED, failure);
-            } else {
-                tasks.finish(connection, locked.task(), Status.SUCCEEDED, null, outcome.result());
-            }
-            return null;
-        });
     }
 
     void complete(Claim claim, JsonNode result, String failure) {
@@ -336,7 +250,7 @@ final class D01ModelTasks {
         });
     }
 
-    private Claim claim(Connection connection, UUID id, boolean stagedCourt) throws SQLException {
+    private Claim claim(Connection connection, UUID id) throws SQLException {
         Locked locked = lock(connection, id);
         if (locked == null) return null;
         Task task = locked.task();
@@ -383,11 +297,11 @@ final class D01ModelTasks {
                 input = JSON.writeValueAsString(confirmedValues(snapshot.elements()));
             }
         }
-        if (config == null || input == null || !model.accepts(input)) {
+        if (input == null || (task.kind() != Kind.EXTRACT && !model.accepts(input))) {
             terminate(connection, locked, Status.FAILED, "RESULT_VALIDATION_FAILED");
             return null;
         }
-        if (!(stagedCourt && task.kind() == Kind.EXTRACT && config.layout().courtForm() != null)) {
+        if (task.kind() != Kind.EXTRACT) {
             tasks.recordAttempt(connection, task.deployment());
         }
         UUID attempt = UUID.randomUUID();
@@ -395,20 +309,20 @@ final class D01ModelTasks {
         return new Claim(task, attempt, config, input);
     }
 
-    private void beginCourtStage(Claim claim, CourtPhase phase, ObjectNode progress) {
+    private void beginFactStage(Claim claim, CourtPhase phase, ObjectNode progress) {
         String rejected = transaction(connection -> {
             Locked locked = lock(connection, claim.task().id());
             if (!currentAttempt(locked, claim) || locked.task().expired()) return "OUTCOME_UNKNOWN";
             String invalid = checkCurrent(connection, locked);
             if (invalid != null) return invalid;
-            tasks.recordAttempt(connection, locked.task().deployment());
+            if (!tasks.recordBoundedAttempt(connection, locked.task().deployment())) return "MODEL_BUDGET_EXHAUSTED";
             tasks.checkpoint(connection, locked.task(), progress.put("phase", phase.name()), model.timeoutSeconds());
             return null;
         });
         if (rejected != null) throw new D01ModelClient.Failure(rejected);
     }
 
-    private void finishCourtExtraction(Claim claim, D01FactExtraction.Outcome outcome) {
+    private void finishExtraction(Claim claim, CaseFactExtraction.Outcome outcome) {
         transaction(connection -> {
             Locked locked = lock(connection, claim.task().id());
             if (!currentAttempt(locked, claim)) return null;
@@ -418,15 +332,16 @@ final class D01ModelTasks {
                 return null;
             }
             String failure = outcome.failure();
+            JsonNode result = outcome.result() == null ? locked.task().result() : outcome.result();
             boolean timedOut = locked.task().expired() || "MODEL_TIMEOUT".equals(failure)
                     || "OUTCOME_UNKNOWN".equals(failure);
             if (timedOut) {
-                outcome.result().put("complete", false);
+                if (result instanceof ObjectNode partial) partial.put("complete", false);
                 tasks.finish(connection, locked.task(), Status.TIMED_OUT,
-                        failure == null ? "OUTCOME_UNKNOWN" : failure, outcome.result());
+                        failure == null ? "OUTCOME_UNKNOWN" : failure, result);
             } else {
                 tasks.finish(connection, locked.task(), failure == null ? Status.SUCCEEDED : Status.FAILED,
-                        failure, outcome.result());
+                        failure, result);
             }
             return null;
         });
@@ -451,16 +366,6 @@ final class D01ModelTasks {
             terminate(connection, locked, Status.FAILED, invalid != null ? invalid : failure);
             return;
         }
-        if (task.kind() == Kind.EXTRACT) {
-            JsonNode candidate = extractResult(output, claim.input(), task.sourceRevision(), claim.template());
-            if (candidate == null) {
-                terminate(connection, locked, Status.FAILED, "RESULT_VALIDATION_FAILED");
-                return;
-            }
-            tasks.finish(connection, task, Status.SUCCEEDED, null, candidate);
-            return;
-        }
-
         var version = locked.version();
         var snapshot = documents.readSnapshot(connection, task.documentId(), task.versionId(), task.snapshotId());
         if (snapshot == null || !version.templateVersionId().equals(snapshot.templateVersionId())) {
@@ -540,13 +445,9 @@ final class D01ModelTasks {
     }
 
     private Locked lock(Connection connection, UUID id) throws SQLException {
-        return lock(connection, id, false);
-    }
-
-    private Locked lock(Connection connection, UUID id, boolean allowCompleted) throws SQLException {
         Task initial = tasks.read(connection, id, false);
         if (initial == null || (!initial.status().active()
-                && !(allowCompleted && initial.status() == Status.SUCCEEDED))) return null;
+               )) return null;
         JdbcAccountLocks.lock(connection, initial.reviewerId() == null
                 ? List.of(initial.actorId()) : List.of(initial.actorId(), initial.reviewerId()));
         Decision access = authorization.authorizeRecordedGeneration(connection, initial.sessionId(),
@@ -580,30 +481,6 @@ final class D01ModelTasks {
             documents.clearActiveGeneration(connection, task.versionId(), task.id());
         }
         tasks.finish(connection, task, status, failure, null);
-    }
-
-    static JsonNode extractResult(JsonNode output, String input, long revision, TemplateConfiguration config) {
-        if (config.layout().courtForm() != null) return D01CourtExcerpts.result(output, input, revision, config);
-        List<String> keys = config.fields().stream().map(TemplateConfiguration.Field::key).toList();
-        if (!D01ModelClient.hasExactStringFields(output, keys)) return null;
-        var result = JSON.createObjectNode().put("sourceRevision", revision);
-        var elements = result.putArray("elements");
-        for (String key : keys) {
-            String value = output.path(key).stringValue();
-            int start = input.indexOf(value);
-            if (!value.isEmpty() && start < 0) return null;
-            addCandidate(elements, key, value, start);
-        }
-        return result;
-    }
-
-    private static void addCandidate(ArrayNode target, String key, String value, int start) {
-        var source = target.addObject().put("code", key).put("value", value).putObject("source");
-        if (value.isEmpty()) {
-            source.put("kind", "UNKNOWN");
-        } else {
-            source.put("kind", "INPUT").put("startUtf16", start).put("endUtf16", start + value.length());
-        }
     }
 
     private static Map<String, String> confirmedValues(ArrayNode elements) {
