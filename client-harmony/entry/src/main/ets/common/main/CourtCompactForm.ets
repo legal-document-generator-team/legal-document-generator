@@ -15,6 +15,7 @@ export function compactSection(path: string): string {
 }
 
 export function compactDetail(path: string): string {
+  if (path === 'claims.statement' || path === 'facts.statement') return '';
   if (path.startsWith('claims.') && !path.startsWith('claims.principal.') && !path.startsWith('claims.interest.') &&
     !path.startsWith('claims.total')) return 'otherClaims';
   if (!path.startsWith('facts.')) return '';
@@ -86,7 +87,7 @@ function addDigits(left: string, right: string): string {
 export function compactTotalSuggestion(inputs: CourtInput[]): string {
   const currency = compactFieldValue(inputs, 'claims.totalCurrency').trim();
   const note = compactFieldValue(inputs, 'claims.principal.currencyNote').trim();
-  const currencyLabels = ['', '人民币', '人民币元', 'CNY'];
+  const currencyLabels = ['', '人民币', '人民币元', 'CNY', '人民币（CNY）'];
   if (!currencyLabels.includes(currency) || !currencyLabels.includes(note)) return '';
   if (compactFieldValue(inputs, 'claims.totalCalculation').trim() !== '' ||
     inputs.some((input: CourtInput) => compactDetail(input.path) === 'otherClaims' && input.value.trim() !== '' &&

@@ -25,7 +25,6 @@ final class D01FieldSpec {
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
-    private static final String RESOURCE = "/templates/d01-v3-field-spec.json";
     private static final Pattern ROW = Pattern.compile("\\.([0-9]{1,2})\\.");
     private static final Set<String> OPERATIONS = Set.of("addDays", "sum", "compareDate");
     private static final Set<String> EXISTING_RULES = Set.of("PROVISION_ON_LOAN_DATE", "TERM_START_FROM_LOAN_DATE",
@@ -66,8 +65,9 @@ final class D01FieldSpec {
     }
 
     static D01FieldSpec load(TemplateConfiguration template) throws IOException {
-        try (var input = D01FieldSpec.class.getResourceAsStream(RESOURCE)) {
-            if (input == null) throw new IOException("D01 v3 specification is missing");
+        String resource = template.versionNo() == 5 ? "/templates/d01-v5-field-spec.json" : "/templates/d01-v3-field-spec.json";
+        try (var input = D01FieldSpec.class.getResourceAsStream(resource)) {
+            if (input == null) throw new IOException("The D01 field specification is missing");
             return load(template, input);
         }
     }

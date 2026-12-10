@@ -115,6 +115,7 @@ final class CaseFactExtraction {
                 }
             }
             recoverExplicitFacts();
+            recoverIdentityCoverage();
             var ids = List.copyOf(facts.keySet());
             for (int start = 0; start < ids.size(); start += FACTS_PER_MAPPING) {
                 var targets = ids.subList(start, Math.min(start + FACTS_PER_MAPPING, ids.size()));
@@ -150,7 +151,8 @@ final class CaseFactExtraction {
             if (!"NO_FACTS".equals(coverage.get(segment.id()))) continue;
             String quote = segment.text().strip();
             String label = mapping.isCourt()
-                    ? CourtFactDetails.directlySubmittedDocument(quote) ? "提交的证据" : ""
+                    ? CourtTypedEvidence.directlyTransferredLoan(quote) ? "银行转账交付借款"
+                      : CourtFactDetails.directlySubmittedDocument(quote) ? "提交的证据" : ""
                     : mapping.explicitContractLabel(quote);
             if (label.isEmpty()) continue;
             int start = segment.offset() + segment.text().indexOf(quote);
@@ -159,6 +161,32 @@ final class CaseFactExtraction {
             facts.put(id, new Fact(id, label, List.of(ref)));
             pendingFactIds.add(id);
             coverage.put(segment.id(), "FACTS");
+        }
+    }
+
+    private void recoverIdentityCoverage() {
+        if (!mapping.isCourt()) return;
+        var verified = facts.values().stream().flatMap(fact -> fact.evidence().stream()).toList();
+        for (var segment : segments.values()) {
+            if (!"PENDING".equals(coverage.get(segment.id()))) continue;
+            int start = segment.offset();
+            int end = start + segment.text().length();
+            var parties = mapping.parties().stream().filter(party -> start <= party.start() && party.end() <= end)
+                    .sorted(Comparator.comparingInt(CourtPartyEvidence.Party::start)).toList();
+            if (parties.isEmpty() || parties.stream().anyMatch(party -> verified.stream().noneMatch(ref ->
+                    ref.startUtf16() <= party.start() && party.end() <= ref.endUtf16()))) continue;
+            var remainder = new StringBuilder();
+            int covered = start;
+            for (var party : parties) {
+                if (party.start() < covered) continue;
+                remainder.append(source, covered, party.start());
+                covered = party.end();
+            }
+            remainder.append(source, covered, end);
+            // This narrowly covers declarations containing only verified names, labels, and separators.
+            if (remainder.toString().matches("(?:原告|被告|第三人|代理人|诉讼代理人|[\\s\\p{Z}：:。；;，,、与和及])+")) {
+                coverage.put(segment.id(), "FACTS");
+            }
         }
     }
 

@@ -114,6 +114,46 @@ class D01CourtDocxTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "D01_COURT_NARRATIVE_CANDIDATE", matches = ".+")
+    void writesBothStatementsInTheCourtFormAndPreservesOriginalTypography() throws Exception {
+        Path folder = Path.of(System.getenv("D01_COURT_NARRATIVE_CANDIDATE"));
+        TemplateConfiguration config;
+        try (var input = Files.newInputStream(folder.resolve("D01-private-loan-candidate.json"))) {
+            config = new TemplateConfigLoader().load(input);
+        }
+        assertEquals(5, config.versionNo());
+        var values = fictionalValues(config);
+        var plaintiff = (ObjectNode) values.at("/parties/plaintiff/0");
+        var defendant = (ObjectNode) values.at("/parties/defendant/0");
+        plaintiff.put("name", "陈明").put("domicile", "示例市明德区清和路 12 号");
+        defendant.put("name", "周宁").put("domicile", "示例市明德区安平路 28 号");
+        ((ObjectNode) values.path("claims")).put("statement", "请求判令被告周宁偿还借款本金人民币 25,000 元。\n不主张利息。")
+                .put("totalCurrency", "人民币（CNY）").put("totalAmount", 25000);
+        ((ObjectNode) values.at("/claims/principal")).put("asOfDate", "2026-12-07").put("amount", 25000);
+        ((ObjectNode) values.path("facts")).put("statement",
+                "2026年1月10日，周宁向陈明借款人民币 30,000 元。\n2026年7月15日归还本金人民币 5,000 元。");
+        ((ObjectNode) values.at("/facts/contract")).put("lender", "陈明").put("borrower", "周宁");
+        ((ObjectNode) values.at("/facts/loan")).put("agreedAmount", 30000).put("actualAmount", 30000);
+        ((ObjectNode) values.at("/facts/provision")).put("date", "2026-01-10").put("amount", 30000);
+        ((ObjectNode) values.at("/signatures/0")).put("signatory", "陈明").put("date", "2026-12-07");
+        assertTrue(D01CourtContent.matchesFrozen(config, values), values::toPrettyString);
+        byte[] output = new D01CourtDocx(folder).render(config.layout().courtForm(), values);
+        var result = unzip(output);
+        String xml = result.get("word/document.xml");
+        assertEquals(6, xml.split("<w:tbl[ >]", -1).length - 1);
+        assertTrue(xml.contains("出生日期：      年        月         日"));
+        assertTrue(xml.contains("示例市明德区安平路 28 号") && xml.contains("经常居住地："));
+        assertTrue(xml.contains("出借人：陈明") && xml.contains("借款人：周宁"));
+        assertTrue(xml.indexOf("可完整表述诉讼请求") < xml.indexOf("请求判令被告周宁"));
+        assertTrue(xml.indexOf("可完整表述纠纷涉及的事实与理由") < xml.indexOf("周宁向陈明借款"));
+        assertTrue(xml.contains("方正小标宋_GBK"));
+        assertFalse(xml.contains("{{"));
+        var template = unzip(Files.readAllBytes(folder.resolve(config.layout().courtForm().sha256() + ".docx")));
+        assertEquals(template.get("word/styles.xml"), result.get("word/styles.xml"));
+        Files.write(folder.resolve("d01-chen-zhou-reviewed.docx"), output);
+    }
+
+    @Test
     void rejectsTamperedDigestAndMissingFillLocation() throws Exception {
         byte[] bytes = packageWith("<w:p><w:r><w:t>{{facts.body}}</w:t></w:r></w:p>");
         var data = JSON.readTree("{\"facts\":{\"body\":\"虚构\"}}");

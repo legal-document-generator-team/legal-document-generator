@@ -41,7 +41,8 @@ final class CaseFactMapping {
         locator = new QuoteLocator(source);
         courtFields = template.layout().courtForm() == null ? Map.of() : D01Derivations.fields(template);
         parties = courtFields.isEmpty() ? List.of() : CourtPartyEvidence.find(source);
-        spec = courtFields.isEmpty() || template.versionNo() != 3 ? null : loadSpec(template);
+        spec = courtFields.isEmpty() || (template.versionNo() != 3 && template.versionNo() != 5)
+                ? null : loadSpec(template);
         for (var field : courtFields.values()) {
             var item = catalog.addObject().put("path", field.path()).put("label", field.label())
                     .put("type", field.type().name());
