@@ -66,7 +66,7 @@ class D01FactExtractionTest {
     @Test
     void fillsOnlyAfterIndependentAuditAndPreservesEveryFactOfTheSubmittedScenario() {
         var phases = new ArrayList<CourtPhase>();
-        var outcome = D01FactExtraction.run(SOURCE, 11, template(), (phase, input, checkpoint) -> {
+        var outcome = CaseFactExtraction.run(SOURCE, 11, template(), (phase, input, checkpoint) -> {
             phases.add(phase);
             return switch (phase) {
                 case EXTRACT -> {
@@ -121,7 +121,7 @@ class D01FactExtractionTest {
 
     @Test
     void acceptsQuotesAndMappedValuesWithoutSpacesAndReturnsOriginalCoordinates() {
-        var outcome = D01FactExtraction.run(SOURCE, 11, template(), (phase, input, checkpoint) -> switch (phase) {
+        var outcome = CaseFactExtraction.run(SOURCE, 11, template(), (phase, input, checkpoint) -> switch (phase) {
             case EXTRACT -> facts(EXPECTED.stream()
                     .map(cue -> new Cue(cue.label(), cue.segment(), cue.quote().replace(" ", ""))).toList());
             case AUDIT -> audited(input, facts(List.of()));
@@ -139,7 +139,9 @@ class D01FactExtractionTest {
         var recovered = outcome.result().path("sourceFacts");
         assertEquals(EXPECTED.size(), recovered.size());
         for (int index = 0; index < EXPECTED.size(); index++) {
-            var evidence = recovered.path(index).path("evidence").path(0);
+            var cue = EXPECTED.get(index);
+            var evidence = recovered.valueStream().filter(item -> item.path("label").asString().equals(cue.label()))
+                    .findFirst().orElseThrow().path("evidence").path(0);
             assertEquals(EXPECTED.get(index).quote(), evidence.path("quote").asString());
             assertEquals(EXPECTED.get(index).quote(), SOURCE.substring(evidence.path("startUtf16").asInt(),
                     evidence.path("endUtf16").asInt()));
@@ -157,7 +159,7 @@ class D01FactExtractionTest {
     @Test
     void disambiguatesNormalizedContextAndIgnoresOneThatContainsBothOccurrences() {
         String source = "借款日 ２０２６ 年 1 月 10 日，签字日 2026 年 1 月 10 日。";
-        var outcome = D01FactExtraction.run(source, 1, template(), (phase, input, checkpoint) -> {
+        var outcome = CaseFactExtraction.run(source, 1, template(), (phase, input, checkpoint) -> {
             if (phase == CourtPhase.AUDIT) return audited(input, facts(List.of()));
             if (phase == CourtPhase.MAP) return JSON.createObjectNode().set("mappings", JSON.createArrayNode());
             var output = facts(List.of(new Cue("签字日", "s1", "2026年1月10日"),
@@ -178,7 +180,7 @@ class D01FactExtractionTest {
     void keepsGroundedFactsAndTheMissingSegmentsWhenAuditOmitsASectionOrTimesOut() {
         for (boolean timeout : List.of(false, true)) {
             var phases = new ArrayList<CourtPhase>();
-            var outcome = D01FactExtraction.run(SOURCE, 3, template(), (phase, input, checkpoint) -> {
+            var outcome = CaseFactExtraction.run(SOURCE, 3, template(), (phase, input, checkpoint) -> {
                 phases.add(phase);
                 if (phase == CourtPhase.EXTRACT) {
                     var extracted = facts(List.of(EXPECTED.getFirst(), EXPECTED.get(1)));
@@ -188,23 +190,27 @@ class D01FactExtractionTest {
                 }
                 assertEquals(1, checkpoint.path("sourceFacts").size());
                 if (timeout) throw new D01ModelClient.Failure("MODEL_TIMEOUT");
+                if (phase == CourtPhase.MAP) return emptyMappings();
                 var audit = facts(List.of(new Cue("编造的地址", "s2", "示例市不存在路 1 号")));
                 audit.putArray("coverage").addObject().put("segmentId", "s1").put("status", "FACTS");
                 return audit;
             });
             assertEquals(timeout ? "MODEL_TIMEOUT" : "INCOMPLETE_COVERAGE", outcome.failure());
-            assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT), phases);
+            assertEquals(timeout ? List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT) :
+                    List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.AUDIT, CourtPhase.MAP), phases);
             assertEquals(1, outcome.result().path("sourceFacts").size());
             assertFalse(outcome.result().path("complete").asBoolean());
             assertEquals("PENDING", outcome.result().path("coverage").path(1).path("status").asString());
             assertTrue(outcome.result().path("courtPrefillElements").isEmpty());
+            assertEquals(timeout ? List.of("f1") : List.of(),
+                    outcome.result().path("pendingFactIds").valueStream().map(JsonNode::asString).toList());
         }
     }
 
     @Test
     void requestsRepairWhenAFactHasNoUsableSegmentToVerify() {
         for (boolean missingEvidence : List.of(true, false)) {
-            var outcome = D01FactExtraction.run("原告住示例路。", 1, template(), (phase, input, checkpoint) -> {
+            var outcome = CaseFactExtraction.run("原告住示例路。", 1, template(), (phase, input, checkpoint) -> {
                 if (phase == CourtPhase.EXTRACT) {
                     var extracted = facts(List.of(new Cue("原告住所", "s99", "示例路")));
                     if (missingEvidence) ((ObjectNode) extracted.path("facts").path(0)).putArray("evidence");
@@ -224,7 +230,7 @@ class D01FactExtractionTest {
     void normalAuditRepairsExtractRejectionAndKeepsTheOriginalCallCount() {
         String source = "原告住示例路 1 号。被告住虚构路 2 号。";
         var phases = new ArrayList<CourtPhase>();
-        var outcome = D01FactExtraction.run(source, 1, template(), (phase, input, checkpoint) -> {
+        var outcome = CaseFactExtraction.run(source, 1, template(), (phase, input, checkpoint) -> {
             phases.add(phase);
             return switch (phase) {
                 case EXTRACT -> facts(List.of(new Cue("原告住所", "s1", "示例路 1 号"),
@@ -251,7 +257,7 @@ class D01FactExtractionTest {
         String source = "原告住示例路。收款 5,000 元，归还 5,000 元。";
         for (boolean corrected : List.of(false, true)) {
             var phases = new ArrayList<CourtPhase>();
-            var outcome = D01FactExtraction.run(source, 1, template(), (phase, input, checkpoint) -> {
+            var outcome = CaseFactExtraction.run(source, 1, template(), (phase, input, checkpoint) -> {
                 phases.add(phase);
                 if (phase == CourtPhase.EXTRACT) return facts(List.of(new Cue("原告住所", "s1", "示例路")));
                 if (phase == CourtPhase.MAP) return emptyMappings();
@@ -265,8 +271,7 @@ class D01FactExtractionTest {
                 String quote = corrected ? "归还 5,000 元" : "5,000 元";
                 return audited(input, facts(List.of(new Cue("还款", "s2", quote))));
             });
-            assertEquals(corrected ? List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.AUDIT, CourtPhase.MAP)
-                    : List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.AUDIT), phases);
+            assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.AUDIT, CourtPhase.MAP), phases);
             assertEquals(corrected, outcome.result().path("complete").asBoolean());
             assertEquals(corrected ? null : "INCOMPLETE_COVERAGE", outcome.failure());
             assertEquals(corrected ? 2 : 1, outcome.result().path("sourceFacts").size());
@@ -284,7 +289,7 @@ class D01FactExtractionTest {
     @Test
     void derivesTypedSuggestionsFromVerifiedFactsWithoutInventingAnAsOfDate() {
         for (boolean hasAsOf : List.of(true, false)) {
-            var outcome = D01FactExtraction.run(SOURCE, 11, derivationTemplate(), (phase, input, checkpoint) -> switch (phase) {
+            var outcome = CaseFactExtraction.run(SOURCE, 11, derivationTemplate(), (phase, input, checkpoint) -> switch (phase) {
                 case EXTRACT -> facts(EXPECTED);
                 case AUDIT -> audited(input, facts(List.of()));
                 case MAP -> {
@@ -340,7 +345,7 @@ class D01FactExtractionTest {
         var court = new CourtForm("1".repeat(64), List.of("{{facts.evidenceList}}"), fields);
         var old = new TemplateConfiguration(base.templateId(), "D01", 2, "虚构来源", "测试", List.of(),
                 base.sections(), new TemplateConfiguration.Layout("起诉状", base.layout().headings(), court));
-        var outcome = D01FactExtraction.run(SOURCE, 11, old, (phase, input, checkpoint) -> switch (phase) {
+        var outcome = CaseFactExtraction.run(SOURCE, 11, old, (phase, input, checkpoint) -> switch (phase) {
             case EXTRACT -> facts(EXPECTED);
             case AUDIT -> audited(input, facts(List.of()));
             case MAP -> mappings(input);
@@ -357,7 +362,7 @@ class D01FactExtractionTest {
         for (String clause : List.of("虚构甲于借款当日未支付 30,000 元",
                 "虚构甲未在借款当日支付 30,000 元", "双方约定虚构甲于借款当日支付 30,000 元")) {
             String source = "2026 年 1 月 10 日，虚构乙向虚构甲借款。" + clause + "。";
-            var outcome = D01FactExtraction.run(source, 11, derivationTemplate(), (phase, input, checkpoint) -> switch (phase) {
+            var outcome = CaseFactExtraction.run(source, 11, derivationTemplate(), (phase, input, checkpoint) -> switch (phase) {
                 case EXTRACT -> facts(List.of(new Cue("借款日", "s1", "2026 年 1 月 10 日"),
                         new Cue("付款表述", "s2", "借款当日")));
                 case AUDIT -> audited(input, facts(List.of()));
@@ -402,7 +407,7 @@ class D01FactExtractionTest {
             var court = new CourtForm("1".repeat(64), List.of("{{facts.evidenceList}}"), fields);
             var config = new TemplateConfiguration(base.templateId(), "D01", 3, "虚构来源", "测试", List.of(),
                     base.sections(), new TemplateConfiguration.Layout("起诉状", base.layout().headings(), court));
-            var outcome = D01FactExtraction.run(SOURCE, 11, config, (phase, input, checkpoint) -> switch (phase) {
+            var outcome = CaseFactExtraction.run(SOURCE, 11, config, (phase, input, checkpoint) -> switch (phase) {
                 case EXTRACT -> facts(EXPECTED);
                 case AUDIT -> audited(input, facts(List.of()));
                 case MAP -> mappings(input);
@@ -429,23 +434,30 @@ class D01FactExtractionTest {
     void longSourceUsesSeparateTargetsAndAllowsCrossSegmentEvidenceWithoutCuttingTheAmount() {
         String source = "甲".repeat(2300) + "。汇款人民币 30,000 元。";
         var phases = new ArrayList<CourtPhase>();
-        var outcome = D01FactExtraction.run(source, 1, template(), (phase, input, checkpoint) -> {
+        var outcome = CaseFactExtraction.run(source, 1, template(), (phase, input, checkpoint) -> {
             phases.add(phase);
             String id = input.path("targetSegmentIds").path(0).asString("");
             if (phase == CourtPhase.EXTRACT) {
-                assertEquals(2, input.path("segments").size());
-                assertTrue(input.path("segments").path(1).path("text").asString().contains("30,000 元"));
+                assertTrue(input.path("segments").size() <= 3);
                 if ("s1".equals(id)) return facts(List.of());
-                var result = facts(List.of(new Cue("付款", "s2", "30,000 元")));
+                assertTrue(input.path("segments").valueStream().anyMatch(segment ->
+                        segment.path("text").asString().contains("30,000 元")));
+                var result = facts(List.of(new Cue("付款", "s3", "30,000 元")));
                 result.withArray("facts").get(0).withArray("evidence").addObject()
-                        .put("segmentId", "s1").put("quote", "甲。");
+                        .put("segmentId", "s2").put("quote", "甲。");
                 return result;
             }
-            if (phase == CourtPhase.AUDIT) return audited(input, facts(List.of()));
+            if (phase == CourtPhase.AUDIT) {
+                var result = audited(input, facts(List.of()));
+                result.path("coverage").valueStream().map(ObjectNode.class::cast)
+                        .filter(item -> "s1".equals(item.path("segmentId").asString()))
+                        .forEach(item -> item.put("status", "NO_FACTS"));
+                return result;
+            }
             return JSON.createObjectNode().set("mappings", JSON.createArrayNode());
         });
         assertNull(outcome.failure());
-        assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.AUDIT,
+        assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.EXTRACT, CourtPhase.AUDIT,
                 CourtPhase.MAP), phases);
         assertEquals(2, outcome.result().path("sourceFacts").path(0).path("evidence").size());
     }

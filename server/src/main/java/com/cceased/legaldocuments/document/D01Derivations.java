@@ -48,21 +48,18 @@ final class D01Derivations {
     private final Map<String, CourtField> fields;
     private final Map<String, Answer> mapped;
     private final Set<String> mappedPaths;
-    private final Map<String, D01FactExtraction.Fact> facts;
+    private final Map<String, CaseFactExtraction.Fact> facts;
     private final String source;
     private final D01FieldSpec spec;
     private final Set<String> conflicts;
     private final List<ObjectNode> derived = new ArrayList<>();
-    private final List<D01V3Gate.Rejection> rejections = new ArrayList<>();
-
-    record Review(List<ObjectNode> suggestions, List<D01V3Gate.Rejection> rejections) {}
 
     record Answer(JsonNode value, List<String> ids) {
         String text() { return value.asString(""); }
     }
 
     private D01Derivations(TemplateConfiguration template, List<JsonNode> candidates,
-                           Map<String, D01FactExtraction.Fact> facts, String source, D01FieldSpec spec,
+                           Map<String, CaseFactExtraction.Fact> facts, String source, D01FieldSpec spec,
                            Set<String> conflicts) {
         this.fields = fields(template);
         this.mapped = answers(fields, candidates);
@@ -74,14 +71,14 @@ final class D01Derivations {
     }
 
     static List<ObjectNode> derive(TemplateConfiguration template, List<JsonNode> candidates,
-                                   Map<String, D01FactExtraction.Fact> facts, String source) {
+                                   Map<String, CaseFactExtraction.Fact> facts, String source) {
         return new D01Derivations(template, candidates, facts, source, null, Set.of()).derive();
     }
 
-    static Review review(D01FieldSpec spec, List<JsonNode> candidates,
-                         Map<String, D01FactExtraction.Fact> facts, String source, Set<String> conflicts) {
-        var engine = new D01Derivations(spec.template(), candidates, facts, source, spec, conflicts);
-        return new Review(engine.derive(), List.copyOf(engine.rejections));
+    static List<ObjectNode> derive(TemplateConfiguration template, List<JsonNode> candidates,
+                                   Map<String, CaseFactExtraction.Fact> facts, String source, D01FieldSpec spec,
+                                   Set<String> conflicts) {
+        return new D01Derivations(template, candidates, facts, source, spec, conflicts).derive();
     }
 
     static Map<String, CourtField> fields(TemplateConfiguration template) {
@@ -247,11 +244,6 @@ final class D01Derivations {
         var field = fields.get(path);
         if (field == null || !enabled(path, rule)) return;
         if (ids.isEmpty() || !D01CourtContent.validValue(field, value)) {
-            if (spec != null) {
-                var reason = ids.isEmpty() ? D01FillClient.Reason.DERIVATION_WITHOUT_EVIDENCE
-                        : D01FillClient.Reason.DERIVED_VALUE_INVALID;
-                rejections.add(new D01V3Gate.Rejection(path, reason));
-            }
             return;
         }
         String display = value.isNumber() ? value.decimalValue().toPlainString() : value.asString();

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
@@ -19,8 +20,8 @@ final class D01CourtExcerpts {
 
     private D01CourtExcerpts() {}
 
-    static List<JsonNode> mapped(List<JsonNode> mappings, Map<String, D01FactExtraction.Fact> facts,
-                                 String input, TemplateConfiguration config) {
+    static List<JsonNode> mapped(List<JsonNode> mappings, Map<String, CaseFactExtraction.Fact> facts,
+                                 String input, TemplateConfiguration config, D01FieldSpec spec) {
         var fields = D01CourtContent.extractionFields(config).stream()
                 .collect(Collectors.toMap(CourtField::path, field -> field));
         var candidates = new ArrayList<JsonNode>();
@@ -35,13 +36,18 @@ final class D01CourtExcerpts {
             var located = evidence.getFirst();
             String suggested;
             if (field.type() == CourtFieldType.CHOICE || field.type() == CourtFieldType.MULTIPLE) {
-                suggested = selection(field, item.path("options"), located.quote());
+                var proposed = item.path("options");
+                if (!proposed.isArray() && item.path("value").isString()) {
+                    proposed = JSON.createArrayNode().add(item.path("value").asString());
+                }
+                suggested = selection(field, proposed, located.quote());
+                if (suggested != null && !groundedChoice(field, spec, path, suggested, evidence)) suggested = null;
                 if (suggested == null) continue;
             } else if (field.type() == CourtFieldType.TEXT && item.path("parts").isArray()) {
                 var parts = item.path("parts").valueStream()
                         .map(value -> locate(quotes, evidence, value.asString(""), input)).toList();
                 if (parts.isEmpty() || parts.contains(null)) continue;
-                suggested = parts.stream().map(D01FactExtraction.Reference::quote).distinct()
+                suggested = parts.stream().map(CaseFactExtraction.Reference::quote).distinct()
                         .collect(Collectors.joining("\n"));
             } else {
                 located = locate(quotes, evidence, item.path("value").asString(""), input);
@@ -68,53 +74,50 @@ final class D01CourtExcerpts {
         };
     }
 
-    private static D01FactExtraction.Reference locate(QuoteLocator locator, List<D01FactExtraction.Reference> evidence,
+    private static CaseFactExtraction.Reference locate(QuoteLocator locator, List<CaseFactExtraction.Reference> evidence,
                                                        String value, String input) {
         var hits = locator.findWithin(value, hit -> evidence.stream().anyMatch(reference -> contains(reference, hit)));
         if (hits.size() != 1) return null;
         var hit = hits.getFirst();
         var witness = evidence.stream().filter(reference -> contains(reference, hit)).findFirst().orElseThrow();
-        return new D01FactExtraction.Reference(witness.segmentId(), input.substring(hit.start(), hit.end()),
+        return new CaseFactExtraction.Reference(witness.segmentId(), input.substring(hit.start(), hit.end()),
                 hit.start(), hit.end());
     }
 
-    private static boolean contains(D01FactExtraction.Reference reference, QuoteLocator.Hit hit) {
+    private static boolean contains(CaseFactExtraction.Reference reference, QuoteLocator.Hit hit) {
         return hit.start() >= reference.startUtf16() && hit.end() <= reference.endUtf16();
     }
 
-    static JsonNode result(JsonNode output, String input, long revision, TemplateConfiguration config) {
-        if (output == null || !output.isObject() || output.size() != 1
-                || !output.path("excerpts").isArray()) return null;
-        var fields = D01CourtContent.extractionFields(config).stream()
-                .collect(Collectors.toMap(CourtField::path, field -> field));
-        var result = JSON.createObjectNode().put("sourceRevision", revision);
-        var elements = result.putArray("elements");
-        var candidates = result.putArray("courtPrefillElements");
-        var seen = new HashSet<Excerpt>();
-        for (JsonNode item : output.path("excerpts")) {
-            if (!item.path("quote").isString()) continue;
-            String quote = item.path("quote").stringValue();
-            int first = quote.isBlank() ? -1 : input.indexOf(quote);
-            if (first < 0) continue;
-            int start = evidenceStart(input, quote, first, item.path("context").asString(""));
-            String path = item.path("path").asString("");
-            var row = ROW.matcher(path);
-            var field = fields.get(row.replaceFirst(".*."));
-            String selection = selection(field, item.path("options"), quote);
-            if (start < 0 || field == null || !validRow(path) || selection == null
-                    || cutsNumber(field, input, start, quote.length())) {
-                path = "";
-                selection = "";
+    private static boolean groundedChoice(CourtField field, D01FieldSpec spec, String path, String selection,
+                                          List<CaseFactExtraction.Reference> evidence) {
+        var binding = spec == null ? null : spec.resolve(path);
+        return List.of(selection.split("\n")).stream().allMatch(option -> {
+            var choices = new HashSet<String>();
+            if (binding != null) choices.addAll(binding.field().rules().aliases().getOrDefault(option, List.of()));
+            if (!Set.of("是", "否", "有", "无").contains(option)) choices.add(option);
+            if ("claims.interest.requested".equals(field.path())) {
+                choices.addAll("否".equals(option)
+                        ? List.of("不主张利息", "不请求利息", "放弃利息请求")
+                        : List.of("主张利息", "请求支付利息"));
             }
-            if (start < 0) start = first;
-            if (!seen.add(new Excerpt(path, start, quote, selection))) continue;
-            var target = path.startsWith("facts.") && selection.isEmpty() ? elements : candidates;
-            var candidate = target.addObject().put("code", path).put("value", quote);
-            if (!selection.isEmpty()) candidate.put("suggestedValue", selection);
-            candidate.putObject("source").put("kind", "INPUT")
-                    .put("startUtf16", start).put("endUtf16", start + quote.length());
+            if ("facts.interest.hasAgreedRate".equals(field.path()) && "无约定利率".equals(option)) {
+                choices.addAll(List.of("未约定利率", "未约定利息", "没有约定利息"));
+            }
+            if (field.path().endsWith(".kind") && "natural".equals(option)) choices.add("自然人");
+            if (field.path().endsWith(".kind") && "organization".equals(option)) choices.add("法人");
+            return evidence.stream().anyMatch(ref -> choices.stream().map(D01FieldSpec::optionKey)
+                    .anyMatch(alias -> asserted(D01FieldSpec.optionKey(ref.quote()), alias)));
+        });
+    }
+
+    private static boolean asserted(String quote, String alias) {
+        if (alias.isEmpty()) return false;
+        for (int index = quote.indexOf(alias); index >= 0; index = quote.indexOf(alias, index + 1)) {
+            String prefix = quote.substring(0, index);
+            if (List.of("不", "未", "没", "没有", "从未", "并非", "否认", "禁止", "无").stream()
+                    .noneMatch(prefix::endsWith)) return true;
         }
-        return result;
+        return false;
     }
 
     private static boolean validRow(String path) {
@@ -124,14 +127,6 @@ final class D01CourtExcerpts {
         String index = row.group(1);
         return (index.length() == 1 || !index.startsWith("0"))
                 && Integer.parseInt(index) < D01CourtContent.MAX_ROWS;
-    }
-
-    private static int evidenceStart(String input, String quote, int first, String context) {
-        if (input.indexOf(quote, first + 1) < 0) return first;
-        int contextStart = context.isBlank() ? -1 : input.indexOf(context);
-        int quoteStart = context.indexOf(quote);
-        return contextStart >= 0 && quoteStart >= 0 && input.indexOf(context, contextStart + 1) < 0
-                && context.indexOf(quote, quoteStart + 1) < 0 ? contextStart + quoteStart : -1;
     }
 
     private static String selection(CourtField field, JsonNode options, String quote) {
@@ -173,5 +168,4 @@ final class D01CourtExcerpts {
                 && Character.isDigit(input.charAt(end + 1)))));
     }
 
-    private record Excerpt(String path, int start, String quote, String selection) {}
 }

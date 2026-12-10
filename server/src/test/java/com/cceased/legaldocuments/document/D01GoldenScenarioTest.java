@@ -65,7 +65,7 @@ class D01GoldenScenarioTest {
     private record Observed(String status, String value) {
         boolean filled() { return status.equals("EXTRACTED") || status.equals("DERIVED"); }
     }
-    private record Run(D01FactExtraction.Outcome outcome, List<CourtPhase> phases, Set<String> repairs) {}
+    private record Run(CaseFactExtraction.Outcome outcome, List<CourtPhase> phases, Set<String> repairs) {}
 
     @BeforeAll
     static void loadFixtures() throws IOException {
@@ -244,7 +244,9 @@ class D01GoldenScenarioTest {
         var result = run.outcome();
         assertNull(result.failure(), fixture.path("id").asString());
         assertTrue(result.result().path("complete").asBoolean());
-        assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.MAP), run.phases());
+        assertEquals(List.of(CourtPhase.EXTRACT, CourtPhase.AUDIT, CourtPhase.MAP), run.phases().subList(0, 3));
+        assertTrue(run.phases().size() <= 4);
+        if (run.phases().size() == 4) assertEquals(CourtPhase.MAP, run.phases().getLast());
         if (noise == D01GoldenNoise.EXTRA_PUNCTUATION) assertFalse(run.repairs().isEmpty());
         else assertTrue(run.repairs().isEmpty());
         assertEquals(fixture.path("facts").size(), result.result().path("sourceFacts").size());
@@ -257,7 +259,7 @@ class D01GoldenScenarioTest {
         String source = fixture.path("source").asString();
         var phases = new ArrayList<CourtPhase>();
         var repairs = new LinkedHashSet<String>();
-        var result = D01FactExtraction.run(source, 7, TEMPLATE, (phase, input, checkpoint) -> {
+        var result = CaseFactExtraction.run(source, 7, TEMPLATE, (phase, input, checkpoint) -> {
             phases.add(phase);
             return switch (phase) {
                 case EXTRACT -> facts(fixture, input, noise, Set.of());

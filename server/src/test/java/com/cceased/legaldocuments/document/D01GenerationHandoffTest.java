@@ -122,11 +122,23 @@ class D01GenerationHandoffTest {
                 long revision = fixture.confirmation.revision();
                 var extraction = fixture.tasks.submit(fixture.authorToken, new D01ModelTasks.Submission(
                         D01ModelTaskStore.Kind.EXTRACT, document, version, revision, null, null, null, "v3-extract-key"));
-                fixture.tasks.runNext((extract, template, input) -> {
-                    assertTrue(extract);
+                fixture.tasks.runNext((extract, template, input) ->
+                        org.junit.jupiter.api.Assertions.fail("Expected shared fact extraction"), (phase, input) -> {
                     var response = JSON.createObjectNode();
-                    template.fields().forEach(field -> response.put(field.key(), ""));
-                    return response.put(template.fields().getFirst().key(), input);
+                    switch (phase) {
+                        case EXTRACT -> response.putArray("facts").addObject().put("label", "虚构案情")
+                                .putArray("evidence").addObject().put("segmentId", "s1")
+                                .put("quote", input.path("segments").get(0).path("text").asString().strip());
+                        case AUDIT -> {
+                            response.putArray("facts");
+                            response.putArray("coverage").addObject().put("segmentId", "s1").put("status", "FACTS");
+                        }
+                        case MAP -> response.putArray("mappings").addObject()
+                                .put("path", fixture.config.fields().getFirst().key())
+                                .put("value", input.path("facts").get(0).path("evidence").get(0).path("quote").asString())
+                                .putArray("factIds").add("f1");
+                    }
+                    return response;
                 });
                 var result = fixture.tasks.read(fixture.authorToken, extraction.id()).result();
                 assertEquals("INPUT", result.path("elements").path(0).path("source").path("kind").asString());

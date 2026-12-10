@@ -15,6 +15,7 @@ export interface CandidateElement {
   value: string;
   suggestedValue?: string;
   factIds?: string[];
+  parts?: string[];
   source: ElementSource;
   pending?: boolean;
 }

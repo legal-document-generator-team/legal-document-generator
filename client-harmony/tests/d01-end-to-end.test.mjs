@@ -36,7 +36,9 @@ const contractsModule = await loadModule('../entry/src/main/ets/common/main/D01F
   "'./SessionRestorer'": `'${sessionModule.url}'`
 });
 
+const caseReviewModule = await loadModule('../entry/src/main/ets/common/main/CaseFactReview.ets');
 const flowModule = await loadModule('../entry/src/main/ets/common/main/D01FlowModel.ets', {
+  "'./CaseFactReview'": `'${caseReviewModule.url}'`,
   "'./D01FlowContracts'": `'${contractsModule.url}'`,
   "'./DraftEditSession'": `'${draftModule.url}'`,
   "'./DraftValidationGate'": `'${gateModule.url}'`,

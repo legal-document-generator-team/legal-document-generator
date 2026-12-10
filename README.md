@@ -33,7 +33,6 @@ pwsh -NoProfile -File scripts/test.ps1 -Module all
 | 可选测试账号配置 | `D01_DEFAULT_REVIEW_INPUT_ID`、`D01_DEFAULT_REVIEWER_ID`、`LEGAL_DOCUMENTS_AUTO_GRANT_ADMIN_ID`、`D01_GRANT_AUDIT_ROLE` | 前两项配对填写测试账号 UUID。其余分别指定获准的自动授权管理员 UUID 和审计角色，用不到可留空。 |
 | 模型 | `LEGAL_D01_DEEPSEEK_API_KEY`、`D01_MODEL_DEPLOYMENT_ID`、`D01_MODEL_ID`、`D01_MODEL_ENDPOINT`、`D01_MODEL_ENABLED` | 默认 `auto`，密钥和部署标识齐备才启用。模型默认 `deepseek-flash`，端点默认官方 DeepSeek HTTPS。已配置的其他兼容端点使用 `LEGAL_D01_MODEL_API_KEY`。显式设 `false` 关闭模型。 |
 | 模型限额 | `D01_MODEL_MAX_INPUT_CHARACTERS`、`D01_MODEL_MAX_OUTPUT_TOKENS`、`D01_MODEL_TIMEOUT_SECONDS` | 默认依次为 12000、4096、45。 |
-| 提取链路 | `D01_PIPELINE`、`D01_PIPELINE_MAX_CALLS`、`D01_PIPELINE_COMPARE_V1` | 默认依次为 `v3`、6、`false`。对照验证时让 v1 和 v3 分别运行。保持旁路对照关闭。 |
 
 在仓库根目录构建并启动服务端。示例中的路径指向已批准的法院版资产目录。
 
@@ -52,7 +51,7 @@ hdc -t '<设备标识>' install -r '<签名的 HAP 路径>'
 
 HAP 位于 `client-harmony/entry/build/default/outputs/default/`。在登录页打开「服务设置」，填写测试服务 HTTPS 地址。使用录入账号新建 D01，保存虚构案情并提取，核对账本、补齐表单、保存预览并送审。审核账号处理同一版本后，刷新并下载 DOCX。
 
-回退时，在同一启动环境设置 `$env:D01_PIPELINE = 'v1'` 并重启服务，继续使用同一已发布模板 UUID。移除此环境变量后重启，恢复默认 v3。该开关控制提取链路，v1 和 v3 可以在同一测试模板上对照。
+D01、D09、D10 的新提取任务共用原文摘录、逐段查漏、模板匹配流程。客户端可在同一修订中核对已完成的候选，选用字段或追加补充事实，再完善并确认表单。此版本按验收结果发布。需要回退时一起部署上一已验证的服务端与鸿蒙客户端版本。
 
 ## 数据、测试报告和安全
 

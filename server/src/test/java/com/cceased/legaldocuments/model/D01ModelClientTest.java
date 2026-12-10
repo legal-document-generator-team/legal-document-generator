@@ -7,8 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.cceased.legaldocuments.template.TemplateConfigLoader;
-import com.cceased.legaldocuments.template.TemplateConfiguration;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -40,30 +38,15 @@ class D01ModelClientTest {
     }
 
     @Test
-    void d10ExtractionExplainsFieldBoundariesAndChecksTheFinalSentence() throws IOException {
+    void mapsContractTermsUsingTheSameEvidenceProtocolAsCourtFields() {
         var json = JsonMapper.builder().build();
         var client = D01ModelClient.configured(environment("https://api.deepseek.com/chat/completions",
                 "LEGAL_D01_DEEPSEEK_API_KEY"));
-        try (var configuration = getClass().getResourceAsStream("/templates/D10-formal-v2.json");
-             var sample = getClass().getResourceAsStream("/contract-samples/D10-natural-repro.json")) {
-            var template = new TemplateConfigLoader().load(configuration);
-            String input = json.readTree(sample).path("factText").stringValue();
-            var fields = template.fields().stream().map(TemplateConfiguration.Field::key).toList();
-            var messages = json.readTree(client.contractExtractionPayload(template, fields, input)).path("messages");
-            String instructions = messages.path(0).path("content").stringValue();
-            assertTrue(instructions.contains(template.layout().headings().get("handover")));
-            assertTrue(instructions.contains(template.layout().headings().get("additionalTerms")));
-            assertTrue(template.fields().stream().allMatch(field -> instructions.contains(field.hint())),
-                    "The D10 prompt must include the template's field hints");
-            assertTrue(instructions.contains("最后一句"));
-            assertTrue(instructions.contains("handover 用于"));
-            assertTrue(instructions.contains("additionalTerms 用于"));
-            assertTrue(instructions.contains("共同核对房屋状态照片"));
-            assertTrue(instructions.contains("exact contiguous quotations"));
-            var supplied = json.readTree(messages.path(1).path("content").stringValue());
-            assertEquals(input, supplied.path("input").stringValue());
-            assertEquals(fields, supplied.path("keys").valueStream().map(field -> field.stringValue()).toList());
-        }
+        var input = json.createObjectNode();
+        input.putArray("fields").addObject().put("path", "handover").put("label", "交接");
+        var messages = json.readTree(client.courtFactPayload(D01ModelClient.CourtPhase.MAP, input)).path("messages");
+        assertEquals(input, json.readTree(messages.get(1).path("content").asString()));
+        assertTrue(messages.get(0).path("content").asString().contains("区分交付流程和单独约定"));
     }
 
     @Test
@@ -73,7 +56,7 @@ class D01ModelClientTest {
                 "https://api.deepseek.com/v1/chat/completions")) {
             var client = D01ModelClient.configured(environment(url, "LEGAL_D01_DEEPSEEK_API_KEY"));
             var fields = List.of("facts", "evidence");
-            var request = json.readTree(client.requestPayload(true, fields, "虚构原文"));
+            var request = json.readTree(client.requestPayload(fields, "虚构原文", false));
             assertEquals("deepseek-flash", request.path("model").asString());
             assertEquals(1024, request.path("max_tokens").asInt());
             assertEquals("json_object", request.path("response_format").path("type").asString());
@@ -94,7 +77,7 @@ class D01ModelClientTest {
                 "LEGAL_D01_DEEPSEEK_API_KEY"));
         var keys = List.of("otherMatters");
         var note = "  Synthetic note.\n";
-        var request = json.readTree(client.requestPayload(false, keys, note, true));
+        var request = json.readTree(client.requestPayload(keys, note, true));
         var messages = request.path("messages");
         var supplied = json.readTree(messages.path(1).path("content").asString());
         assertTrue(messages.path(0).path("content").asString().contains("Copy the supplied text exactly"));
@@ -223,16 +206,4 @@ class D01ModelClientTest {
                 """), fields));
     }
 
-    @Test
-    void sparseOriginalFormExtractionRestoresEmptyFieldsAndRejectsUnexpectedValues() {
-        var json = JsonMapper.builder().build();
-        var fields = List.of("p46f1", "inventory2c1");
-        var result = D01ModelClient.expandSparseFields(json.readTree("{\"p46f1\":\"虚构出租人\"}"), fields);
-        assertTrue(D01ModelClient.hasExactStringFields(result, fields));
-        assertEquals("", result.path("inventory2c1").asString());
-        assertThrows(D01ModelClient.Failure.class,
-                () -> D01ModelClient.expandSparseFields(json.readTree("{\"unknown\":\"虚构条款\"}"), fields));
-        assertThrows(D01ModelClient.Failure.class,
-                () -> D01ModelClient.expandSparseFields(json.readTree("{\"inventory2c1\":10}"), fields));
-    }
 }

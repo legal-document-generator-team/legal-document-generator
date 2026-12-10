@@ -31,7 +31,9 @@ const contractsModule = await loadModule('../entry/src/main/ets/common/main/D01F
   "'./SessionRestorer'": `'${sessionModule.url}'`
 });
 
+const caseReviewModule = await loadModule('../entry/src/main/ets/common/main/CaseFactReview.ets');
 const flowModule = await loadModule('../entry/src/main/ets/common/main/D01FlowModel.ets', {
+  "'./CaseFactReview'": `'${caseReviewModule.url}'`,
   "'./D01FlowContracts'": `'${contractsModule.url}'`,
   "'./DraftEditSession'": `'${draftModule.url}'`,
   "'./DraftValidationGate'": `'${gateModule.url}'`,
@@ -330,3 +332,47 @@ test('creating a document adds it to the list and opens it', async () => {
   assert.equal(flow.model.step, 'draft');
   assert.match(flow.model.currentDocument.label, /新建/);
 });
+
+for (const type of ['D09', 'D10']) {
+  test(type + ' adoption preserves saved fields and the supplemental note when reopening', async () => {
+    const token = new FakeToken();
+    const backend = new FakeD01Backend(token);
+    const load = backend.loadDocument.bind(backend);
+    let seedFirstOpen = true;
+    backend.loadDocument = async (...args) => {
+      const draft = await load(...args);
+      const seeded = seedFirstOpen ? [
+        { code: 'party', value: '手填的虚构当事人', source: { kind: 'MANUAL' } },
+        { code: 'facts', value: '已保存的手填约定。', source: { kind: 'MANUAL' } }
+      ] : draft.elements;
+      seedFirstOpen = false;
+      return { ...draft, templateVersionId: 'tpl-d01-v1', elements: seeded, documentType: type };
+    };
+    const fields = ['party', 'claim', 'facts', 'evidence'].map(code => ({ code, required: code !== 'evidence' }));
+    const flow = createFlow(token, backend, {
+      async readFormFields() { return { templateVersionId: 'tpl-d01-v1', fields }; }
+    });
+    await loginAndOpen(flow);
+    assert.equal(flow.model.step, 'draft');
+    const revision = flow.model.caseRevision;
+    const rows = [
+      { id: 'candidate:party', path: 'party', action: 'apply', value: '模型候选当事人' },
+      { id: 'candidate:claim', path: 'claim', action: 'apply', value: '交货后验收' },
+      { id: 'fact:1', path: 'facts', action: 'supplement', value: '已保存的手填约定。' },
+      { id: 'fact:2', path: 'facts', action: 'supplement', value: '交接时双方核对照片。' }
+    ];
+    await flow.model.adoptCaseRows(revision, rows);
+    assert.equal(flow.model.step, 'elements');
+    assert.ok(flow.model.caseRevision > revision);
+    assert.equal(flow.model.snapshotId, '');
+    const written = await backend.loadDocument('doc-d01-1', 'ver-d01-1');
+    assert.deepEqual(written.elements.find(item => item.code === 'facts'), {
+      code: 'facts', value: '已保存的手填约定。\n交接时双方核对照片。', source: { kind: 'MANUAL' }
+    });
+    await flow.model.openDocument('doc-d01-1', 'ver-d01-1');
+    assert.equal(flow.model.elements.find(item => item.code === 'party').value, '手填的虚构当事人');
+    assert.equal(flow.model.elements.find(item => item.code === 'claim').value, '交货后验收');
+    assert.match(flow.model.elements.find(item => item.code === 'facts').value, /核对照片/);
+    await assert.rejects(flow.model.adoptCaseRows(revision, rows), /草稿内容已变动/);
+  });
+}

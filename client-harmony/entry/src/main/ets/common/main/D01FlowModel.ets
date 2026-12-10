@@ -12,6 +12,8 @@ import type {
   RevisionResult,
   ReviewerSummary
 } from './D01FlowContracts';
+import { appendCaseFacts } from './CaseFactReview';
+import type { FactReviewRow } from './CaseFactReview';
 import { DraftEditSession } from './DraftEditSession';
 import type { DraftSaveState } from './DraftEditSession';
 import { DraftValidationGate } from './DraftValidationGate';
@@ -327,6 +329,55 @@ export class D01FlowModel {
     if (this.draft.state === 'error') {
       throw new Error(this.draft.lastError === '' ? '保存失败' : this.draft.lastError);
     }
+  }
+
+  get caseRevision(): number {
+    return this.draft?.revision ?? -1;
+  }
+
+  async caseFields(): Promise<FormField[]> {
+    if (this.currentValue === null) return [];
+    return this.readBoundForm(this.currentValue);
+  }
+
+  async adoptCaseRows(revision: number, rows: FactReviewRow[]): Promise<void> {
+    const current = this.currentValue;
+    const draft = this.draft;
+    if (current === null || draft === null || revision !== draft.revision || !draft.canConfirm()) {
+      throw new Error('草稿内容已变动，请重新提取后核对。');
+    }
+    const fields = await this.readBoundForm(current);
+    const originals = this.elements;
+    const candidates: CandidateElement[] = [];
+    for (const field of fields) {
+      const original = originals.find((item: ReviewedElement): boolean => item.code === field.code);
+      const additions = rows.filter((item: FactReviewRow): boolean =>
+        item.path === field.code && item.action === 'supplement').map((item: FactReviewRow): string => item.value);
+      const matching = rows.filter((item: FactReviewRow): boolean => item.path === field.code &&
+        (item.action === 'apply' || item.action === 'choice'));
+      const value = original?.value ?? '';
+      const replacement = value.trim() === '' && matching.length === 1 ? matching[0].value : value;
+      const finalValue = appendCaseFacts(replacement, additions);
+      if (additions.length > 0 && finalValue.length > 12000) {
+        throw new Error('补充事实超过该栏长度，请少选几条后再保存。');
+      }
+      candidates.push({ code: field.code, value: finalValue,
+        source: { kind: value.trim() === '' && finalValue !== value ? 'INPUT' : original?.sourceKind ?? 'UNKNOWN' },
+        pending: finalValue !== value ? false : original?.pending ?? field.required });
+    }
+    const reviewed = new ElementReviewModel(candidates);
+    const saved = await this.deps.documents.saveElements(current.documentId, current.versionId, reviewed.snapshot(), revision);
+    draft.adoptRevision(saved.revision);
+    this.elementReview = reviewed;
+    this.formFieldsValue = fields;
+    this.elementsDirty = false;
+    this.validation = this.newValidationGate(current.documentId, current.versionId);
+    this.confirmation = this.newConfirmationCoordinator(current.documentId, current.versionId);
+    this.tracker = null;
+    this.snapshotIdValue = '';
+    this.reviewersValue = [];
+    this.selectedReviewerIdValue = '';
+    this.stepValue = 'elements';
   }
 
   async extract(): Promise<void> {
