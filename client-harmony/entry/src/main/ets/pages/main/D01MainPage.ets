@@ -851,10 +851,12 @@ export struct D01MainPage {
       const review = state.review;
       if (review === null) return;
       this.caseIncomplete = !review.complete;
-      const fields = (await model.caseFields()).map((field: FormField): FormField => ({
-        code: field.code, required: field.required, label: formFieldLabel(field), hint: field.hint,
-        group: formFieldPlacement(current.documentType, field).section, options: field.options
-      }));
+      const fields = (await model.caseFields()).map((field: FormField): FormField => {
+        const placement = formFieldPlacement(current.documentType, field);
+        const group = placement.subsection === '' ? placement.section : placement.section + ' · ' + placement.subsection;
+        return { code: field.code, required: field.required, label: formFieldLabel(field), group: group,
+          options: field.options };
+      });
       this.caseRows = contractFactRows(review, fields, model.elements, model.draftText)
         .concat(pendingSourceRows(review, model.draftText));
       this.caseVisible = true;
