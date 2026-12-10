@@ -333,6 +333,25 @@ test('creating a document adds it to the list and opens it', async () => {
   assert.match(flow.model.currentDocument.label, /新建/);
 });
 
+test('create forwards the selected type and the court editor requires both D01 and a court template', async () => {
+  const flow = setup();
+  const realCreate = flow.backend.createDocument.bind(flow.backend);
+  const realLoad = flow.backend.loadDocument.bind(flow.backend);
+  flow.backend.createDocument = async (template, title, type) => {
+    assert.equal(template, 'tpl-d01-v1');
+    assert.equal(title, '示例');
+    const created = await realCreate(template);
+    return { ...created, documentType: type, title };
+  };
+  flow.backend.loadDocument = async (...args) => ({ ...await realLoad(...args), courtForm: true });
+  await flow.model.login('demo', 'demo123');
+  for (const [type, courtForm] of [['D01', true], ['D09', false], ['D10', false]]) {
+    await flow.model.createDocument('tpl-d01-v1', '示例', type);
+    assert.equal(flow.model.currentDocument.documentType, type);
+    assert.equal(flow.model.currentDocument.courtForm, courtForm);
+  }
+});
+
 for (const type of ['D09', 'D10']) {
   test(type + ' adoption preserves saved fields and the supplemental note when reopening', async () => {
     const token = new FakeToken();

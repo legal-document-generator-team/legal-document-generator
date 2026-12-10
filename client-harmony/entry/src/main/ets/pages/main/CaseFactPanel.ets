@@ -1,4 +1,7 @@
-import { excerptPieces, excerptWindows, factTab, reviewDisplayValue, selectFactRow } from '../../common/main/CaseFactReview';
+import { factInputHint, isContract } from '../../common/main/D01Display';
+import {
+  excerptPieces, excerptWindows, factTab, reviewDisplayValue, selectFactRow
+} from '../../common/main/CaseFactReview';
 import type { FactExcerpt, FactReviewRow, FactTab } from '../../common/main/CaseFactReview';
 
 const TEXT = '#192D25';
@@ -38,19 +41,14 @@ export struct CaseFactInput {
   onExtract: () => void = () => {};
   onManual: () => void = () => {};
 
-  private hint(): string {
-    if (this.documentType === 'D09') return '写明买卖双方、货物、数量、价款、交付和其他约定。';
-    if (this.documentType === 'D10') return '写明出租人与承租人、房屋、租期、租金、交接和其他约定。';
-    return '写明当事人、借款和还款经过、时间、金额及相关证据。';
-  }
-
   build() {
     Column({ space: 12 }) {
-      Text('输入案情').fontSize(23).fontWeight(FontWeight.Medium).fontColor(TEXT)
-      Text(this.hint()).fontSize(15).fontColor(MUTED)
-      TextArea({ placeholder: '请输入案情', text: this.text }).height(216).width('100%')
+      Text(isContract(this.documentType) ? '填写合同信息' : this.documentType === 'D01' ? '输入案情' : '填写文书信息').fontSize(23).fontWeight(FontWeight.Medium).fontColor(TEXT)
+      Text(factInputHint(this.documentType)).fontSize(15).fontColor(MUTED)
+      TextArea({ placeholder: isContract(this.documentType) ? '请填写已确认的合同约定' :
+        this.documentType === 'D01' ? '请输入案情' : '请输入相关信息', text: this.text }).height(216).width('100%')
         .backgroundColor(SURFACE).enabled(this.canEdit && !this.busy)
-        .accessibilityText('案情原文').onChange((value: string) => this.onEdit(value))
+        .accessibilityText(this.documentType === 'D01' ? '案情原文' : '录入原文').onChange((value: string) => this.onEdit(value))
       Row({ space: 8 }) {
         Text(this.saveState).fontSize(14).fontColor(MUTED).layoutWeight(1)
         if (this.canEdit) {
@@ -67,7 +65,7 @@ export struct CaseFactInput {
           .backgroundColor(GREEN).enabled(!this.busy && this.text.trim() !== '').onClick(() => this.onExtract())
       }
       if (this.canEdit) {
-        Button('直接填写', { type: ButtonType.Normal }).width('100%').height(48)
+        Button(isContract(this.documentType) ? '按条款填写' : '直接填写', { type: ButtonType.Normal }).width('100%').height(48)
           .backgroundColor(SOFT).fontColor(GREEN).enabled(!this.busy).onClick(() => this.onManual())
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
@@ -76,6 +74,7 @@ export struct CaseFactInput {
 
 @Component
 export struct CaseFactReviewPanel {
+  @Prop documentType: string = 'D01';
   @Prop @Watch('refresh') rows: FactReviewRow[] = [];
   @Prop source: string = '';
   @Prop progress: string = '';
@@ -232,7 +231,8 @@ export struct CaseFactReviewPanel {
       Button('采用所选（' + this.selected.length.toString() + '）').width('100%').height(48).backgroundColor(GREEN)
         .enabled(this.canEdit && !this.busy && this.selected.length > 0).onClick(() => this.onApply(this.selected))
       Row({ space: 8 }) {
-        Button('返回案情', { type: ButtonType.Normal }).height(48).fontColor(GREEN).backgroundColor(SOFT)
+        Button(isContract(this.documentType) ? '返回合同信息' :
+          this.documentType === 'D01' ? '返回案情' : '返回文书信息', { type: ButtonType.Normal }).height(48).fontColor(GREEN).backgroundColor(SOFT)
           .enabled(!this.busy).onClick(() => this.onBack())
         if (this.canEdit) {
           Button('继续填写', { type: ButtonType.Normal }).height(48).fontColor(GREEN).backgroundColor(SOFT)

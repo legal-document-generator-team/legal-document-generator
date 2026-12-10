@@ -14,10 +14,12 @@ const session = await load('storage/StoredSession.ets');
 const policy = await load('network/RequestPolicy.ets');
 
 test('older unnamed documents are identified by the Chinese document type and creation date', () => {
-  const label = display.documentName(null, '2026-12-03T07:00:00Z');
+  const label = display.documentName(null, '2026-12-03T07:00:00Z', 'D01');
   assert.match(label, /^民间借贷纠纷民事起诉状 · 2026年12月/);
   assert.equal(display.documentName('  借款材料  ', '2026-12-03T07:00:00Z'), '借款材料');
-  assert.equal(display.documentName(undefined, 'bad date'), '民间借贷纠纷民事起诉状');
+  assert.equal(display.documentName(undefined, 'bad date', 'D01'), '民间借贷纠纷民事起诉状');
+  assert.equal(display.documentName(undefined, 'bad date'), '文书');
+  assert.equal(display.documentTypeLabel('D99'), '文书');
 });
 
 test('unknown states, element codes and error codes never appear as raw UI text', () => {

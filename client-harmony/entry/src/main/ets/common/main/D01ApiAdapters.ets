@@ -146,24 +146,25 @@ export class D01ApiDocumentGateway implements DocumentGateway, ManualReviewGatew
       (Date.parse(b.createdAt ?? '') || 0) - (Date.parse(a.createdAt ?? '') || 0));
   }
 
-  async createDocument(templateVersionId: string, title?: string): Promise<DocumentSummary> {
+  async createDocument(templateVersionId: string, title?: string, documentType?: string): Promise<DocumentSummary> {
     const created = await this.api.createDocument(templateVersionId, title);
-    const summary = this.summarize(created);
+    const summary = this.summarize(created, documentType);
     summary.canEdit = true;
     summary.canGenerate = true;
     summary.canExport = true;
     return summary;
   }
 
-  private summarize(item: DocumentContext): DocumentSummary {
+  private summarize(item: DocumentContext, selectedType?: string): DocumentSummary {
+    const documentType = item.documentType?.trim() || selectedType;
     return {
       documentId: item.documentId,
       versionId: item.versionId,
       versionNo: item.versionNo,
       revision: item.revision,
       status: item.status,
-      label: documentName(item.title, item.createdAt, item.documentType),
-      documentType: item.documentType,
+      label: documentName(item.title, item.createdAt, documentType),
+      documentType: documentType,
       title: item.title,
       createdAt: item.createdAt,
       canEdit: item.canEdit,
