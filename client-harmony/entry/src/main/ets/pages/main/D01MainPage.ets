@@ -2,6 +2,9 @@ import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { D01FlowModel } from '../../common/main/D01FlowModel';
 import { D01CourtFormEditor } from './D01CourtFormEditor';
+import { CaseFactInput, CaseFactReviewPanel } from './CaseFactPanel';
+import { caseProgress, contractFactRows, pendingSourceRows } from '../../common/main/CaseFactReview';
+import type { FactReviewRow } from '../../common/main/CaseFactReview';
 import { GenerationPreviewEditor } from './GenerationPreviewEditor';
 import type { DocumentSummary } from '../../common/main/D01FlowContracts';
 import type { ReviewedElement } from '../../common/main/ElementReviewModel';
@@ -105,6 +108,13 @@ export struct D01MainPage {
   @State private historyOpen: boolean = false;
   @State private historyMore: boolean = false;
   @State private previewBusy: boolean = false;
+  @State private caseRows: FactReviewRow[] = [];
+  @State private caseMessage: string = '';
+  @State private caseVisible: boolean = false;
+  @State private caseIncomplete: boolean = false;
+  private caseRevision: number = -1;
+  private caseTimer: number = -1;
+  private casePolls: number = 0;
   private courtCopyKeys: Map<string, string> = new Map<string, string>();
 
   aboutToAppear(): void {
@@ -133,6 +143,7 @@ export struct D01MainPage {
   }
 
   aboutToDisappear(): void {
+    clearTimeout(this.caseTimer);
     this.registerBack(null);
   }
 
@@ -439,6 +450,10 @@ export struct D01MainPage {
   private goBack(): boolean {
     if (this.busy || this.grantBusy || this.previewBusy || this.courtDraftBusy) return true;
     this.errorText = '';
+    if (this.caseVisible) {
+      this.caseVisible = false;
+      return true;
+    }
     if (this.page === 'reviews' && this.selectedTask !== null) {
       this.selectedTask = null;
       this.reviewBody = '';
@@ -473,6 +488,9 @@ export struct D01MainPage {
   }
 
   private returnToDocuments(): void {
+    clearTimeout(this.caseTimer);
+    this.caseVisible = false;
+    this.caseMessage = '';
     this.resetDownload();
     this.flow().backToDocuments();
     this.elementsDirty = false;
@@ -789,54 +807,89 @@ export struct D01MainPage {
     }
   }
 
+  private startCaseExtraction(retry: boolean = false, polling: boolean = false): void {
+    clearTimeout(this.caseTimer);
+    const api = this.api;
+    const current = this.current;
+    if (api === null || current === null || this.step !== 'draft') return;
+    if (!polling) this.casePolls = 120;
+    this.perform(async () => {
+      const model = this.flow();
+      await model.saveDraft();
+      const revision = model.caseRevision;
+      const state = await api.queryCaseExtraction(current.documentId, current.versionId, revision,
+        util.generateRandomUUID(true), retry);
+      if (model.currentDocument?.versionId !== current.versionId || this.step !== 'draft') return;
+      this.caseRevision = revision;
+      this.caseMessage = caseProgress(state);
+      if (state.running) {
+        if (this.casePolls > 0) {
+          this.casePolls--;
+          this.caseTimer = setTimeout(() => {
+            if (this.current?.versionId === current.versionId && this.step === 'draft' && !this.caseVisible &&
+              this.flow().caseRevision === revision && this.draftState === 'saved') {
+              this.startCaseExtraction(false, true);
+            }
+          }, 2000);
+        }
+        return;
+      }
+      const review = state.review;
+      if (review === null) return;
+      this.caseIncomplete = !review.complete;
+      const fields = await model.caseFields();
+      this.caseRows = contractFactRows(review, fields, model.elements, model.draftText)
+        .concat(pendingSourceRows(review, model.draftText));
+      this.caseVisible = true;
+      this.pageScroller.scrollEdge(Edge.Top);
+    }, '暂时无法读取提取结果，可继续查询或直接填写。');
+  }
+
+  private openCaseForm(path: string = ''): void {
+    clearTimeout(this.caseTimer);
+    this.perform(async () => {
+      await this.flow().openManualForm();
+      this.caseVisible = false;
+      this.elementsSaved = false;
+      if (path !== '') {
+        this.formGroup = this.flow().formFields.find(field => field.code === path)?.group ?? '';
+        setTimeout(() => { this.locateCourtField(path); }, 150);
+      } else {
+        this.pageScroller.scrollEdge(Edge.Top);
+      }
+    }, '暂时无法打开手工表单。');
+  }
+
+  private adoptCaseFacts(ids: string[]): void {
+    const rows = this.caseRows.filter((row: FactReviewRow): boolean => ids.includes(row.id));
+    this.perform(async () => {
+      await this.flow().adoptCaseRows(this.caseRevision, rows);
+      this.caseVisible = false;
+      this.elementsDirty = false;
+      this.elementsSaved = true;
+      this.pageScroller.scrollEdge(Edge.Top);
+    }, '暂时无法保存所选内容，请检查补充事实长度或重新提取。');
+  }
+
   @Builder
   draftPage() {
-    Text('填写事实').fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
-    Text('按时间顺序写明借款经过、金额及还款情况。').fontSize(15).fontColor(MUTED)
-    TextArea({ placeholder: '请输入案件事实', text: this.draftText }).height(220)
-      .enabled(!this.busy && this.current?.canEdit === true)
-      .onChange((value: string) => { this.flow().editText(value); this.sync(); })
-    if (this.current?.canEdit) {
-      Row({ space: 8 }) {
-        Text(draftStateLabel(this.draftState)).fontSize(14).fontColor(MUTED).layoutWeight(1)
-        Button('保存草稿', { type: ButtonType.Normal }).height(44).backgroundColor('#E4EBE4').fontColor(GREEN)
-          .enabled(!this.busy && this.draftState !== 'saved')
-          .onClick(() => { this.perform(async () => { await this.flow().saveDraft(); }, '草稿保存失败，输入已保留。'); })
-      }.width('100%')
-    }
-    if (this.current?.canGenerate) {
-      Button('提取信息并继续').height(48).width('100%').backgroundColor(GREEN)
-        .enabled(!this.busy && this.draftText.trim() !== '' &&
-          (this.current?.canEdit === true || this.draftState === 'saved'))
-        .onClick(() => {
-          this.perform(async () => {
-            await this.flow().extract();
-            this.elementsDirty = false;
-            this.elementsSaved = false;
-          }, '暂时无法提取信息，请稍后重试。');
-        })
-    }
-    if (this.current?.canEdit) {
-      Button('打开手工表单').height(44).width('100%').enabled(!this.busy)
-        .onClick(() => {
-          this.perform(async () => {
-            await this.flow().openManualForm();
-            this.elementsSaved = false;
-          }, '暂时无法打开手工表单。');
-        })
-    }
-    if (this.elements.length > 0) {
-      Button('查看已保存的信息', { type: ButtonType.Normal })
-        .height(44).backgroundColor('#E4EBE4').fontColor(GREEN).enabled(!this.busy && this.draftState === 'saved')
-        .onClick(() => {
-          const type = this.current?.documentType;
-          if (this.current?.canEdit && (type === 'D09' || type === 'D10')) {
-            this.perform(async () => { await this.flow().openManualForm(); }, '暂时无法读取已保存的信息。');
-          } else {
-            this.flow().resumeElementReview();
-            this.sync();
-          }
-        })
+    CaseFactInput({ documentType: this.current?.documentType ?? 'D01', text: this.draftText, busy: this.busy,
+      canEdit: this.current?.canEdit === true, canExtract: this.current?.canGenerate === true,
+      saveState: draftStateLabel(this.draftState), progress: this.caseMessage,
+      hasTask: this.draftState === 'saved' && this.api?.hasCaseExtraction(this.current?.documentId ?? '',
+        this.current?.versionId ?? '', this.model?.caseRevision ?? -1) === true,
+      onEdit: (value: string) => {
+        clearTimeout(this.caseTimer);
+        this.caseMessage = '';
+        this.flow().editText(value);
+        this.sync();
+      },
+      onSave: () => { this.perform(async () => { await this.flow().saveDraft(); }, '草稿保存失败，输入已保留。'); },
+      onExtract: () => { this.startCaseExtraction(); },
+      onManual: () => { this.openCaseForm(); } })
+    if (this.elements.length > 0 && this.current?.canEdit !== true) {
+      Button('查看已保存的信息').height(48).enabled(!this.busy && this.draftState === 'saved')
+        .onClick(() => { this.flow().resumeElementReview(); this.sync(); })
     }
   }
 
@@ -912,7 +965,7 @@ export struct D01MainPage {
                 this.elementsSaved = false;
               })
           }
-        }.width('100%').padding(13).alignItems(HorizontalAlign.Start).backgroundColor(Color.White).borderRadius(10)
+        }.width('100%').padding(13).alignItems(HorizontalAlign.Start).backgroundColor(Color.White).borderRadius(10).id('d01-field-' + element.code)
       }, (element: ReviewedElement): string => element.code)
       if (this.current?.canEdit) {
         ForEach(this.issues, (issue: ValidationIssue) => {
@@ -1015,6 +1068,15 @@ export struct D01MainPage {
           onLocateIssue: (path: string) => { this.locateCourtField(path); },
           onStageChanged: () => { this.pageScroller.scrollEdge(Edge.Top); } })
       }, (current: DocumentSummary): string => current.documentId + ':' + current.versionId)
+    } else if (this.caseVisible && this.step === 'draft') {
+      CaseFactReviewPanel({ rows: this.caseRows, source: this.draftText, progress: this.caseMessage,
+        busy: this.busy, canEdit: this.current?.canEdit === true,
+        canRetry: this.caseIncomplete && this.current?.canGenerate === true,
+        onApply: (ids: string[]) => { this.adoptCaseFacts(ids); },
+        onFill: (path: string) => { this.openCaseForm(path); },
+        onBack: () => { this.caseVisible = false; },
+        onManual: () => { this.openCaseForm(); },
+        onRetry: () => { this.caseVisible = false; this.startCaseExtraction(true); } })
     } else if (this.step === 'draft') {
       this.draftPage()
     } else if (this.confirmed && this.step !== 'done' && this.current?.canGenerate === true) {
@@ -1064,7 +1126,7 @@ export struct D01MainPage {
             } else {
               this.documentPage()
             }
-          }.width('100%').constraintSize({ maxWidth: 760 }).alignItems(
+          }.width('100%').constraintSize({ maxWidth: this.caseVisible || this.current?.courtForm === true ? 1160 : 760 }).alignItems(
             this.sessionState === 'authenticated' ? HorizontalAlign.Start : HorizontalAlign.Center)
             .padding({ left: 20, right: 20, top: 22, bottom: 28 })
         }.align(Alignment.Top).width('100%').height('100%').id('d01-scroll')

@@ -305,6 +305,23 @@ export interface CourtLedgerRejection {
   repaired: boolean;
 }
 
+export interface CaseFieldConflict {
+  path: string;
+  candidates: CandidateElement[];
+}
+
+export interface CaseExtractionStatus {
+  running: boolean;
+  phase: string;
+  review: CourtExtractionReview | null;
+}
+
+class PendingCaseExtraction {
+  taskId: string = '';
+  key: string;
+  constructor(key: string) { this.key = key; }
+}
+
 export interface CourtExtractionReview {
   candidates: CandidateElement[];
   facts: CourtSourceFact[];
@@ -312,6 +329,10 @@ export interface CourtExtractionReview {
   derived: CourtDerivedElement[];
   gaps: CourtFieldGap[];
   complete: boolean;
+  conflicts?: CaseFieldConflict[];
+  unmappedFactIds?: string[];
+  pendingFactIds?: string[];
+  narrativePath?: string;
   ledger?: CourtLedger;
   unusedEntities?: CourtUnusedEntity[];
   rejections?: CourtLedgerRejection[];
@@ -319,6 +340,11 @@ export interface CourtExtractionReview {
 
 interface VersionTaskResult {
   sourceRevision?: number;
+  phase?: string;
+  fieldConflicts?: CaseFieldConflict[];
+  unmappedFactIds?: string[];
+  pendingFactIds?: string[];
+  narrativePath?: string;
   elements?: CandidateElement[];
   courtPrefillElements?: CandidateElement[];
   derivedElements?: CourtDerivedElement[];
@@ -509,6 +535,8 @@ function versionPath(documentId: string, versionId: string): string {
 }
 
 export class DocumentApi {
+  private caseTasks: Map<string, PendingCaseExtraction> = new Map<string, PendingCaseExtraction>();
+
   private client: ApiClient;
   private session: MemorySession;
   private origin: string;
@@ -689,14 +717,46 @@ export class DocumentApi {
     return includeCourtPrefill ? task.result.elements.concat(task.result.courtPrefillElements ?? []) : task.result.elements;
   }
 
+  private caseKey(documentId: string, versionId: string, revision: number): string {
+    return documentId + '/' + versionId + '/' + revision.toString();
+  }
+
+  hasCaseExtraction(documentId: string, versionId: string, revision: number): boolean {
+    return this.caseTasks.has(this.caseKey(documentId, versionId, revision));
+  }
+
+  async queryCaseExtraction(documentId: string, versionId: string, revision: number,
+    key: string, retry: boolean = false): Promise<CaseExtractionStatus> {
+    const token = this.caseKey(documentId, versionId, revision);
+    let pending = this.caseTasks.get(token);
+    if (pending === undefined || retry) {
+      pending = new PendingCaseExtraction(key);
+      if (this.caseTasks.size >= 32) {
+        const first = Array.from(this.caseTasks.keys())[0];
+        this.caseTasks.delete(first);
+      }
+      this.caseTasks.set(token, pending);
+    }
+    if (pending.taskId === '') {
+      pending.taskId = await this.createExtractionTask(documentId, versionId, revision, pending.key);
+    }
+    return this.readCaseExtraction(pending.taskId, revision);
+  }
+
   async getCourtExtractionReview(taskId: string, expectedRevision: number): Promise<CourtExtractionReview | null> {
+    const state = await this.readCaseExtraction(taskId, expectedRevision);
+    return state.running ? null : state.review;
+  }
+
+  private async readCaseExtraction(taskId: string, expectedRevision: number): Promise<CaseExtractionStatus> {
     const task = await this.readTask(taskId);
-    if (task.status === 'QUEUED' || task.status === 'RUNNING') return null;
+    const running = task.status === 'QUEUED' || task.status === 'RUNNING';
     if (task.failureCode === 'TEMPLATE_DIGEST_MISMATCH') {
       throw new ApiFailure(200, task.failureCode, '当前法院模板与要素提取配置不一致。请联系管理员核对模板版本，也可直接填写。');
     }
     const result = task.result;
     if (result === undefined) {
+      if (running) return { running: true, phase: '', review: null };
       throw new ApiFailure(200, task.failureCode ?? 'EXTRACTION_FAILED', '未取得可核对的案情摘录');
     }
     if (result.sourceRevision !== expectedRevision || result.elements === undefined) {
@@ -710,12 +770,16 @@ export class DocumentApi {
       gaps: result.gaps ?? [],
       complete: task.status === 'SUCCEEDED' && (result.complete ?? true)
     };
+    if (result.fieldConflicts !== undefined) review.conflicts = result.fieldConflicts;
+    if (result.unmappedFactIds !== undefined) review.unmappedFactIds = result.unmappedFactIds;
+    if (result.pendingFactIds !== undefined) review.pendingFactIds = result.pendingFactIds;
+    if (result.narrativePath !== undefined) review.narrativePath = result.narrativePath;
     if (result.ledger !== undefined) {
       review.ledger = result.ledger;
       review.unusedEntities = result.unusedEntities ?? [];
       review.rejections = result.rejections ?? [];
     }
-    return review;
+    return { running: running, phase: result.phase ?? '', review: review };
   }
 
   async saveDraft(documentId: string, versionId: string, request: DraftSaveRequest): Promise<DraftSaveResult> {

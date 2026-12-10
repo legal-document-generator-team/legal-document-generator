@@ -1,13 +1,14 @@
 import { util } from '@kit.ArkTS';
 import { ApiFailure, DocumentApi } from '../../common/main/DocumentApi';
-import type { CourtCoverage, CourtField, CourtFieldGap, CourtInput } from '../../common/main/DocumentApi';
+import type { CourtField, CourtInput } from '../../common/main/DocumentApi';
 import { GenerationPreviewEditor } from './GenerationPreviewEditor';
-import { D01CourtLedgerPanel } from './D01CourtLedgerPanel';
-import { adoptCourtLedger, courtLedgerReview, selectCourtLedgerConflict } from '../../common/main/CourtLedgerReview';
-import type { CourtLedgerReviewView } from '../../common/main/CourtLedgerReview';
+import { CaseFactInput, CaseFactReviewPanel } from './CaseFactPanel';
+import { buildCourtCaseReview } from '../../common/main/CourtCaseReview';
+import { appendCaseFacts, caseProgress, pendingSourceRows } from '../../common/main/CaseFactReview';
+import type { FactReviewRow } from '../../common/main/CaseFactReview';
 import { appliesToCourtField, CourtDateInputError, courtFieldPath, courtFieldReuse, courtRows, encodeCourtFields,
   showsCourtField } from '../../common/main/CourtFormDraft';
-import { adoptCourtPrefill, courtFactReview, courtGapReview, initiallySelectedCourtPrefill } from '../../common/main/CourtFormPrefill';
+import { adoptCourtPrefill } from '../../common/main/CourtFormPrefill';
 import type { CourtPrefill } from '../../common/main/CourtFormPrefill';
 import { DraftSaveFailure } from '../../common/main/DraftEditSession';
 import { canShareLoanAmount, compactDetail, compactSection, compactTotalSuggestion, INTEREST_REQUESTED,
@@ -95,16 +96,11 @@ export struct D01CourtFormEditor {
   @State @Watch('reportDraftState') private factText: string = '';
   @State @Watch('reportDraftState') private savedFactText: string = '';
   @State @Watch('stageChanged') private stage: string = 'form';
-  @State private exampleOpen: boolean = false;
   @State private savingDescription: boolean = false;
-  @State private extractionTask: string = '';
-  @State private candidates: CourtPrefill[] = [];
-  @State private ledgerView: CourtLedgerReviewView | null = null;
-  @State private selected: string[] = [];
-  @State private coverageGaps: CourtCoverage[] = [];
-  @State private fieldQuestions: CourtFieldGap[] = [];
+  @State private factRows: FactReviewRow[] = [];
+  @State private caseMessage: string = '';
   @State private extractionComplete: boolean = true;
-  private extractionKey: string = '';
+  private proposals: Map<string, CourtPrefill> = new Map<string, CourtPrefill>();
   private extractionRevision: number = -1;
   private pollsLeft: number = 0;
   private pollTimer: number = -1;
@@ -196,14 +192,10 @@ export struct D01CourtFormEditor {
   private editDescription(value: string): void {
     this.factText = value;
     this.message = '';
-    this.candidates = [];
-    this.ledgerView = null;
-    this.selected = [];
-    this.coverageGaps = [];
-    this.fieldQuestions = [];
+    this.factRows = [];
+    this.proposals.clear();
+    this.caseMessage = '';
     this.extractionComplete = true;
-    this.extractionTask = '';
-    this.extractionKey = '';
     clearTimeout(this.pollTimer);
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
@@ -235,92 +227,62 @@ export struct D01CourtFormEditor {
     }
   }
 
-  private async extract(resume: boolean): Promise<void> {
-    clearTimeout(this.saveTimer);
-    clearTimeout(this.pollTimer);
-    if (!resume && this.extractionComplete &&
-      (this.ledgerView !== null || this.candidates.length > 0 || this.fieldQuestions.length > 0) &&
-      this.extractionRevision === this.revision &&
-      this.factText === this.savedFactText) {
-      this.stage = 'review';
-      return;
-    }
+  private async extract(resume: boolean, retry: boolean = false): Promise<void> {
+    this.clearTimers();
     if (!resume) this.pollsLeft = PREFILL_AUTO_POLLS;
     await this.act(async () => {
       const api = this.api;
       if (api === null) return;
       await this.saveDescription();
-      if (this.extractionRevision !== this.revision) {
-        this.extractionTask = '';
-        this.extractionKey = '';
+      this.extractionRevision = this.revision;
+      const state = await api.queryCaseExtraction(this.documentId, this.versionId, this.revision,
+        util.generateRandomUUID(true), retry);
+      if (!this.visible || this.stage !== 'describe') return;
+      this.caseMessage = caseProgress(state);
+      if (state.running) {
+        if (this.pollsLeft > 0) {
+          this.pollsLeft--;
+          this.pollTimer = setTimeout(() => {
+            if (this.visible && this.stage === 'describe') this.extract(true);
+          }, PREFILL_POLL_DELAY);
+        }
+        return;
       }
-      if (this.extractionTask === '') {
-        if (resume) return;
-        this.extractionRevision = this.revision;
-        if (this.extractionKey === '') this.extractionKey = util.generateRandomUUID(true);
-        this.extractionTask = await api.createExtractionTask(
-          this.documentId, this.versionId, this.revision, this.extractionKey);
-      }
-      try {
-        const review = await api.getCourtExtractionReview(this.extractionTask, this.revision);
-        if (!this.visible || this.stage !== 'describe') return;
-        if (review === null) {
-          this.message = this.pollsLeft > 0 ? '正在摘录、查漏并匹配表单…' : '提取仍在运行，可继续查询或直接填写。';
-          if (this.pollsLeft > 0) {
-            this.pollsLeft--;
-            this.pollTimer = setTimeout(() => {
-              if (this.visible && this.stage === 'describe') this.extract(true);
-            }, PREFILL_POLL_DELAY);
-          }
-          return;
-        }
-        this.extractionComplete = review.complete;
-        this.coverageGaps = review.coverage.filter((item: CourtCoverage): boolean => item.status === 'PENDING');
-        if (review.ledger !== undefined) {
-          this.ledgerView = courtLedgerReview(this.fields, this.inputs, this.savedFactText, review);
-          this.candidates = [];
-          this.fieldQuestions = [];
-          this.selected = this.ledgerView.selected;
-        } else {
-          this.ledgerView = null;
-          this.candidates = courtFactReview(this.fields, this.inputs, this.savedFactText, review.candidates,
-            review.facts, review.complete, review.derived);
-          const gaps = courtGapReview(this.fields, this.inputs, review.complete ? review.gaps : []);
-          this.fieldQuestions = gaps.questions;
-          this.candidates = this.candidates.concat(gaps.defaults);
-          this.selected = initiallySelectedCourtPrefill(this.candidates);
-        }
-        if (this.ledgerView !== null || this.candidates.length > 0 ||
-          this.fieldQuestions.length > 0 || !this.extractionComplete) {
-          this.stage = 'review';
-        } else {
-          this.message = '没有找到可核对的原文摘录，可补充案情或直接填写。';
-        }
-      } catch (error) {
-        if (error instanceof ApiFailure && error.status === 200) {
-          this.message = error.code === 'TEMPLATE_DIGEST_MISMATCH' ? error.message : '提取结果不可用，可重试或直接填写。';
-        } else {
-          if (error instanceof Error) throw error;
-          throw new Error('暂时无法读取提取结果');
-        }
-      }
-      this.extractionTask = '';
-      this.extractionKey = '';
+      const review = state.review;
+      if (review === null) return;
+      this.extractionComplete = review.complete;
+      const view = buildCourtCaseReview(this.fields, this.inputs, this.savedFactText, review);
+      this.factRows = view.rows.concat(pendingSourceRows(review, this.savedFactText));
+      this.proposals = view.proposals;
+      this.stage = 'review';
     });
   }
 
-  private async adoptCandidates(): Promise<void> {
+  private async adoptCandidates(ids: string[]): Promise<void> {
     await this.act(async () => {
-      if (this.api === null || this.revision !== this.extractionRevision) {
+      if (this.api === null || this.revision !== this.extractionRevision || this.factText !== this.savedFactText) {
         this.message = '草稿内容已变动，请重新提取后核对。';
         return;
       }
-      const updated = this.ledgerView === null ?
-        adoptCourtPrefill(this.inputs, this.candidates, this.selected, this.fields) :
-        adoptCourtLedger(this.inputs, this.ledgerView, this.selected, this.fields);
-      if ((updated.find((item: CourtInput): boolean => item.path === 'facts.otherMatters')?.value.length ?? 0) > 12000) {
-        this.message = '补充事实超过该栏长度，请少选几条后再保存。';
-        return;
+      const chosen: CourtPrefill[] = [];
+      for (const id of ids) {
+        const item = this.proposals.get(id);
+        if (item !== undefined) chosen.push(item);
+      }
+      let updated = adoptCourtPrefill(this.inputs, chosen, chosen.map((item: CourtPrefill): string => item.path),
+        this.fields);
+      const notePath = 'facts.otherMatters';
+      const extras = this.factRows.filter((row: FactReviewRow): boolean => row.action === 'supplement' &&
+        row.path === notePath && ids.includes(row.id)).map((row: FactReviewRow): string => row.value);
+      if (extras.length > 0) {
+        const current = updated.find((item: CourtInput): boolean => item.path === notePath)?.value ?? '';
+        const note = appendCaseFacts(current, extras);
+        if (note.length > 12000) {
+          this.message = '补充事实超过该栏长度，请少选几条后再保存。';
+          return;
+        }
+        updated = updated.filter((item: CourtInput): boolean => item.path !== notePath)
+          .concat({ path: notePath, value: note });
       }
       const saved = await this.api.saveCourtFields(this.documentId, this.versionId, this.revision,
         encodeCourtFields(this.fields, updated));
@@ -328,19 +290,13 @@ export struct D01CourtFormEditor {
       this.revision = saved.revision;
       if (saved.status !== 'CONFIRMED') this.snapshot = '';
       this.dirty = false;
-      this.candidates = [];
-      this.ledgerView = null;
-      this.selected = [];
+      this.factRows = [];
+      this.proposals.clear();
       this.stage = 'form';
       this.message = '所选信息已保存。';
       const valid = await this.checkForm(this.api);
       this.message = valid ? '所选信息已保存，可校验并确认。' : '所选信息已保存，请补齐需核对项。';
     });
-  }
-
-  private toggleCandidate(path: string, checked: boolean): void {
-    this.selected = this.selected.filter((item: string): boolean => item !== path);
-    if (checked) this.selected = this.selected.concat(path);
   }
 
   private read(path: string): string {
@@ -755,89 +711,16 @@ export struct D01CourtFormEditor {
 
   @Builder
   describePanel() {
-    Column({ space: 12 }) {
-      Text('描述案情').fontSize(18).fontWeight(FontWeight.Medium)
-      Text('写下原告、被告、借款与还款经过，以及截至哪天还欠多少。').fontSize(14)
-      TextArea({ text: this.factText, placeholder: '请输入虚构或已脱敏的案情' }).height(144)
-        .enabled(!this.busy).onChange((value: string) => { this.editDescription(value); })
-      if (this.factText !== '' || this.savedFactText !== '') {
-        Text(this.savingDescription ? '正在保存案情…' : this.factText === this.savedFactText ? '案情已保存' : '案情尚未保存')
-          .fontSize(13).fontColor(ACTION_COLOR)
-      }
-      Button(this.exampleOpen ? '收起示例' : '查看示例', { type: ButtonType.Normal })
-        .height(44).backgroundColor(Color.Transparent).fontColor(ACTION_COLOR)
-        .onClick(() => { this.exampleOpen = !this.exampleOpen; })
-      if (this.exampleOpen) {
-        Text('原告虚构甲向被告虚构乙出借款项。双方约定借款5万元，虚构甲于2026年6月1日转账交付5万元，' +
-          '虚构乙已还本金2万元。截至2026年12月1日尚欠本金3万元。').fontSize(14)
-      }
-      Row({ space: 12 }) {
-        Button(this.extractionTask !== '' && this.extractionRevision === this.revision ? '查询提取进度' : '提取并预填')
-          .height(46).layoutWeight(1).backgroundColor(ACTION_COLOR)
-          .enabled(!this.busy && this.factText.trim() !== '').onClick(() => { this.extract(false); })
-        Button('直接填写', { type: ButtonType.Normal }).height(46).layoutWeight(1)
-          .backgroundColor('#E4EBE4').fontColor(ACTION_COLOR)
-          .enabled(!this.busy).onClick(() => { this.openForm(); })
-      }.width('100%')
-    }.width('100%').alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  reviewPanel() {
-    Column({ space: 12 }) {
-      Text('核对提取结果').fontSize(18).fontWeight(FontWeight.Medium)
-      Text('勾选要带入表单的内容。无对应栏位的摘录可复制或勾选追加到补充事实。').fontSize(14)
-      if (!this.extractionComplete) {
-        Text(this.coverageGaps.length > 0
-          ? '案情查漏尚未完成。请核对以下原文段落，或重新提取。'
-          : '案情已摘录，表单匹配尚未完成。可以先核对摘录或重新提取。').fontSize(14).fontColor(ACTION_COLOR)
-        ForEach(this.coverageGaps, (gap: CourtCoverage) => {
-          Text(this.savedFactText.slice(gap.startUtf16, gap.endUtf16).trim()).fontSize(14)
-            .copyOption(CopyOptions.LocalDevice)
-        }, (gap: CourtCoverage): string => gap.segmentId)
-        Button('重新提取').height(44).enabled(!this.busy).onClick(() => {
-          this.stage = 'describe';
-          this.extract(false);
-        })
-      }
-      if (this.fieldQuestions.length > 0) {
-        Text('请补充以下信息').fontSize(14).fontColor(ACTION_COLOR)
-        ForEach(this.fieldQuestions, (gap: CourtFieldGap) => {
-          Text(gap.label + (gap.reason === 'REQUIRED_MISSING' ? '（必填）' : '（选填）')).fontSize(14)
-        }, (gap: CourtFieldGap): string => gap.path)
-      }
-      ForEach(this.candidates, (item: CourtPrefill) => {
-        Column({ space: 6 }) {
-          Row({ space: 8 }) {
-            if ((item.canApply && item.current.trim() === '') || item.canSupplement === true) {
-              Checkbox({ name: item.path, group: 'courtPrefill' }).select(this.selected.includes(item.path))
-                .accessibilityText((item.canSupplement === true ? '追加补充事实 ' : '采用 ') + item.label)
-                .enabled(!this.busy)
-                .onChange((checked: boolean) => { this.toggleCandidate(item.path, checked); })
-            }
-            Text(item.label).fontSize(16).fontWeight(FontWeight.Medium).layoutWeight(1)
-          }.width('100%')
-          if (item.canApply) {
-            if (item.context !== '') Text('原文「' + item.context + '」').fontSize(13)
-            Text((item.kind === 'DEFAULT' ? '待确认默认值 ' : item.kind === 'DERIVED' ? '推导值 ' : '提取值 ') +
-              item.value).fontSize(15)
-            if (item.asOf !== undefined) Text('计算截至 ' + item.asOf).fontSize(13)
-          } else {
-            Text(item.value).fontSize(15).copyOption(CopyOptions.LocalDevice)
-            if (item.context !== '') Text('原文「' + item.context + '」').fontSize(13)
-            if (item.canSupplement === true) Text('可追加到其他需要说明的内容').fontSize(13)
-          }
-          if (item.current.trim() !== '') Text('保留已填写内容 ' + item.current).fontSize(13).fontColor(ACTION_COLOR)
-        }.width('100%').alignItems(HorizontalAlign.Start).padding(12).backgroundColor('#E9EEE9').borderRadius(8)
-      }, (item: CourtPrefill): string => item.path)
-      Button('采用并继续（' + this.selected.length.toString() + '项）').height(46).width('100%')
-        .backgroundColor(ACTION_COLOR).enabled(!this.busy && this.selected.length > 0)
-        .onClick(() => { this.adoptCandidates(); })
-      Row({ space: 12 }) {
-        Button('返回案情').enabled(!this.busy).onClick(() => { this.stage = 'describe'; })
-        Button('直接填写').enabled(!this.busy).onClick(() => { this.openForm(); })
-      }.width('100%')
-    }.width('100%').alignItems(HorizontalAlign.Start)
+    CaseFactInput({ documentType: 'D01', text: this.factText, canEdit: this.canEdit, busy: this.busy,
+      canExtract: this.canGenerate, hasTask: this.factText === this.savedFactText &&
+        this.api?.hasCaseExtraction(this.documentId, this.versionId, this.revision) === true,
+      saveState: this.savingDescription ? '正在保存案情…' :
+        this.factText === this.savedFactText ? '案情已保存' : '案情尚未保存',
+      progress: this.caseMessage,
+      onEdit: (text: string) => { this.editDescription(text); },
+      onSave: () => { this.act(async () => { await this.saveDescription(); }); },
+      onExtract: () => { this.extract(false); },
+      onManual: () => { this.openForm(); } })
   }
 
   @Builder
@@ -1038,19 +921,13 @@ export struct D01CourtFormEditor {
       } else if (this.stage === 'describe') {
         this.describePanel()
       } else if (this.stage === 'review') {
-        if (this.ledgerView !== null) {
-          D01CourtLedgerPanel({ view: this.ledgerView, selected: this.selected, busy: this.busy, canEdit: this.canEdit,
-            onToggle: (path: string, checked: boolean) => { this.toggleCandidate(path, checked); },
-            onChoose: (key: string) => {
-              if (this.ledgerView !== null) this.selected = selectCourtLedgerConflict(this.ledgerView, this.selected, key);
-            },
-            onFill: (path: string) => { this.openForm(); this.openIssue(path); },
-            onApply: () => { this.adoptCandidates(); },
-            onBack: () => { this.stage = 'describe'; },
-            onManual: () => { this.openForm(); } })
-        } else {
-          this.reviewPanel()
-        }
+        CaseFactReviewPanel({ rows: this.factRows, source: this.savedFactText, progress: this.caseMessage,
+          canEdit: this.canEdit, busy: this.busy, canRetry: !this.extractionComplete && this.canGenerate,
+          onApply: (ids: string[]) => { this.adoptCandidates(ids); },
+          onFill: (path: string) => { this.openForm(); this.openIssue(path); },
+          onBack: () => { this.stage = 'describe'; },
+          onManual: () => { this.openForm(); },
+          onRetry: () => { this.stage = 'describe'; this.extract(false, true); } })
       } else {
         this.formPanel()
       }
