@@ -18,7 +18,7 @@ import org.springframework.core.env.Environment;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Task policy for the opt-in D01 v3 extraction. All provider calls use the caller's attempt guard. */
+/** Task policy for D01 v3 extraction. All provider calls use the caller's attempt guard. */
 final class D01V3TaskPipeline {
     private static final Logger LOG = LoggerFactory.getLogger(D01V3TaskPipeline.class);
     private static final Set<String> CALL_FAILURES = Set.of("MODEL_TIMEOUT", "OUTCOME_UNKNOWN",
@@ -28,7 +28,7 @@ final class D01V3TaskPipeline {
     enum Mode { V1, V3, SHADOW }
     record Settings(Mode mode, int maximumCalls, boolean compareV1) {
         static Settings load(Environment environment) {
-            String option = environment.getProperty("d01.pipeline", "v1");
+            String option = environment.getProperty("d01.pipeline", "v3");
             var mode = switch (option) {
                 case "v1" -> Mode.V1;
                 case "v3" -> Mode.V3;

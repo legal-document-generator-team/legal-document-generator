@@ -412,3 +412,13 @@ test('forwards the V3 review contract only when the result includes a ledger', a
   const { ledger, unusedEntities, rejections, ...legacy } = review;
   assert.deepEqual(await api.getCourtExtractionReview('fake-task', 4), legacy);
 });
+
+test('reports the reason when the court template does not match the extraction binding', async () => {
+  const { api } = makeApi(async () => jsonResponse({
+    data: { status: 'FAILED', failureCode: 'TEMPLATE_DIGEST_MISMATCH' }
+  }));
+  await assert.rejects(() => api.getCourtExtractionReview('fake-task', 4), {
+    code: 'TEMPLATE_DIGEST_MISMATCH',
+    message: '当前法院模板与要素提取配置不一致。请联系管理员核对模板版本，也可直接填写。'
+  });
+});

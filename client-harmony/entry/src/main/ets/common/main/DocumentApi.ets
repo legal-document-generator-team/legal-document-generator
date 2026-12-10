@@ -692,6 +692,9 @@ export class DocumentApi {
   async getCourtExtractionReview(taskId: string, expectedRevision: number): Promise<CourtExtractionReview | null> {
     const task = await this.readTask(taskId);
     if (task.status === 'QUEUED' || task.status === 'RUNNING') return null;
+    if (task.failureCode === 'TEMPLATE_DIGEST_MISMATCH') {
+      throw new ApiFailure(200, task.failureCode, '当前法院模板与要素提取配置不一致。请联系管理员核对模板版本，也可直接填写。');
+    }
     const result = task.result;
     if (result === undefined) {
       throw new ApiFailure(200, task.failureCode ?? 'EXTRACTION_FAILED', '未取得可核对的案情摘录');

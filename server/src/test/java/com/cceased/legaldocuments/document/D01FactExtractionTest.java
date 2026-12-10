@@ -471,6 +471,7 @@ class D01FactExtractionTest {
                         (connection, event) -> {}, database.clock);
                 var environment = new StandardEnvironment();
                 environment.getPropertySources().addFirst(new MapPropertySource("fictional-worker", Map.of(
+                        "d01.pipeline", "v1",
                         "legal.d01.model.enabled", true, "legal.d01.model.endpoint", "https://example.invalid",
                         "legal.d01.model.id", "synthetic", "legal.d01.model.deployment-id", "synthetic-facts",
                         "legal.d01.model.max-input-characters", 2048, "legal.d01.model.max-output-tokens", 2048,
