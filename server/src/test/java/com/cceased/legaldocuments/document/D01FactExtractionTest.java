@@ -201,7 +201,8 @@ class D01FactExtractionTest {
             assertEquals(1, outcome.result().path("sourceFacts").size());
             assertFalse(outcome.result().path("complete").asBoolean());
             assertEquals("PENDING", outcome.result().path("coverage").path(1).path("status").asString());
-            assertTrue(outcome.result().path("courtPrefillElements").isEmpty());
+            assertEquals(List.of("parties.plaintiff.0.name"), outcome.result().path("courtPrefillElements")
+                    .valueStream().map(item -> item.path("code").asString()).toList());
             assertEquals(timeout ? List.of("f1") : List.of(),
                     outcome.result().path("pendingFactIds").valueStream().map(JsonNode::asString).toList());
         }

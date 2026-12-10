@@ -31,6 +31,7 @@ final class CaseFactMapping {
     private final QuoteLocator locator;
     private final String source;
     private final D01FieldSpec spec;
+    private final List<CourtPartyEvidence.Party> parties;
     private final ArrayNode catalog = JSON.createArrayNode();
 
     CaseFactMapping(String source, TemplateConfiguration template, Map<String, CaseFactExtraction.Fact> facts) {
@@ -39,6 +40,7 @@ final class CaseFactMapping {
         this.facts = facts;
         locator = new QuoteLocator(source);
         courtFields = template.layout().courtForm() == null ? Map.of() : D01Derivations.fields(template);
+        parties = courtFields.isEmpty() ? List.of() : CourtPartyEvidence.find(source);
         spec = courtFields.isEmpty() || template.versionNo() != 3 ? null : loadSpec(template);
         for (var field : courtFields.values()) {
             var item = catalog.addObject().put("path", field.path()).put("label", field.label())
@@ -82,9 +84,11 @@ final class CaseFactMapping {
                 valid = false;
                 continue;
             }
+            var resolved = withConcretePartyPath(path, suggestion, ids);
+            path = resolved.path("path").asString();
             var field = courtFields.get(ROW.matcher(path).replaceFirst(".*."));
-            var node = field == null ? contractCandidate(path, suggestion, ids)
-                    : D01CourtExcerpts.mapped(List.of(suggestion), facts, source, template, spec).stream()
+            var node = field == null ? contractCandidate(path, resolved, ids)
+                    : D01CourtExcerpts.mapped(List.of(resolved), facts, source, template, spec).stream()
                             .findFirst().map(ObjectNode.class::cast).orElse(null);
             JsonNode value = node == null ? null : field == null
                     ? JSON.getNodeFactory().textNode(node.path("suggestedValue").asString(node.path("value").asString()))
@@ -93,22 +97,186 @@ final class CaseFactMapping {
                 valid = false;
                 continue;
             }
-            var existing = candidates.computeIfAbsent(path, ignored -> new LinkedHashMap<>()).putIfAbsent(value, node);
-            if (existing != null) {
-                var all = new LinkedHashSet<String>();
-                existing.path("factIds").forEach(id -> all.add(id.asString()));
-                all.addAll(ids);
-                existing.set("factIds", JSON.valueToTree(all));
-            }
+            add(path, value, node, ids);
         }
         return valid;
+    }
+
+    private void add(String path, JsonNode value, ObjectNode node, List<String> ids) {
+        var existing = candidates.computeIfAbsent(path, ignored -> new LinkedHashMap<>()).putIfAbsent(value, node);
+        if (existing != null) {
+            var all = new LinkedHashSet<String>();
+            existing.path("factIds").forEach(id -> all.add(id.asString()));
+            all.addAll(ids);
+            existing.set("factIds", JSON.valueToTree(all));
+        }
+    }
+
+    private JsonNode withConcretePartyPath(String path, JsonNode item, List<String> ids) {
+        if (!path.startsWith("parties.") || !path.contains(".*.")) return item;
+        String[] components = path.split("\\.");
+        if (components.length != 4) return item;
+        var witnesses = ids.stream().flatMap(id -> facts.get(id).evidence().stream()).toList();
+        var matching = parties.stream().filter(party -> party.group().equals(components[1])
+                && witnesses.stream().anyMatch(ref -> ref.startUtf16() < party.end()
+                    && party.start() < ref.endUtf16())).toList();
+        if (matching.size() != 1) return item;
+        return ((ObjectNode) item).deepCopy().put("path", matching.getFirst().path(components[3]));
+    }
+
+    List<CourtPartyEvidence.Party> parties() { return parties; }
+
+    boolean isCourt() { return !courtFields.isEmpty(); }
+
+    String explicitContractLabel(String quote) {
+        String path = ContractFieldEvidence.match(template.documentType(), quote);
+        return fields.containsKey(path) ? template.layout().headings().getOrDefault(path, path) : "";
+    }
+
+    boolean canRecoverCourt(String path, boolean exactPartyField) {
+        return courtFields.containsKey(ROW.matcher(path).replaceFirst(".*."))
+                && (exactPartyField || !candidates.containsKey(path));
+    }
+
+    void linkDetail(String id, CaseFactExtraction.Reference ref) {
+        candidates.values().forEach(choices -> choices.values().forEach(candidate -> {
+            var range = candidate.path("source");
+            if (range.path("startUtf16").asInt() >= ref.startUtf16()
+                    && range.path("endUtf16").asInt() <= ref.endUtf16()) {
+                candidate.withArray("factIds").add(id);
+            }
+        }));
+    }
+
+    void explicitCourt(String path, CaseFactExtraction.Reference ref, String option, String id, boolean exactPartyField) {
+        var field = courtFields.get(ROW.matcher(path).replaceFirst(".*."));
+        if (field == null || (!exactPartyField && candidates.containsKey(path))) return;
+        var candidate = JSON.createObjectNode().put("code", path).put("value", ref.quote());
+        candidate.putArray("factIds").add(id);
+        candidate.putObject("source").put("kind", "INPUT")
+                .put("startUtf16", ref.startUtf16()).put("endUtf16", ref.endUtf16());
+        if (!option.isEmpty()) candidate.put("suggestedValue", option);
+        var value = D01CourtContent.candidateValue(field, candidate);
+        if (value == null) return;
+        if (field.type() == TemplateConfiguration.CourtFieldType.AMOUNT
+                || field.type() == TemplateConfiguration.CourtFieldType.DATE) {
+            candidate.put("suggestedValue", value.asString());
+        }
+        if (exactPartyField) {
+            var current = candidates.get(path);
+            if (current != null) current.entrySet().removeIf(entry -> {
+                var range = entry.getValue().path("source");
+                int start = range.path("startUtf16").asInt(), end = range.path("endUtf16").asInt();
+                boolean contains = start <= ref.startUtf16() && ref.endUtf16() <= end;
+                boolean contained = ref.startUtf16() <= start && end <= ref.endUtf16();
+                return (contains || contained) && !entry.getKey().equals(value);
+            });
+        }
+        add(path, value, candidate, List.of(id));
+    }
+
+    void recoverContract() {
+        if (!courtFields.isEmpty()) return;
+        var unmatched = new LinkedHashMap<String, List<CaseFactExtraction.Fact>>();
+        for (var fact : facts.values()) {
+            var paths = fact.evidence().stream().map(ref -> ContractFieldEvidence.match(template.documentType(), ref.quote()))
+                    .filter(fields::containsKey).distinct().toList();
+            if (paths.size() == 1) {
+                unmatched.computeIfAbsent(paths.getFirst(), ignored -> new ArrayList<>()).add(fact);
+            }
+        }
+        for (var entry : unmatched.entrySet()) {
+            if (entry.getValue().size() > 1) {
+                recoverContractParts(entry.getKey(), entry.getValue());
+                continue;
+            }
+            var fact = entry.getValue().getFirst();
+            if (fact.evidence().size() != 1) continue;
+            String path = entry.getKey();
+            var existing = candidates.get(path);
+            if (existing != null) {
+                existing.entrySet().removeIf(choice ->
+                        ContractFieldEvidence.supplementary(template.documentType(), path, choice.getKey().asString())
+                        || compositeWithSupplement(path, choice.getValue()));
+                if (!existing.isEmpty()) continue;
+                candidates.remove(path);
+            }
+            var item = JSON.createObjectNode().put("value", fact.evidence().getFirst().quote());
+            var ids = List.of(fact.id());
+            var candidate = contractCandidate(path, item, ids);
+            if (candidate != null) add(path, candidate.path("value"), candidate, ids);
+        }
+    }
+
+    private void recoverContractParts(String path, List<CaseFactExtraction.Fact> matched) {
+        if (!"D09".equals(template.documentType()) || !"packaging".equals(path)
+                || matched.stream().anyMatch(fact -> fact.evidence().size() != 1)) return;
+        var pieces = matched.stream().map(fact -> fact.evidence().getFirst()).sorted(java.util.Comparator
+                .comparingInt(CaseFactExtraction.Reference::startUtf16)).toList();
+        long restrictions = pieces.stream().filter(piece -> piece.quote().matches("^(?:不得|禁止|不能)使用.*")).count();
+        if (restrictions == 0 || pieces.size() - restrictions != 1) return;
+        for (int i = 1; i < pieces.size(); i++) {
+            int previous = pieces.get(i - 1).endUtf16();
+            int next = pieces.get(i).startUtf16();
+            if (previous > next || !source.substring(previous, next).matches("[\\s。；;，,]*")) return;
+        }
+        var first = pieces.getFirst();
+        var last = pieces.getLast();
+        var existing = candidates.get(path);
+        if (existing != null && existing.values().stream().anyMatch(candidate -> {
+            var range = candidate.path("source");
+            return range.path("startUtf16").asInt() < first.startUtf16()
+                    || range.path("endUtf16").asInt() > last.endUtf16();
+        })) return;
+        var ids = matched.stream().map(CaseFactExtraction.Fact::id).toList();
+        var candidate = JSON.createObjectNode().put("code", path).put("value", first.quote())
+                .put("suggestedValue", source.substring(first.startUtf16(), last.endUtf16()));
+        var item = candidate.putArray("parts");
+        pieces.forEach(piece -> item.add(piece.quote()));
+        candidate.set("factIds", JSON.valueToTree(ids));
+        candidate.putObject("source").put("kind", "INPUT").put("startUtf16", first.startUtf16())
+                .put("endUtf16", first.endUtf16());
+        candidates.remove(path);
+        add(path, candidate.path("suggestedValue"), candidate, ids);
+    }
+
+    private boolean compositeWithSupplement(String path, JsonNode candidate) {
+        var parts = candidate.path("parts").valueStream().map(JsonNode::asString).toList();
+        return parts.stream().anyMatch(part -> path.equals(ContractFieldEvidence.match(template.documentType(), part)))
+                && parts.stream().anyMatch(part -> ContractFieldEvidence.supplementary(template.documentType(), path, part))
+                && parts.stream().allMatch(part -> path.equals(ContractFieldEvidence.match(template.documentType(), part))
+                        || ContractFieldEvidence.supplementary(template.documentType(), path, part));
+    }
+
+    void recoverEvidenceList(CaseFactExtraction.Reference ref, List<CaseFactExtraction.Reference> proof,
+                             List<String> ids) {
+        String path = "facts.evidenceList";
+        if (!courtFields.containsKey(path)) return;
+        var choices = candidates.get(path);
+        if (choices != null) {
+            if (choices.size() == 1 && choices.keySet().iterator().next().asString()
+                    .replaceAll("[、，,；;\\r\\n]+|以及|和|及", "、")
+                    .equals(ref.quote().replaceAll("[、，,；;\\r\\n]+|以及|和|及", "、"))) return;
+            if (choices.values().stream().anyMatch(item -> {
+                var range = item.path("source");
+                return proof.stream().noneMatch(witness -> range.path("startUtf16").asInt() >= witness.startUtf16()
+                        && range.path("endUtf16").asInt() <= witness.endUtf16());
+            })) return;
+            candidates.remove(path);
+        }
+        var candidate = JSON.createObjectNode().put("code", path).put("value", ref.quote());
+        candidate.set("factIds", JSON.valueToTree(ids));
+        candidate.putObject("source").put("kind", "INPUT").put("startUtf16", ref.startUtf16())
+                .put("endUtf16", ref.endUtf16());
+        var value = D01CourtContent.candidateValue(courtFields.get(path), candidate);
+        if (value != null) add(path, value, candidate, ids);
     }
 
     private ObjectNode contractCandidate(String path, JsonNode item, List<String> ids) {
         var field = fields.get(path);
         if (field == null) return null;
         var proof = ids.stream().flatMap(id -> facts.get(id).evidence().stream()).toList();
-        var parts = item.path("parts").isArray()
+        var parts = item.path("parts").isArray() && !item.path("parts").isEmpty()
                 ? item.path("parts").valueStream().map(part -> part.asString("")).toList()
                 : List.of(item.path("value").asString(""));
         if (parts.isEmpty()) return null;
@@ -158,6 +326,13 @@ final class CaseFactMapping {
             int start = range.path("startUtf16").asInt();
             int end = range.path("endUtf16").asInt();
             String quote = source.substring(start, end);
+            if (path.endsWith(".name")) {
+                var knownName = parties.stream().filter(party -> party.path("name").equals(path)).findFirst();
+                if (knownName.isPresent()) return start == knownName.get().start() && end == knownName.get().end();
+                // Without a parsed name, a slice in the middle of an uninterrupted identity is unsafe.
+                if (start > 0 && Character.isLetter(source.charAt(start - 1))
+                        && !source.substring(0, start).endsWith(entry.getValue())) return false;
+            }
             if (path.endsWith(".0.kind") && quote.startsWith("两人均为") && source.contains("原告")
                     && source.contains("被告") && (entry.getValue().equals("原告") || entry.getValue().equals("被告"))) {
                 return true;

@@ -75,7 +75,14 @@ class CaseFactMappingTest {
         assertEquals(List.of("EXTRACT", "AUDIT", "MAP"), seen);
         assertEquals(9, result.result().path("sourceRevision").asInt());
         assertEquals(quote, result.result().path("elements").get(0).path("value").asString());
-        assertEquals("f2", result.result().path("unmappedFactIds").get(0).asString());
+        if ("packaging".equals(path)) {
+            var candidate = result.result().path("elements").get(0);
+            assertEquals(quote + "。" + supplemental, candidate.path("suggestedValue").asString());
+            assertEquals(List.of("f1", "f2"), candidate.path("factIds").valueStream().map(JsonNode::asString).toList());
+            assertTrue(result.result().path("unmappedFactIds").isEmpty());
+        } else {
+            assertEquals("f2", result.result().path("unmappedFactIds").get(0).asString());
+        }
         assertEquals(supplemental, result.result().path("sourceFacts").get(1).path("evidence").get(0).path("quote").asString());
         assertEquals(2, result.result().path("elements").get(0).path("source").path("startUtf16").asInt());
         assertEquals("additionalTerms", result.result().path("narrativePath").asString());
@@ -136,6 +143,92 @@ class CaseFactMappingTest {
         assertTrue(result.path("courtPrefillElements").isEmpty());
         assertTrue(result.path("derivedElements").isEmpty());
         assertEquals(List.of("f1"), result.path("unmappedFactIds").valueStream().map(JsonNode::asString).toList());
+    }
+
+    @Test
+    void completesBothDefendantNamesDespiteWildcardPathsAndShortModelValues() throws Exception {
+        String source = "📄被告陈明、李青。两名被告均为自然人。";
+        var outcome = CaseFactExtraction.run(source, 8, D01FieldSpecTest.template(3), (phase, input, checkpoint) -> {
+            var response = JSON.createObjectNode();
+            switch (phase) {
+                case EXTRACT -> {
+                    fact(response.putArray("facts"), "两名被告", "s1", "被告陈明、李青");
+                    fact(response.withArray("facts"), "主体类型", "s2", "两名被告均为自然人");
+                }
+                case AUDIT -> {
+                    response.putArray("facts");
+                    input.path("targetSegmentIds").forEach(id -> response.withArray("coverage").addObject()
+                            .put("segmentId", id.asString()).put("status", "FACTS"));
+                }
+                case MAP -> {
+                    var mappings = response.putArray("mappings");
+                    mappings.addObject().put("path", "parties.defendant.*.name").put("value", "明")
+                            .putArray("factIds").add("f1");
+                    mappings.addObject().put("path", "parties.defendant.1.name").put("value", "青")
+                            .putArray("factIds").add("f1");
+                }
+            }
+            return response;
+        });
+        assertNull(outcome.failure());
+        var elements = outcome.result().path("courtPrefillElements").valueStream().collect(
+                java.util.stream.Collectors.toMap(item -> item.path("code").asString(), item -> item));
+        assertEquals("陈明", elements.get("parties.defendant.0.name").path("value").asString());
+        assertEquals("李青", elements.get("parties.defendant.1.name").path("value").asString());
+        assertEquals("natural", elements.get("parties.defendant.0.kind").path("suggestedValue").asString());
+        assertEquals("natural", elements.get("parties.defendant.1.kind").path("suggestedValue").asString());
+        for (String path : List.of("parties.defendant.0.name", "parties.defendant.1.name")) {
+            var field = elements.get(path);
+            assertEquals(field.path("value").asString(), source.substring(field.at("/source/startUtf16").asInt(),
+                    field.at("/source/endUtf16").asInt()));
+        }
+        assertEquals(2, outcome.result().path("sourceFacts").size());
+        assertTrue(outcome.result().path("fieldConflicts").isEmpty());
+    }
+
+    @Test
+    void emptyContractMappingRecoversTheSupportedBoundField() throws Exception {
+        String quote = "交付至约定中转站";
+        var outcome = CaseFactExtraction.run(quote + "。", 5, template("D09", "formal-v2"), (phase, input, checkpoint) -> {
+            var response = JSON.createObjectNode();
+            switch (phase) {
+                case EXTRACT -> fact(response.putArray("facts"), "货物交付地点", "s1", quote);
+                case AUDIT -> {
+                    response.putArray("facts");
+                    response.putArray("coverage").addObject().put("segmentId", "s1").put("status", "FACTS");
+                }
+                case MAP -> response.putArray("mappings");
+            }
+            return response;
+        });
+        assertNull(outcome.failure());
+        assertEquals("delivery", outcome.result().at("/elements/0/code").asString());
+        assertEquals(quote, outcome.result().at("/elements/0/value").asString());
+        assertEquals("f1", outcome.result().at("/elements/0/factIds/0").asString());
+    }
+
+    @Test
+    void preservesAtomicDetailsFromVerifiedCompoundLoanEvidence() throws Exception {
+        String quote = "原告于2025年2月1日转账4500元";
+        var outcome = CaseFactExtraction.run(quote + "。", 8, D01FieldSpecTest.template(3),
+                (phase, input, checkpoint) -> {
+                    var response = JSON.createObjectNode();
+                    switch (phase) {
+                        case EXTRACT -> fact(response.putArray("facts"), "转账日期及金额", "s1", quote);
+                        case AUDIT -> {
+                            response.putArray("facts");
+                            response.putArray("coverage").addObject().put("segmentId", "s1").put("status", "FACTS");
+                        }
+                        case MAP -> response.putArray("mappings");
+                    }
+                    return response;
+                });
+        assertNull(outcome.failure());
+        assertEquals(2, outcome.result().path("sourceFacts").size());
+        assertEquals(Set.of("facts.provision.date", "facts.loan.actualAmount"), outcome.result()
+                .path("courtPrefillElements").valueStream().map(item -> item.path("code").asString())
+                .collect(java.util.stream.Collectors.toSet()));
+        assertTrue(outcome.result().path("unmappedFactIds").isEmpty());
     }
 
     @Test
