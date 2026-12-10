@@ -1,6 +1,7 @@
 """Derive the D01 compact candidate from the archived court v2 publication assets."""
 
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
@@ -11,6 +12,7 @@ from lxml import etree
 
 
 ARCHIVED_DOCX = "015b20831bcbe09bb0ee466ee55076c6fb57470357843960682f1767d0039b39"
+ORIGINAL_DOC = "66a857c5e45ea47b9027000844440527e18fc00f9c0cccafcbf0d44aeff0e686"
 TEMPLATE_ID = "d01-private-loan-court-form"
 INTEREST_REQUESTED = "claims.interest.requested"
 INTEREST_DETAILS = {
@@ -53,19 +55,62 @@ def candidate(directory):
     return config, asset
 
 
-def original_signature(asset, output, config):
+def original_signature(document, form):
+    date, = document.xpath("//w:t[text()='日期：{{.date}}']", namespaces=NS)
+    line_break = date.getprevious()
+    if line_break is None or line_break.tag != f"{{{WORD}}}br":
+        raise ValueError("Expected the archived signature date break")
+    date.getparent().remove(line_break)
+    signer, = document.xpath("//w:t[contains(text(), '{{.signatory}}{{.mode.signatureMode}}')]", namespaces=NS)
+    signer.text = signer.text.replace("{{.mode.signatureMode}}", "{{.mode.signatureLabel}}")
+    index = form["slots"].index("{{.mode.signatureMode}}")
+    form["slots"][index] = "{{.mode.signatureLabel}}"
+
+
+def original_narratives(document, form):
+    for section, heading, hint, style_anchor in (
+        ("claims", "诉讼请求", "（可完整表述诉讼请求", "{{claims.principal.amount}}"),
+        ("facts", "事实与理由", "（可完整表述纠纷涉及的事实与理由", "{{facts.loan.agreedAmount}}"),
+    ):
+        path = section + ".statement"
+        slot = "{{" + path + "}}"
+        paragraph, = document.xpath(f"//w:p[w:r/w:t[starts-with(text(), '{hint}')]]", namespaces=NS)
+        sample, = document.xpath(f"(//w:r[w:t[contains(text(), '{style_anchor}')]])[1]", namespaces=NS)
+        statement = etree.Element(f"{{{WORD}}}p")
+        properties = paragraph.find("w:pPr", NS)
+        if properties is not None:
+            statement.append(deepcopy(properties))
+        run = etree.SubElement(statement, f"{{{WORD}}}r")
+        style = sample.find("w:rPr", NS)
+        if style is not None:
+            run.append(deepcopy(style))
+        etree.SubElement(run, f"{{{WORD}}}t").text = slot
+        paragraph.addnext(statement)
+        for height in paragraph.xpath("ancestor::w:tr[1]/w:trPr/w:trHeight[@w:hRule='exact']", namespaces=NS):
+            height.set(f"{{{WORD}}}hRule", "atLeast")
+        form["fields"].append(dict(path=path, label=heading + "正文", type="TEXT", required=False, options=[]))
+        form["slots"].append(slot)
+
+    birthday = "出生日期：{{.birthDate.year}}年{{.birthDate.month}}月{{.birthDate.day}}日"
+    births = document.xpath(f"//w:t[text()='{birthday}']", namespaces=NS)
+    addresses = document.xpath("//w:t[text()='经常居住地：{{.residence}}']", namespaces=NS)
+    borrower, = document.xpath("//w:t[text()='借款人：{{facts.contract.borrower}}']", namespaces=NS)
+    if len(births) != 3 or len(addresses) != 3:
+        raise ValueError("Expected three natural-person rows from the court original")
+    for birthday_text in births:
+        birthday_text.text = "出生日期：      {{.birthDate.year}}年        {{.birthDate.month}}月         {{.birthDate.day}}日"
+        birthday_text.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+    for continuation in [*addresses, borrower]:
+        continuation.addprevious(etree.Element(f"{{{WORD}}}br"))
+
+
+def build_original_layout(asset, output, config, include_narratives=False):
     form = config["layout"]["courtForm"]
     with ZipFile(asset) as source:
         document = etree.fromstring(source.read(MAIN_PART))
-        date, = document.xpath("//w:t[text()='日期：{{.date}}']", namespaces=NS)
-        line_break = date.getprevious()
-        if line_break is None or line_break.tag != f"{{{WORD}}}br":
-            raise ValueError("Expected the archived signature date break")
-        date.getparent().remove(line_break)
-        signer, = document.xpath(
-            "//w:t[contains(text(), '{{.signatory}}{{.mode.signatureMode}}')]", namespaces=NS
-        )
-        signer.text = signer.text.replace("{{.mode.signatureMode}}", "{{.mode.signatureLabel}}")
+        original_signature(document, form)
+        if include_narratives:
+            original_narratives(document, form)
         with ZipFile(output, "x") as target:
             for name in source.namelist():
                 part = ZipInfo(name)
@@ -75,10 +120,8 @@ def original_signature(asset, output, config):
                 target.writestr(part, content)
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
     output.rename(output.with_name(digest + ".docx"))
-    config["versionNo"] = 4
+    config["versionNo"] = 5 if include_narratives else 4
     form["sha256"] = digest
-    index = form["slots"].index("{{.mode.signatureMode}}")
-    form["slots"][index] = "{{.mode.signatureLabel}}"
     form["slots"].sort()
 
 
@@ -86,13 +129,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archived_v2", type=Path)
     parser.add_argument("output", type=Path, help="New local candidate directory")
-    parser.add_argument("--original-signature", action="store_true",
+    layout = parser.add_mutually_exclusive_group()
+    layout.add_argument("--original-signature", action="store_true",
                         help="Prepare v4 using the original court signature and date layout")
+    layout.add_argument("--original-narratives", type=Path, metavar="COURT_ORIGINAL_DOC",
+                        help="Prepare v5 with the two editable statements and the original court layout")
     args = parser.parse_args()
     config, asset = candidate(args.archived_v2)
+    if args.original_narratives is not None and hashlib.sha256(args.original_narratives.read_bytes()).hexdigest() != ORIGINAL_DOC:
+        raise ValueError("Expected the registered official D01 .doc")
     args.output.mkdir(parents=True, exist_ok=False)
-    if args.original_signature:
-        original_signature(asset, args.output / "court-form-candidate.docx", config)
+    if args.original_signature or args.original_narratives is not None:
+        build_original_layout(asset, args.output / "court-form-candidate.docx", config, args.original_narratives is not None)
     else:
         shutil.copyfile(asset, args.output / asset.name)
     with (args.output / "D01-private-loan-candidate.json").open("x", encoding="utf-8") as stream:

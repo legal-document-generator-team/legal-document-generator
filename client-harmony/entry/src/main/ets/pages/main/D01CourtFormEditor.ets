@@ -4,7 +4,7 @@ import type { CourtField, CourtInput } from '../../common/main/DocumentApi';
 import { GenerationPreviewEditor } from './GenerationPreviewEditor';
 import { CaseFactInput, CaseFactReviewPanel } from './CaseFactPanel';
 import { buildCourtCaseReview } from '../../common/main/CourtCaseReview';
-import { appendCaseFacts, caseProgress, pendingSourceRows } from '../../common/main/CaseFactReview';
+import { appendSelectedCaseFacts, caseProgress, pendingSourceRows } from '../../common/main/CaseFactReview';
 import type { FactReviewRow } from '../../common/main/CaseFactReview';
 import { appliesToCourtField, CourtDateInputError, courtFieldPath, courtFieldReuse, courtRows, encodeCourtFields,
   showsCourtField } from '../../common/main/CourtFormDraft';
@@ -13,6 +13,8 @@ import type { CourtPrefill } from '../../common/main/CourtFormPrefill';
 import { DraftSaveFailure } from '../../common/main/DraftEditSession';
 import { canShareLoanAmount, compactDetail, compactSection, compactTotalSuggestion, INTEREST_REQUESTED,
   LOAN_AMOUNTS, samePartyRoles } from '../../common/main/CourtCompactForm';
+import { buildCourtNarratives, courtCurrencyDefault, mentionsNonCny, COURT_CLAIMS_STATEMENT, COURT_FACTS_STATEMENT,
+  COURT_TOTAL_CURRENCY } from '../../common/main/D01CourtNarrative';
 
 interface CourtGroup {
   path: string;
@@ -77,6 +79,9 @@ export struct D01CourtFormEditor {
 
   @State private fields: CourtField[] = [];
   @State private inputs: CourtInput[] = [];
+  @State private claimsSuggestion: string = '';
+  @State private factsSuggestion: string = '';
+  private currencyDefaulted: boolean = false;
   @State @Watch('reportDraftState') private busy: boolean = false;
   @State private ready: boolean = false;
   @State private message: string = '';
@@ -175,7 +180,7 @@ export struct D01CourtFormEditor {
       for (const group of GROUPS) {
         if (group.repeat && group.defaultRows > 0 && this.rows(group.path).length === 0) this.addRow(group.path);
       }
-      this.dirty = false;
+      this.dirty = this.canEdit && version.status === 'DRAFT' && this.refreshCurrencyDefault();
       this.ready = this.fields.length > 0;
     });
   }
@@ -191,6 +196,7 @@ export struct D01CourtFormEditor {
 
   private editDescription(value: string): void {
     this.factText = value;
+    this.refreshCurrencyDefault();
     this.message = '';
     this.factRows = [];
     this.proposals.clear();
@@ -269,14 +275,20 @@ export struct D01CourtFormEditor {
         const item = this.proposals.get(id);
         if (item !== undefined) chosen.push(item);
       }
+      if (chosen.some((item: CourtPrefill): boolean => item.path === 'facts.overdue.since') &&
+        this.read('facts.overdue.exists') !== '是' && !chosen.some((item: CourtPrefill): boolean =>
+          item.path === 'facts.overdue.exists' && item.value === '是')) {
+        this.message = '请一并核对并采用「存在逾期还款」，再填写逾期开始日期。';
+        return;
+      }
       let updated = adoptCourtPrefill(this.inputs, chosen, chosen.map((item: CourtPrefill): string => item.path),
         this.fields);
       const notePath = 'facts.otherMatters';
       const extras = this.factRows.filter((row: FactReviewRow): boolean => row.action === 'supplement' &&
-        row.path === notePath && ids.includes(row.id)).map((row: FactReviewRow): string => row.value);
+        row.path === notePath && ids.includes(row.id));
       if (extras.length > 0) {
         const current = updated.find((item: CourtInput): boolean => item.path === notePath)?.value ?? '';
-        const note = appendCaseFacts(current, extras);
+        const note = appendSelectedCaseFacts(current, extras, this.savedFactText);
         if (note.length > 12000) {
           this.message = '补充事实超过该栏长度，请少选几条后再保存。';
           return;
@@ -305,6 +317,11 @@ export struct D01CourtFormEditor {
 
   private change(path: string, value: string): void {
     if (this.previewBusy || this.generationTask !== '') return;
+    if (path === COURT_TOTAL_CURRENCY) this.currencyDefaulted = false;
+    if (path !== COURT_CLAIMS_STATEMENT && path !== COURT_FACTS_STATEMENT) {
+      this.claimsSuggestion = '';
+      this.factsSuggestion = '';
+    }
     this.inputs = this.inputs.filter((input: CourtInput) => input.path !== path).concat([{ path, value }]);
     this.dirty = true;
     this.problems = this.problems.filter((problem: string): boolean => problem !== path);
@@ -312,6 +329,31 @@ export struct D01CourtFormEditor {
       this.dateErrorPath = '';
       this.message = '';
     }
+  }
+
+  private refreshCurrencyDefault(): boolean {
+    if (!this.fields.some((field: CourtField): boolean => field.path === COURT_TOTAL_CURRENCY)) return false;
+    if (mentionsNonCny(this.factText) && this.currencyDefaulted) {
+      this.change(COURT_TOTAL_CURRENCY, '');
+      return true;
+    }
+    const suggestion = courtCurrencyDefault(this.inputs, this.factText);
+    if (suggestion === '') return false;
+    this.change(COURT_TOTAL_CURRENCY, suggestion);
+    this.currencyDefaulted = true;
+    return true;
+  }
+
+  private canGenerateNarratives(): boolean {
+    return this.fields.some((field: CourtField): boolean => field.path === COURT_CLAIMS_STATEMENT) &&
+      this.fields.some((field: CourtField): boolean => field.path === COURT_FACTS_STATEMENT);
+  }
+
+  private generateNarratives(): void {
+    const result = buildCourtNarratives(this.inputs);
+    this.claimsSuggestion = result.claims;
+    this.factsSuggestion = result.facts;
+    if (result.claims === '' && result.facts === '') this.message = '请先填写并核对表单中的金额、币种和借款事实。';
   }
 
   private canChangeFields(): boolean {
@@ -460,7 +502,7 @@ export struct D01CourtFormEditor {
     const suggestion = compactTotalSuggestion(this.inputs);
     if (suggestion === '') return;
     this.change('claims.totalAmount', suggestion);
-    if (this.read('claims.totalCurrency').trim() === '') this.change('claims.totalCurrency', '人民币');
+    this.refreshCurrencyDefault();
     this.expandedGroups = this.expandedGroups.filter((path: string): boolean => path !== 'total');
   }
 
@@ -485,6 +527,7 @@ export struct D01CourtFormEditor {
 
   private detailFields(group: CourtGroup, detail: string): CourtField[] {
     return this.groupFields(group).filter((field: CourtField): boolean =>
+      field.path !== COURT_CLAIMS_STATEMENT && field.path !== COURT_FACTS_STATEMENT &&
       compactDetail(field.path) === detail && appliesToCourtField(field, 0, this.inputs, this.fields));
   }
 
@@ -810,10 +853,13 @@ export struct D01CourtFormEditor {
     if (this.read(INTEREST_REQUESTED) === '' && this.hasInterestDetails()) {
       Text('旧稿已带入利息明细。请选择是否主张利息后核对。').fontSize(14).fontColor(ACTION_COLOR)
     }
-    if (this.read('claims.totalAmount') !== '' && this.read('claims.totalCurrency') !== '') {
-      Text('标的总额 ' + this.read('claims.totalAmount') + ' · ' + this.read('claims.totalCurrency')).fontSize(15)
+    if (this.read(COURT_TOTAL_CURRENCY) !== '') {
+      Text('标的总额币种：' + this.read(COURT_TOTAL_CURRENCY)).fontSize(15)
     }
-    if (this.canEdit && compactTotalSuggestion(this.inputs) !== '' &&
+    if (mentionsNonCny(this.factText)) {
+      Text('原文涉及非人民币，请核对标的总额币种。').fontSize(14).fontColor(ACTION_COLOR)
+    }
+    if (this.canEdit && !mentionsNonCny(this.factText) && compactTotalSuggestion(this.inputs) !== '' &&
       (this.read('claims.totalAmount') !== compactTotalSuggestion(this.inputs) ||
         this.read('claims.totalCurrency').trim() === '')) {
       Button('采用标的总额 ' + compactTotalSuggestion(this.inputs) + ' 元（人民币）')
@@ -858,6 +904,24 @@ export struct D01CourtFormEditor {
   }
 
   @Builder
+  statementEditor(path: string, title: string, proposal: string) {
+    Column({ space: 6 }) {
+      Text(title).fontSize(16).fontWeight(FontWeight.Medium)
+      TextArea({ text: this.read(path), placeholder: '填写或采用正文建议' }).fontSize(16).height(112)
+        .maxLength(12000).enabled(this.canChangeFields()).onChange((value: string) => { this.change(path, value); })
+      if (proposal !== '') {
+        Text(proposal).fontSize(15).width('100%').copyOption(CopyOptions.LocalDevice)
+        Button(this.read(path).trim() === '' ? '采用此段建议' : '用建议替换此段正文')
+          .height(48).enabled(this.canChangeFields()).onClick(() => {
+            this.change(path, proposal);
+            if (path === COURT_CLAIMS_STATEMENT) this.claimsSuggestion = '';
+            else this.factsSuggestion = '';
+          })
+      }
+    }.alignItems(HorizontalAlign.Start).width('100%')
+  }
+
+  @Builder
   formPanel() {
     Column({ space: 10 }) {
       if (this.canDescribe()) {
@@ -890,6 +954,14 @@ export struct D01CourtFormEditor {
         ForEach(this.shownGroups(), (group: CourtGroup) => {
           this.groupPanel(group)
         }, (group: CourtGroup) => group.path)
+      }
+      if (this.canGenerateNarratives()) {
+        if (this.canEdit) {
+          Button('生成正文建议').height(48).enabled(this.canChangeFields())
+            .onClick(() => { this.generateNarratives(); })
+        }
+        this.statementEditor(COURT_CLAIMS_STATEMENT, '诉讼请求正文', this.claimsSuggestion)
+        this.statementEditor(COURT_FACTS_STATEMENT, '事实与理由正文', this.factsSuggestion)
       }
       if (this.canEdit) {
         Row({ space: 8 }) {

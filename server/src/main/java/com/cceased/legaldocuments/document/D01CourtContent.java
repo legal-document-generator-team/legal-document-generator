@@ -41,7 +41,12 @@ public final class D01CourtContent {
     public static List<CourtField> extractionFields(TemplateConfiguration template) {
         return template.layout().courtForm().fields().stream()
                 .filter(field -> !field.path().endsWith(".id") && field.type() != CourtFieldType.REFERENCES)
+                .filter(field -> !isStatement(field.path()))
                 .toList();
+    }
+
+    static boolean isStatement(String path) {
+        return "claims.statement".equals(path) || "facts.statement".equals(path);
     }
 
     public static List<Input> inputs(TemplateConfiguration template, JsonNode data) {

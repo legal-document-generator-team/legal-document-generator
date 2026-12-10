@@ -78,6 +78,12 @@ class D01ExportHttpTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "D01_COURT_NARRATIVE_CANDIDATE", matches = ".+")
+    void downloadsOriginalCourtNarrativesAndAuditsItsBytesOverHttps() throws Exception {
+        checkCourtDownload(Path.of(System.getenv("D01_COURT_NARRATIVE_CANDIDATE")));
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "D01_COURT_SIGNATURE_CANDIDATE", matches = ".+")
     void downloadsOriginalCourtSignatureTemplateAndAuditsItsBytesOverHttps() throws Exception {
         checkCourtDownload(Path.of(System.getenv("D01_COURT_SIGNATURE_CANDIDATE")));

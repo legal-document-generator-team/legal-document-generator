@@ -5,7 +5,8 @@ import test from 'node:test';
 
 const code = await readFile(new URL('../entry/src/main/ets/common/main/CaseFactReview.ets', import.meta.url), 'utf8');
 const js = stripTypeScriptTypes(code, { mode: 'strip' });
-const { contractFactRows, selectFactRow, appendCaseFacts, caseProgress, pendingSourceRows } =
+const { contractFactRows, selectFactRow, appendCaseFacts, appendSelectedCaseFacts, caseProgress, pendingSourceRows,
+  excerptWindows, excerptPieces, reviewDisplayValue } =
   await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
 
 const source = '📄月租1700元。另称月租1800元。交接时双方共同核对照片。';
@@ -26,6 +27,22 @@ const review = {
   narrativePath: 'additionalTerms',
 };
 const fields = [{ code: 'rent', label: '月租', required: true }, { code: 'additionalTerms', required: false }];
+
+test('renders party options in Chinese and prioritizes exact spans in one overlapping context', () => {
+  const first = quote('1700元');
+  const second = quote('1800元');
+  const windows = excerptWindows(source, [quote('月租1700元。另称月租1800元。'), first, first, second]);
+  assert.equal(windows.length, 1);
+  assert.deepEqual(windows[0].highlights, [first, second]);
+  assert.equal(excerptPieces(source, windows[0]).join(''), source);
+  assert.equal(reviewDisplayValue('parties.defendant.0.kind', 'natural'), '自然人');
+  assert.equal(reviewDisplayValue('parties.plaintiff.0.kind', 'organization'), '法人或非法人组织');
+});
+
+test('appends overlapping approved excerpts once without rewriting current text', () => {
+  const rows = [{ evidence: [quote('月租1700元。另称月租1800元。')] }, { evidence: [quote('另称月租1800元。')] }];
+  assert.equal(appendSelectedCaseFacts('  手填内容  ', rows, source), '  手填内容  \n月租1700元。另称月租1800元。');
+});
 
 test('conflicts show separately verified UTF-16 evidence and selecting a replacement keeps one choice', () => {
   const rows = contractFactRows(review, fields, [], source);

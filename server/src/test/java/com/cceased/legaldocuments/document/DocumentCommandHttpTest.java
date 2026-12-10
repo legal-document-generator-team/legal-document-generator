@@ -42,6 +42,7 @@ import javax.net.ssl.TrustManagerFactory;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -77,6 +78,99 @@ class DocumentCommandHttpTest {
 
     @TempDir
     Path temporary;
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "D01_COURT_NARRATIVE_CANDIDATE", matches = ".+")
+    void confirmsAndDownloadsBothReviewedCourtStatements() throws Exception {
+        Path folder = Path.of(System.getenv("D01_COURT_NARRATIVE_CANDIDATE"));
+        TemplateConfiguration template;
+        try (var input = Files.newInputStream(folder.resolve("D01-private-loan-candidate.json"))) {
+            template = new TemplateConfigLoader().load(input);
+        }
+        UUID templateId = UUID.randomUUID();
+        Path keys = temporary.resolve("court-statements.p12");
+        String password = UUID.randomUUID().toString();
+        try (var database = new SyntheticDatabase()) {
+            database.createPublicationSchema();
+            database.createModelSchema();
+            try (var connection = database.open()) {
+                connection.setAutoCommit(false);
+                new JdbcTemplatePublicationStore().append(connection,
+                        new Publication(templateId, template, database.user, Instant.now()), UUID.randomUUID());
+                connection.commit();
+            }
+            try (var client = HttpClient.newBuilder().sslContext(testTls(keys, password)).build();
+                 var app = start(database, keys, password, "legal.d01.flow.enabled=true",
+                         "legal.d01.template-version-id=" + templateId, "legal.d01.court-template-directory=" + folder)) {
+                String base = "https://localhost:" + app.getEnvironment().getProperty("local.server.port");
+                String owner = database.login();
+                UUID reviewer = newReviewer(database);
+                String reviewerToken = database.loginAs("synthetic-reviewer");
+                var created = create(client, base, owner, templateId);
+                UUID document = UUID.fromString(created.path("documentId").asString());
+                UUID version = UUID.fromString(created.path("versionId").asString());
+                String root = base + "/api/v1";
+                String url = root + "/documents/" + document + "/versions/" + version;
+                database.grant(document, reviewer, "VIEW");
+                database.grant(document, reviewer, "REVIEW");
+                var reviewedForm = (ObjectNode) JSON.readTree("""
+                        {
+                          "parties":{"plaintiff":[{"id":"p1","kind":"natural","name":"陈明","domicile":"示例市明德区清和路 12 号"}],
+                                     "defendant":[{"id":"d1","kind":"natural","name":"周宁","domicile":"示例市明德区安平路 28 号"}]},
+                          "claims":{"principal":{"asOfDate":"2026-12-07","amount":25000},"interest":{"requested":"否"},
+                                    "totalAmount":25000,"totalCurrency":"人民币（CNY）"},
+                          "facts":{"contract":{"lender":"陈明","borrower":"周宁","signDate":"2026-01-10"},
+                                   "loan":{"agreedAmount":30000,"actualAmount":30000,"provisionMethod":"转账"},
+                                   "term":{"endDate":"2026-06-30"},"provision":{"date":"2026-01-10","amount":30000},
+                                   "repayment":{"principalPaid":5000},"overdue":{"exists":"是","since":"2026-07-01"},
+                                   "evidenceList":"借条、借款转账记录、还款转账记录"},
+                          "signatures":[{"signatory":"陈明","date":"2026-12-07"}]
+                        }
+                        """);
+                String claims = "请求判令被告周宁偿还借款本金人民币 25,000 元。\n不主张利息。";
+                String facts = "2026年1月10日，周宁向陈明借款人民币 30,000 元。陈明于当日转账交付。"
+                        + "\n周宁于2026年7月15日归还本金 5,000 元。截至2026年12月7日尚欠本金 25,000 元。";
+                ((ObjectNode) reviewedForm.path("claims")).put("statement", claims);
+                ((ObjectNode) reviewedForm.path("facts")).put("statement", facts);
+                var elements = JSON.createArrayNode();
+                for (var section : reviewedForm.properties()) {
+                    var item = elements.addObject().put("code", section.getKey());
+                    item.set("value", section.getValue());
+                    item.putObject("source").put("kind", "MANUAL");
+                }
+                var saved = send(client, url + "/draft", "PATCH", owner, patch(0, elements.toString()));
+                assertEquals(200, saved.statusCode(), saved::body);
+                var reopened = send(client, url + "/court-form-fields", "GET", owner, null);
+                assertEquals(200, reopened.statusCode(), reopened::body);
+                var inputs = data(reopened).path("inputs");
+                assertTrue(inputs.valueStream().anyMatch(field -> "claims.statement".equals(field.path("path").asString())
+                        && claims.equals(field.path("value").asString())));
+                assertTrue(inputs.valueStream().anyMatch(field -> "facts.statement".equals(field.path("path").asString())
+                        && facts.equals(field.path("value").asString())));
+                var confirmed = confirm(client, base, owner, document, version, 1);
+                long revision = confirmed.path("revision").asLong();
+                UUID snapshot = UUID.fromString(confirmed.path("snapshotId").asString());
+                var tasks = new D01ModelTasks(database::open, app.getBean(JdbcSessionService.class),
+                        app.getBean(JdbcDocumentAuthorization.class), database.roles, app.getBean(JdbcReviewService.class),
+                        app.getBean(D01PublishedTemplate.class), simulatedContractModel());
+                var preview = tasks.templatePreview(owner, document, version, revision, snapshot);
+                var text = preview.sections().stream().map(section -> section.text()).toList();
+                assertTrue(text.stream().anyMatch(section -> section.contains(claims)));
+                assertTrue(text.stream().anyMatch(section -> section.contains(facts)));
+                var pending = contractReview(client, url, owner, revision, snapshot, reviewer);
+                assertEquals("APPROVED", contractDecide(client, root, reviewerToken, pending, "APPROVED")
+                        .path("status").asString());
+                var exported = export(client, base, owner, document, version);
+                assertEquals(200, exported.statusCode());
+                String paragraphs = String.join("\n", documentParagraphs(exported.body()));
+                for (String statement : List.of(claims, facts)) {
+                    for (String line : statement.split("\n")) assertTrue(paragraphs.contains(line));
+                }
+                assertExportAudit(database, exported, version);
+                Files.write(folder.resolve("d01-chen-zhou-https.docx"), exported.body());
+            }
+        }
+    }
 
     @Test
     void readsBackTheSavedVersionSurvivingConfirmAndKeepsFailedReadsClosed() throws Exception {
