@@ -21,6 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** Validates field suggestions against facts and projects the current review state. */
 final class CaseFactMapping {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final Set<String> DERIVED_ROLES = Set.of(D01Derivations.BORROWER, D01Derivations.LENDER);
     private static final Pattern ROW = Pattern.compile("\\.([0-9]+)\\.");
     private final TemplateConfiguration template;
     private final Map<String, CaseFactExtraction.Fact> facts;
@@ -188,9 +189,12 @@ final class CaseFactMapping {
         });
         candidates.forEach((path, choices) -> {
             if (!applies(path, available, new LinkedHashSet<>())) return;
-            if (choices.size() == 1) accepted.add(choices.values().iterator().next());
-            else conflicts.addObject().put("path", path).set("candidates", JSON.valueToTree(choices.values()));
-            choices.values().forEach(node -> node.path("factIds").forEach(id -> used.add(id.asString())));
+            if (choices.size() == 1) {
+                accepted.add(choices.values().iterator().next());
+            } else if (!DERIVED_ROLES.contains(path)) {
+                conflicts.addObject().put("path", path).set("candidates", JSON.valueToTree(choices.values()));
+                choices.values().forEach(node -> node.path("factIds").forEach(id -> used.add(id.asString())));
+            }
         });
         var elements = result.putArray("elements");
         var courtPrefill = result.putArray("courtPrefillElements");
@@ -203,15 +207,20 @@ final class CaseFactMapping {
         } else {
             Set<String> conflicted = new LinkedHashSet<>();
             conflicts.forEach(node -> conflicted.add(node.path("path").asString()));
-            var derived = D01Derivations.derive(template, accepted, facts, source, spec, conflicted);
-            accepted.stream().filter(node -> !Set.of(D01Derivations.BORROWER, D01Derivations.LENDER)
-                    .contains(node.path("code").asString())).forEach(courtPrefill::add);
+            var derived = result.path("complete").asBoolean()
+                    ? D01Derivations.derive(template, accepted, facts, source, spec, conflicted)
+                    : List.<ObjectNode>of();
+            accepted.stream().filter(node -> !DERIVED_ROLES.contains(node.path("code").asString()))
+                    .forEach(courtPrefill::add);
             result.set("derivedElements", JSON.valueToTree(derived));
             var gaps = spec == null ? D01CourtGaps.analyze(template, accepted, derived)
                     : D01CourtGaps.analyze(spec, accepted, derived, conflicted);
             gaps.removeIf(node -> conflicted.contains(node.path("path").asString()));
             result.set("gaps", gaps);
             derived.forEach(node -> node.path("basedOn").forEach(id -> used.add(id.asString())));
+        }
+        for (var fields : List.of(elements, courtPrefill)) {
+            fields.forEach(node -> node.path("factIds").forEach(id -> used.add(id.asString())));
         }
         result.set("unmappedFactIds", JSON.valueToTree(orderedFacts.stream().map(CaseFactExtraction.Fact::id)
                 .filter(id -> !used.contains(id)).toList()));

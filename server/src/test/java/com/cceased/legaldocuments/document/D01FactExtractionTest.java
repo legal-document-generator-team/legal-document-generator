@@ -202,6 +202,8 @@ class D01FactExtractionTest {
             assertFalse(outcome.result().path("complete").asBoolean());
             assertEquals("PENDING", outcome.result().path("coverage").path(1).path("status").asString());
             assertTrue(outcome.result().path("courtPrefillElements").isEmpty());
+            assertEquals(timeout ? List.of("f1") : List.of(),
+                    outcome.result().path("pendingFactIds").valueStream().map(JsonNode::asString).toList());
         }
     }
 

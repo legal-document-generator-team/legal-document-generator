@@ -102,7 +102,6 @@ final class CaseFactExtraction {
                 }
             }
             var ids = List.copyOf(facts.keySet());
-            pendingFactIds.addAll(ids);
             for (int start = 0; start < ids.size(); start += FACTS_PER_MAPPING) {
                 var targets = ids.subList(start, Math.min(start + FACTS_PER_MAPPING, ids.size()));
                 try {
@@ -123,7 +122,7 @@ final class CaseFactExtraction {
         boolean complete = failure == null && !coverage.containsValue("PENDING") && pendingFactIds.isEmpty();
         ObjectNode result;
         try {
-            result = snapshot().put("complete", complete);
+            result = snapshot(complete);
         } catch (D01ModelClient.Failure error) {
             return new Outcome(null, error.getMessage());
         }
@@ -180,7 +179,11 @@ final class CaseFactExtraction {
     }
 
     private ObjectNode snapshot() {
-        var result = JSON.createObjectNode().put("sourceRevision", revision).put("complete", false);
+        return snapshot(false);
+    }
+
+    private ObjectNode snapshot(boolean complete) {
+        var result = JSON.createObjectNode().put("sourceRevision", revision).put("complete", complete);
         var progress = result.putArray("coverage");
         for (var segment : segments.values()) {
             progress.addObject().put("segmentId", segment.id()).put("status", coverage.get(segment.id()))
@@ -244,6 +247,7 @@ final class CaseFactExtraction {
             if (!cited.add(citation)) continue;
             String id = "f" + (facts.size() + 1);
             facts.put(id, new Fact(id, label, List.copyOf(evidence)));
+            pendingFactIds.add(id);
             for (var reference : evidence) {
                 if ("NO_FACTS".equals(coverage.get(reference.segmentId()))) {
                     coverage.put(reference.segmentId(), "PENDING");

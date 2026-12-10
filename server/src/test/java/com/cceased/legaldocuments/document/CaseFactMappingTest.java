@@ -121,6 +121,24 @@ class CaseFactMappingTest {
     }
 
     @Test
+    void courtRoleWithoutAMatchingPartyRemainsVisibleAsAnUnmappedFact() throws IOException {
+        String quote = "虚构甲称自己是出借人";
+        String source = quote + "。";
+        var facts = new java.util.LinkedHashMap<String, CaseFactExtraction.Fact>();
+        facts.put("f1", new CaseFactExtraction.Fact("f1", "出借人陈述",
+                List.of(new CaseFactExtraction.Reference("s1", quote, 0, quote.length()))));
+        var mapping = new CaseFactMapping(source, D01FieldSpecTest.template(3), facts);
+        var proposals = JSON.createArrayNode();
+        proposals.addObject().put("path", "facts.contract.lender").put("value", "虚构甲").putArray("factIds").add("f1");
+        assertTrue(mapping.accept(proposals, facts.keySet()));
+        var result = JSON.createObjectNode().put("complete", true);
+        mapping.project(result, List.copyOf(facts.values()));
+        assertTrue(result.path("courtPrefillElements").isEmpty());
+        assertTrue(result.path("derivedElements").isEmpty());
+        assertEquals(List.of("f1"), result.path("unmappedFactIds").valueStream().map(JsonNode::asString).toList());
+    }
+
+    @Test
     void scannerKeepsSeparateOccurrencesOfTheSameAmount() {
         var items = D01EntityScanner.scan("6月还款3万元，7月再还款3万元；年利率３.５０％。");
         var amount = items.stream().filter(item -> item.key().equals(

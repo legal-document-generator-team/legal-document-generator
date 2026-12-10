@@ -39,7 +39,9 @@ test('conflicts show separately verified UTF-16 evidence and selecting a replace
 test('invalid evidence, saved values, and pending raw facts are ineligible for adoption', () => {
   const invalid = { ...review, conflicts: undefined, pendingFactIds: ['f3'],
     candidates: [{ ...sourced('rent', '1700元', 'f1'), value: '900元' }] };
-  assert.deepEqual(contractFactRows(invalid, fields, [], source).map(row => row.action), ['view', 'view']);
+  const partialRows = contractFactRows(invalid, fields, [], source);
+  assert.deepEqual(partialRows.map(row => row.action), ['view', 'view']);
+  assert.equal(partialRows[1].group, '待匹配');
   assert.deepEqual(contractFactRows(review, fields, [{ code: 'rent', value: '当前人工填写' }], source)
     .map(row => row.action), ['view', 'view', 'supplement']);
 });

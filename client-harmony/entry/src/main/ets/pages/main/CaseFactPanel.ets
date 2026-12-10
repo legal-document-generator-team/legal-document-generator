@@ -133,7 +133,7 @@ export struct CaseFactReviewPanel {
   excerpts(row: FactReviewRow) {
     Column({ space: 8 }) {
       Text('原文依据').fontWeight(FontWeight.Medium).fontColor(TEXT)
-      ForEach(row.evidence.slice(0, 8), (ref: CourtSourceReference) => {
+      ForEach(row.evidence, (ref: CourtSourceReference) => {
         Text() {
           Span(this.source.slice(Math.max(0, ref.startUtf16 - 28), ref.startUtf16))
           Span(ref.quote).fontWeight(FontWeight.Bold).fontColor(GREEN)

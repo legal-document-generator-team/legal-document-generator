@@ -59,9 +59,10 @@ export function additionalFacts(review: CourtExtractionReview, source: string,
     const evidence = verifiedEvidence(source, fact.evidence);
     if (evidence.length === 0) continue;
     const value = Array.from(new Set<string>(evidence.map((ref: CourtSourceReference): string => ref.quote))).join('\n');
-    output.push({ id: 'fact:' + fact.id, path: path, label: fact.label, group: '可补入正文', value: value,
-      current: '', action: path !== '' && !review.pendingFactIds?.includes(fact.id) ? 'supplement' : 'view',
-      evidence: evidence });
+    const pending = review.pendingFactIds?.includes(fact.id) === true;
+    const group = pending ? '待匹配' : path === '' ? '原文事实' : '可补入正文';
+    output.push({ id: 'fact:' + fact.id, path: path, label: fact.label, group: group, value: value,
+      current: '', action: path !== '' && !pending ? 'supplement' : 'view', evidence: evidence });
   }
   return output.sort((a: FactReviewRow, b: FactReviewRow): number =>
     a.evidence[0].startUtf16 - b.evidence[0].startUtf16);
