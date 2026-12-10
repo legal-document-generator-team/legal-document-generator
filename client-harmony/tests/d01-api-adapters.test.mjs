@@ -108,12 +108,34 @@ test('the document adapter maps a created document to the page summary shape', a
     }, 201);
   });
   const docs = new adapters.module.D01ApiDocumentGateway(api, new adapters.module.D01ApiDraftGateway(api));
-  const created = await docs.createDocument('tpl-d01-v1');
+  const created = await docs.createDocument('tpl-d01-v1', undefined, 'D01');
   assert.equal(created.documentId, 'doc-1');
   assert.equal(created.versionId, 'ver-1');
   assert.equal(created.label, '民间借贷纠纷民事起诉状');
   assert.deepEqual(JSON.parse(requests[0].jsonBody), { templateVersionId: 'tpl-d01-v1' });
 });
+
+for (const [type, name] of [['D09', '工业品买卖合同'], ['D10', '城镇住房租赁合同']]) {
+  for (const title of [null, '示例合同']) {
+    test(type + ' creation keeps the selected type when the server omits it, title ' + title, async () => {
+      const context = { documentId: 'doc-contract', versionId: 'ver-contract', versionNo: 1,
+        revision: 0, status: 'DRAFT', title, createdAt: '2026-12-10T02:00:00Z' };
+      const { api, requests } = makeApi(async request => request.method === 'POST'
+        ? jsonResponse({ data: context }, 201)
+        : jsonResponse({ data: { documents: [{ ...context, documentType: type }], nextCursor: null } }));
+      const docs = new adapters.module.D01ApiDocumentGateway(api, new adapters.module.D01ApiDraftGateway(api));
+      const created = await docs.createDocument('tpl-' + type, title ?? undefined, type);
+      assert.deepEqual(JSON.parse(requests[0].jsonBody), title === null
+        ? { templateVersionId: 'tpl-' + type }
+        : { templateVersionId: 'tpl-' + type, title });
+      assert.equal(created.documentType, type);
+      assert.equal(created.label, title ?? name + ' · ' + display.module.displayTime(context.createdAt));
+      const [reopened] = await docs.listDocuments();
+      assert.equal(reopened.label, created.label);
+      assert.equal(reopened.documentType, type);
+    });
+  }
+}
 
 test('the draft adapter replaces the element set through PATCH', async () => {
   const { api, requests } = makeApi(async () => jsonResponse({

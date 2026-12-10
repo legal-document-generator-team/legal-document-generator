@@ -253,8 +253,9 @@ export class D01FlowModel {
     return true;
   }
 
-  async createDocument(templateVersionId: string = this.deps.templateVersionId, title?: string): Promise<void> {
-    const created: DocumentSummary = await this.deps.documents.createDocument(templateVersionId, title);
+  async createDocument(templateVersionId: string = this.deps.templateVersionId, title?: string,
+    documentType?: string): Promise<void> {
+    const created: DocumentSummary = await this.deps.documents.createDocument(templateVersionId, title, documentType);
     this.documentsValue = [created, ...this.documentsValue];
     await this.openDocument(created.documentId, created.versionId);
   }
@@ -274,7 +275,8 @@ export class D01FlowModel {
       documentId: documentId, versionId: versionId, versionNo: detail.versionNo ?? summary.versionNo,
       revision: detail.revision, status: detail.status ?? summary.status, label: summary.label,
       title: summary.title, createdAt: summary.createdAt, documentType: summary.documentType, canEdit: summary.canEdit, canGenerate: summary.canGenerate,
-      canExport: summary.canExport, canManageGrants: summary.canManageGrants, canDelete: summary.canDelete, courtForm: detail.courtForm
+      canExport: summary.canExport, canManageGrants: summary.canManageGrants, canDelete: summary.canDelete,
+      courtForm: summary.documentType === 'D01' && detail.courtForm === true
     };
     this.currentValue = selected;
     this.reviewedBodyValue = detail.body ?? '';

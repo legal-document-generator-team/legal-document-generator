@@ -1,10 +1,33 @@
 export const D01_NAME: string = '民间借贷纠纷民事起诉状';
 
-export function documentTypeLabel(type: string): string {
+export function documentTypeLabel(type?: string): string {
   switch (type) {
     case 'D09': return '工业品买卖合同';
     case 'D10': return '城镇住房租赁合同';
-    default: return D01_NAME;
+    case 'D01': return D01_NAME;
+    default: return '文书';
+  }
+}
+
+export function isContract(type?: string): boolean {
+  return type === 'D09' || type === 'D10';
+}
+
+export function titlePlaceholder(type?: string): string {
+  switch (type) {
+    case 'D01': return '如：借款材料整理';
+    case 'D09': return '如：设备采购合同';
+    case 'D10': return '如：住房租赁合同';
+    default: return '请输入文书名称';
+  }
+}
+
+export function factInputHint(type?: string): string {
+  switch (type) {
+    case 'D01': return '写明当事人、借款和还款经过、时间、金额及相关证据。';
+    case 'D09': return '写明出卖人、买受人、货物名称与数量、价款、交付和验收约定。';
+    case 'D10': return '写明出租人、承租人、房屋地址、租期、租金、押金和交接约定。';
+    default: return '写明与文书相关的当事人和已确认的事项。';
   }
 }
 
@@ -20,7 +43,7 @@ function two(value: number): string {
   return value.toString().padStart(2, '0');
 }
 
-export function documentName(title?: string | null, createdAt?: string | null, documentType: string = 'D01'): string {
+export function documentName(title?: string | null, createdAt?: string | null, documentType?: string): string {
   const name = title?.trim() ?? '';
   if (name !== '') return name;
   const time = displayTime(createdAt);

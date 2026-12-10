@@ -6,7 +6,7 @@ import { CaseFactInput, CaseFactReviewPanel } from './CaseFactPanel';
 import { caseProgress, contractFactRows, pendingSourceRows } from '../../common/main/CaseFactReview';
 import type { FactReviewRow } from '../../common/main/CaseFactReview';
 import { GenerationPreviewEditor } from './GenerationPreviewEditor';
-import type { DocumentSummary } from '../../common/main/D01FlowContracts';
+import type { DocumentSummary, FormField } from '../../common/main/D01FlowContracts';
 import type { ReviewedElement } from '../../common/main/ElementReviewModel';
 import type { ValidationIssue } from '../../common/main/DraftValidationGate';
 import type { SessionContext } from '../../common/main/SessionRestorer';
@@ -23,8 +23,11 @@ import { ExportDownload } from '../../common/main/ExportDownload';
 import { HarmonyFileStore } from '../../common/storage/HarmonyFileStore';
 import {
   displayTime, documentName, documentState, documentTypeLabel, draftStateLabel, elementLabel, errorLabel,
-  issueLabel, sourceLabel, versionLabel
+  factInputHint, isContract, issueLabel, sourceLabel, titlePlaceholder, versionLabel
 } from '../../common/main/D01Display';
+import {
+  formFieldLabel, formFieldPlacement, formSections, formSubsections, isInFormSection
+} from '../../common/main/ContractFormPresentation';
 import { D01DocumentGrantPage } from '../admin/D01DocumentGrantPage';
 
 const PAPER = '#F5F4EF';
@@ -89,6 +92,7 @@ export struct D01MainPage {
   @State private draftState: string = 'saved';
   @State private elements: ReviewedElement[] = [];
   @State private formGroup: string = '';
+  @State private formSubgroup: string = '';
   @State private issues: ValidationIssue[] = [];
   @State private elementsDirty: boolean = false;
   @State private elementsSaved: boolean = false;
@@ -204,6 +208,11 @@ export struct D01MainPage {
     this.sessionState = model.sessionState;
     this.step = model.step;
     this.documents = model.documents;
+    if (this.current?.documentId !== model.currentDocument?.documentId ||
+      this.current?.versionId !== model.currentDocument?.versionId) {
+      this.formGroup = '';
+      this.formSubgroup = '';
+    }
     this.current = model.currentDocument;
     this.draftText = model.draftText;
     this.draftState = model.draftState;
@@ -212,6 +221,8 @@ export struct D01MainPage {
     if (groups.indexOf(this.formGroup) < 0) {
       this.formGroup = groups[0] ?? '';
     }
+    const subgroups = this.formSubgroups();
+    if (!subgroups.includes(this.formSubgroup)) this.formSubgroup = subgroups[0] ?? '';
     this.issues = model.issues;
     this.confirmed = model.snapshotId !== '';
     this.reviewedBody = model.reviewedBody;
@@ -291,7 +302,7 @@ export struct D01MainPage {
     }
     this.page = 'documents';
     this.perform(async () => {
-      await this.flow().createDocument(template.templateVersionId, title);
+      await this.flow().createDocument(template.templateVersionId, title, template.documentType);
       this.title = '';
       this.resetDownload();
     }, '暂时无法打开新文书，请刷新列表确认是否已创建。');
@@ -587,7 +598,7 @@ export struct D01MainPage {
       const download = new ExportDownload(new D01ApiExportGateway(api), current.documentId, current.versionId);
       this.download = download;
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      this.fileStore = new HarmonyFileStore(context, documentTypeLabel(current.documentType ?? 'D01') + '-' +
+      this.fileStore = new HarmonyFileStore(context, documentTypeLabel(current.documentType) + '-' +
         versionLabel(current.versionNo) + '.docx');
       this.downloadStage = 'downloading';
       this.downloadMessage = '正在下载文书…';
@@ -750,14 +761,17 @@ export struct D01MainPage {
     Text('文书类型').fontSize(15).fontColor(INK)
     Select(this.templates.map((template: PublishedTemplateChoice): SelectOption =>
       ({ value: documentTypeLabel(template.documentType) })))
-      .selected(this.templateIndex).value(documentTypeLabel(this.templates[this.templateIndex]?.documentType ?? ''))
-      .width('100%')
+      .selected(this.templateIndex).value(documentTypeLabel(this.templates[this.templateIndex]?.documentType))
+      .width('100%').enabled(!this.busy)
       .onSelect((index: number) => { this.templateIndex = index; })
+    Text(factInputHint(this.templates[this.templateIndex]?.documentType)).fontSize(15).fontColor(MUTED)
     Text('文书名称（选填）').fontSize(15).fontColor(INK)
-    TextInput({ placeholder: '例如：借款材料整理', text: this.title }).height(50)
+    TextInput({ placeholder: titlePlaceholder(this.templates[this.templateIndex]?.documentType), text: this.title })
+      .height(50).enabled(!this.busy)
       .onChange((value: string) => { this.title = value; this.errorText = ''; })
     this.feedback()
-    Button('创建并填写').height(48).width('100%').backgroundColor(GREEN).enabled(!this.busy)
+    Button('创建并填写').height(48).width('100%').backgroundColor(GREEN)
+      .enabled(!this.busy && this.templates[this.templateIndex] !== undefined)
       .onClick(() => { this.createDocument(); })
   }
 
@@ -837,7 +851,10 @@ export struct D01MainPage {
       const review = state.review;
       if (review === null) return;
       this.caseIncomplete = !review.complete;
-      const fields = await model.caseFields();
+      const fields = (await model.caseFields()).map((field: FormField): FormField => ({
+        code: field.code, required: field.required, label: formFieldLabel(field), hint: field.hint,
+        group: formFieldPlacement(current.documentType, field).section, options: field.options
+      }));
       this.caseRows = contractFactRows(review, fields, model.elements, model.draftText)
         .concat(pendingSourceRows(review, model.draftText));
       this.caseVisible = true;
@@ -852,8 +869,7 @@ export struct D01MainPage {
       this.caseVisible = false;
       this.elementsSaved = false;
       if (path !== '') {
-        this.formGroup = this.flow().formFields.find(field => field.code === path)?.group ?? '';
-        setTimeout(() => { this.locateCourtField(path); }, 150);
+        this.focusFormField(path);
       } else {
         this.pageScroller.scrollEdge(Edge.Top);
       }
@@ -873,7 +889,7 @@ export struct D01MainPage {
 
   @Builder
   draftPage() {
-    CaseFactInput({ documentType: this.current?.documentType ?? 'D01', text: this.draftText, busy: this.busy,
+    CaseFactInput({ documentType: this.current?.documentType ?? '', text: this.draftText, busy: this.busy,
       canEdit: this.current?.canEdit === true, canExtract: this.current?.canGenerate === true,
       saveState: draftStateLabel(this.draftState), progress: this.caseMessage,
       hasTask: this.draftState === 'saved' && this.api?.hasCaseExtraction(this.current?.documentId ?? '',
@@ -894,7 +910,8 @@ export struct D01MainPage {
   }
 
   private formLabel(code: string): string {
-    return this.flow().formFields.find(field => field.code === code)?.label ?? elementLabel(code);
+    const field = this.flow().formFields.find(item => item.code === code);
+    return field === undefined ? elementLabel(code) : formFieldLabel(field);
   }
 
   private formHint(code: string): string {
@@ -906,19 +923,31 @@ export struct D01MainPage {
   }
 
   private formGroups(): string[] {
-    const result: string[] = [];
-    for (const field of this.flow().formFields) {
-      const group = field.group;
-      if (group && result.indexOf(group) < 0) {
-        result.push(group);
-      }
-    }
-    return result;
+    return this.model === null ? [] : formSections(this.current?.documentType, this.model.formFields);
+  }
+
+  private formSubgroups(): string[] {
+    return this.model === null ? [] :
+      formSubsections(this.current?.documentType, this.model.formFields, this.formGroup);
+  }
+
+  private focusFormField(path: string): void {
+    const field = this.flow().formFields.find(item => item.code === path);
+    if (field === undefined) return;
+    const placement = formFieldPlacement(this.current?.documentType, field);
+    this.formGroup = placement.section || (this.formGroups().includes('其他条款') ? '其他条款' : '');
+    this.formSubgroup = placement.subsection;
+    const version = this.current?.versionId;
+    setTimeout(() => {
+      if (this.current?.versionId === version && this.step === 'elements') this.locateCourtField(path);
+    }, 150);
   }
 
   private displayedElements(): ReviewedElement[] {
     if (this.formGroup === '') return this.elements;
-    const fields = this.flow().formFields.filter(field => field.group === this.formGroup);
+    const type = this.current?.documentType;
+    const fields = this.flow().formFields.filter(field =>
+      isInFormSection(formFieldPlacement(type, field), this.formGroup, this.formSubgroup));
     const codes = new Set<string>(fields.map(field => field.code));
     return this.elements.filter((item: ReviewedElement): boolean => codes.has(item.code));
   }
@@ -933,17 +962,25 @@ export struct D01MainPage {
 
   @Builder
   elementsPage() {
-    Text('核对信息').fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
+    Text(isContract(this.current?.documentType) ? '核对合同条款' : '核对信息').fontSize(22).fontWeight(FontWeight.Medium).fontColor(INK)
     if (this.confirmed) {
       Text('信息已确认。').fontSize(15).fontColor(MUTED)
     } else {
       Text('请逐项核对，补充缺失的信息。').fontSize(15).fontColor(MUTED)
       if (this.formGroup !== '') {
         Select(this.formGroups().map((group: string): SelectOption => ({ value: group })))
-          .value(this.formGroup)
+          .value(this.formGroup).selected(this.formGroups().indexOf(this.formGroup))
+          .width('100%').enabled(!this.busy).accessibilityDescription('切换填写分组')
           .onSelect((_index: number, value: string) => {
             this.formGroup = value;
+            this.formSubgroup = this.formSubgroups()[0] ?? '';
           })
+        if (this.formSubgroups().length > 1) {
+          Select(this.formSubgroups().map((group: string): SelectOption => ({ value: group })))
+            .value(this.formSubgroup).selected(this.formSubgroups().indexOf(this.formSubgroup))
+            .width('100%').enabled(!this.busy).accessibilityDescription('切换分组内的明细')
+            .onSelect((_index: number, value: string) => { this.formSubgroup = value; })
+        }
       }
       ForEach(this.displayedElements(), (element: ReviewedElement) => {
         Column({ space: 8 }) {
@@ -959,17 +996,19 @@ export struct D01MainPage {
           } else {
             TextArea({ placeholder: this.formHint(element.code), text: element.value }).height(80)
               .enabled(!this.busy && this.current?.canEdit === true)
-              .onChange((value: string) => {
-                this.flow().setElement(element.code, value);
-                this.elementsDirty = true;
-                this.elementsSaved = false;
-              })
+              .onChange((value: string) => { this.editElement(element.code, value); })
           }
         }.width('100%').padding(13).alignItems(HorizontalAlign.Start).backgroundColor(Color.White).borderRadius(10).id('d01-field-' + element.code)
       }, (element: ReviewedElement): string => element.code)
       if (this.current?.canEdit) {
         ForEach(this.issues, (issue: ValidationIssue) => {
-          Text(issueLabel(issue.kind) + ' · ' + this.formLabel(issue.code)).fontSize(14).fontColor(ERROR)
+          if (this.flow().formFields.some(field => field.code === issue.code)) {
+            Button(issueLabel(issue.kind) + ' · ' + this.formLabel(issue.code), { type: ButtonType.Normal })
+              .fontSize(14).fontColor(ERROR).backgroundColor(Color.White).constraintSize({ minHeight: 44 })
+              .enabled(!this.busy).onClick(() => { this.focusFormField(issue.code); })
+          } else {
+            Text(issueLabel(issue.kind) + ' · ' + this.formLabel(issue.code)).fontSize(14).fontColor(ERROR)
+          }
         }, (issue: ValidationIssue): string => issue.code + issue.kind)
         if (this.elementsSaved) Text('核对信息已保存。').fontSize(14).fontColor(GREEN)
         Button('保存核对信息', { type: ButtonType.Normal }).height(44)
@@ -1006,7 +1045,7 @@ export struct D01MainPage {
         Button('刷新审核结果').height(46).enabled(!this.busy).backgroundColor(GREEN)
           .onClick(() => { this.refreshCurrent(); })
       }
-      if (this.current?.status === 'APPROVED' && (this.current?.documentType ?? 'D01') === 'D01' &&
+      if (this.current?.status === 'APPROVED' && this.current?.documentType === 'D01' &&
         this.current?.courtForm !== true &&
         this.templates.some((item: PublishedTemplateChoice): boolean => item.courtForm === true)) {
         Button('复制为法院版草稿').height(48).width('100%').enabled(!this.busy)
@@ -1034,7 +1073,8 @@ export struct D01MainPage {
   documentPage() {
     this.header(this.current?.label ?? '文书详情', true)
     if (this.current !== null) {
-      Text(versionLabel(this.current.versionNo) + (this.step === 'done' ? '' : ' · ' + documentState(this.current.status)))
+      Text((this.current.title?.trim() ? documentTypeLabel(this.current.documentType) + ' · ' : '') +
+        versionLabel(this.current.versionNo) + (this.step === 'done' ? '' : ' · ' + documentState(this.current.status)))
         .fontSize(14).fontColor(MUTED)
     }
     this.feedback()
@@ -1069,7 +1109,7 @@ export struct D01MainPage {
           onStageChanged: () => { this.pageScroller.scrollEdge(Edge.Top); } })
       }, (current: DocumentSummary): string => current.documentId + ':' + current.versionId)
     } else if (this.caseVisible && this.step === 'draft') {
-      CaseFactReviewPanel({ rows: this.caseRows, source: this.draftText, progress: this.caseMessage,
+      CaseFactReviewPanel({ documentType: this.current?.documentType ?? '', rows: this.caseRows, source: this.draftText, progress: this.caseMessage,
         busy: this.busy, canEdit: this.current?.canEdit === true,
         canRetry: this.caseIncomplete && this.current?.canGenerate === true,
         onApply: (ids: string[]) => { this.adoptCaseFacts(ids); },
