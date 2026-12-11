@@ -1,6 +1,19 @@
 # MVP-3 V3 里程碑与工时安排
 
-更新日期：2026-12-05。首期目标为 **2026-12-18**，交付 D01、D09、D10。任务、负责人及依赖见[开发计划](development-plan.md)和[任务清单](tasks.md)。
+更新日期：2026-12-11。首期目标为 **2026-12-18**，交付 D01、D09、D10。任务、负责人及依赖见[开发计划](development-plan.md)和[任务清单](tasks.md)。
+
+## 2026-12-11 结项与交付
+
+按项目负责人指示，以当前进度结束首期开发。交付范围为 D01 民间借贷纠纷民事起诉状、D09 工业品买卖合同、D10 城镇住房租赁合同。构建与复核的代码基线是 [`47ebf15`](https://github.com/legal-document-generator-team/legal-document-generator/commit/47ebf1507e215e38439461574ca2b37cb560aea9)，已合入 [PR #100](https://github.com/legal-document-generator-team/legal-document-generator/pull/100)。原计划窗口保留在下方供回溯。
+
+| 验收范围 | 已核实的交付证据 | 结项时待验收 |
+|---|---|---|
+| 草稿、提取、确认、预览、审核和同版 DOCX 导出（SPEC-02–07、SPEC-09） | 主线涵盖三类文书共用流程。PR #100 记录本机隔离 MySQL 已登记 D01 v7、D09 v5、D10 v4，HTTPS 回读一致。PR #99 对上一轮三版使用模型替身，覆盖短件、长件、审批、下载和审计。 | 三类当前版本在同一目标环境完成签名 HAP、真机 WPS 打开、下载文件与同次审计摘要核对，以及切换和回退。 |
+| AI 提取与辅助预览（SPEC-03 / AC03） | PR #94 留有 D01 真实模型黄金集及 API 26 模拟器流程证据，含人工补录、普通与 AI 预览、审核与系统保存。黄金集中 v3 召回低于当时 v1。 | 基于当前主线和三类当前模板的真实模型回归、课程最终验收。 |
+
+- **本次主线复验。** `mvn -o -B -ntp -f server/pom.xml verify` 打包成功。451 项测试中 438 项通过、13 项因未注入受控 D01 模板测试资产跳过，零失败、零错误。`node --disable-warning=ExperimentalWarning --test client-harmony/tests/*.test.mjs` 通过 225 项，零失败、零跳过。PR #100 留有 1.0.8 HAP 构建记录。本次复验使用离线工程测试，沿用既有 HAP 构建及隔离接线证据。
+- **演示与恢复入口。** 从该基线按[仓库快速开始](../../README.md#快速开始)构建，使用获准的测试库、测试账号和虚构数据。按[服务端说明](../../server/README.md)核对模板并配置本地 HTTPS，按[部署计划](../07-environment/deployment-plan.md)检查备份、模板资源和回退点。历史模板与真机证据见[集成报告](../06-quality/t07-d01-integration-report.md)、[PR #94](https://github.com/legal-document-generator-team/legal-document-generator/pull/94)、[PR #99](https://github.com/legal-document-generator-team/legal-document-generator/pull/99)。
+- **未完事项及归属。** 王负责汇总设备、真实模型和课程验收证据，马负责隔离环境发布、回退和共享运维核验。D01 受控交接沿用 [Issue #60](https://github.com/legal-document-generator-team/legal-document-generator/issues/60) 与 [Issue #43](https://github.com/legal-document-generator-team/legal-document-generator/issues/43)。本次结项状态为代码和证据归档。团队环境的正式切换、课程及用户最终验收待签收。
 
 ## 1. 阶段安排
 
