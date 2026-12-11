@@ -182,6 +182,26 @@ class D01CourtDocxTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "D01_COURT_V7_CANDIDATE", matches = ".+")
+    void exportsOnlyTheSignatureNameAndKeepsTheDateBreak() throws Exception {
+        var folder = Path.of(System.getenv("D01_COURT_V7_CANDIDATE"));
+        TemplateConfiguration config;
+        try (var input = Files.newInputStream(folder.resolve("D01-private-loan-candidate.json"))) {
+            config = new TemplateConfigLoader().load(input);
+        }
+        assertEquals(7, config.versionNo());
+        var values = fictionalValues(config);
+        ((ObjectNode) values.at("/signatures/0")).put("signatory", "陈明").put("mode", "签字").put("date", "2026-12-07");
+        var output = new D01CourtDocx(folder).render(config.layout().courtForm(), values);
+        var body = unzip(output).get("word/document.xml");
+        assertTrue(body.contains("具状人（签字、盖章"));
+        assertTrue(body.contains("陈明"));
+        assertFalse(body.contains("陈明（签字）") || body.contains(">（签字）<"));
+        assertTrue(new String(body).matches("(?s).*陈明</w:t>.*?<w:br[^>]*>.*?日期：2026-12-07.*"));
+        Files.write(folder.resolve("D01-v7-signature.docx"), output);
+    }
+
+    @Test
     void rejectsTamperedDigestAndMissingFillLocation() throws Exception {
         byte[] bytes = packageWith("<w:p><w:r><w:t>{{facts.body}}</w:t></w:r></w:p>");
         var data = JSON.readTree("{\"facts\":{\"body\":\"虚构\"}}");

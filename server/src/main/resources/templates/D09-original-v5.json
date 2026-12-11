@@ -1,0 +1,3220 @@
+{
+  "templateId": "industrial-goods-sale",
+  "documentType": "D09",
+  "versionNo": 5,
+  "source": "北京市、天津市、河北省市场监管部门《京津冀地区工业品买卖合同》BTHF-2023-0102 https://scjgj.beijing.gov.cn/bsfw/bmfw/sfwbbm/jjjht/202310/t20231024_3285981.html",
+  "applicability": "课程非商业候选，限京津冀地区普通工业品单标的交易。按栏目录入已确认的约定。",
+  "fields": [
+    {
+      "key": "p0i1",
+      "required": false,
+      "group": "封面",
+      "hint": "封面 · 合同编号"
+    },
+    {
+      "key": "p6f1",
+      "required": true,
+      "group": "封面",
+      "hint": "封面 · 买受人"
+    },
+    {
+      "key": "p8f1",
+      "required": true,
+      "group": "封面",
+      "hint": "封面 · 出卖人"
+    },
+    {
+      "key": "p12f1",
+      "required": false,
+      "group": "封面",
+      "hint": "封面 · 签订年"
+    },
+    {
+      "key": "p12f2",
+      "required": false,
+      "group": "封面",
+      "hint": "封面 · 签订月"
+    },
+    {
+      "key": "p12f3",
+      "required": false,
+      "group": "封面",
+      "hint": "封面 · 签订日"
+    },
+    {
+      "key": "p13f1",
+      "required": false,
+      "group": "封面",
+      "hint": "封面 · 签订地点"
+    },
+    {
+      "key": "tax7",
+      "required": false,
+      "group": "标的物计价",
+      "hint": "标的物计价 · 单价税费口径",
+      "options": [
+        "含税",
+        "不含税"
+      ]
+    },
+    {
+      "key": "tax8",
+      "required": false,
+      "group": "标的物计价",
+      "hint": "标的物计价 · 总额税费口径",
+      "options": [
+        "含税",
+        "不含税"
+      ]
+    },
+    {
+      "key": "goods1c1",
+      "required": false,
+      "group": "标的物第 1 行",
+      "hint": "标的物第 1 行 · 序号"
+    },
+    {
+      "key": "goods1c2",
+      "required": true,
+      "group": "标的物第 1 行",
+      "hint": "标的物第 1 行 · 名称"
+    },
+    {
+      "key": "goods1c3",
+      "required": false,
+      "group": "标的物第 1 行",
+      "hint": "标的物第 1 行 · 商标"
+    },
+    {
+      "key": "goods1c4",
+      "required": false,
+      "group": "标的物第 1 行",
+      "hint": "标的物第 1 行 · 规格型号"
+    },
+    {
+      "key": "goods1c5",
+      "required": false,
+      "group": "标的物第 1 行",
+      "hint": "标的物第 1 行 · 生产厂家"
+    },
+    {
+      "key": "goods1c6",
+      "required": false,
+      "group": "标的物第 1 行",
+      "hint": "标的物第 1 行 · 计量单位"
+    },
+    {
+      "key": "goods1c7",
+      "required": false,
+      "group": "标的物第 1 行",
+      "hint": "标的物第 1 行 · 数量"
+    },
+    {
+      "key": "goods1c8",
+      "required": false,
+      "group": "标的物第 1 行",
+      "hint": "标的物第 1 行 · 单价"
+    },
+    {
+      "key": "goods1c9",
+      "required": false,
+      "group": "标的物第 1 行",
+      "hint": "标的物第 1 行 · 总额"
+    },
+    {
+      "key": "goods1c10",
+      "required": false,
+      "group": "标的物第 1 行",
+      "hint": "标的物第 1 行 · 交货期限"
+    },
+    {
+      "key": "goods1c11",
+      "required": false,
+      "group": "标的物第 1 行",
+      "hint": "标的物第 1 行 · 备注"
+    },
+    {
+      "key": "goods2c1",
+      "required": false,
+      "group": "标的物第 2 行",
+      "hint": "标的物第 2 行 · 序号"
+    },
+    {
+      "key": "goods2c2",
+      "required": false,
+      "group": "标的物第 2 行",
+      "hint": "标的物第 2 行 · 名称"
+    },
+    {
+      "key": "goods2c3",
+      "required": false,
+      "group": "标的物第 2 行",
+      "hint": "标的物第 2 行 · 商标"
+    },
+    {
+      "key": "goods2c4",
+      "required": false,
+      "group": "标的物第 2 行",
+      "hint": "标的物第 2 行 · 规格型号"
+    },
+    {
+      "key": "goods2c5",
+      "required": false,
+      "group": "标的物第 2 行",
+      "hint": "标的物第 2 行 · 生产厂家"
+    },
+    {
+      "key": "goods2c6",
+      "required": false,
+      "group": "标的物第 2 行",
+      "hint": "标的物第 2 行 · 计量单位"
+    },
+    {
+      "key": "goods2c7",
+      "required": false,
+      "group": "标的物第 2 行",
+      "hint": "标的物第 2 行 · 数量"
+    },
+    {
+      "key": "goods2c8",
+      "required": false,
+      "group": "标的物第 2 行",
+      "hint": "标的物第 2 行 · 单价"
+    },
+    {
+      "key": "goods2c9",
+      "required": false,
+      "group": "标的物第 2 行",
+      "hint": "标的物第 2 行 · 总额"
+    },
+    {
+      "key": "goods2c10",
+      "required": false,
+      "group": "标的物第 2 行",
+      "hint": "标的物第 2 行 · 交货期限"
+    },
+    {
+      "key": "goods2c11",
+      "required": false,
+      "group": "标的物第 2 行",
+      "hint": "标的物第 2 行 · 备注"
+    },
+    {
+      "key": "goods3c1",
+      "required": false,
+      "group": "标的物第 3 行",
+      "hint": "标的物第 3 行 · 序号"
+    },
+    {
+      "key": "goods3c2",
+      "required": false,
+      "group": "标的物第 3 行",
+      "hint": "标的物第 3 行 · 名称"
+    },
+    {
+      "key": "goods3c3",
+      "required": false,
+      "group": "标的物第 3 行",
+      "hint": "标的物第 3 行 · 商标"
+    },
+    {
+      "key": "goods3c4",
+      "required": false,
+      "group": "标的物第 3 行",
+      "hint": "标的物第 3 行 · 规格型号"
+    },
+    {
+      "key": "goods3c5",
+      "required": false,
+      "group": "标的物第 3 行",
+      "hint": "标的物第 3 行 · 生产厂家"
+    },
+    {
+      "key": "goods3c6",
+      "required": false,
+      "group": "标的物第 3 行",
+      "hint": "标的物第 3 行 · 计量单位"
+    },
+    {
+      "key": "goods3c7",
+      "required": false,
+      "group": "标的物第 3 行",
+      "hint": "标的物第 3 行 · 数量"
+    },
+    {
+      "key": "goods3c8",
+      "required": false,
+      "group": "标的物第 3 行",
+      "hint": "标的物第 3 行 · 单价"
+    },
+    {
+      "key": "goods3c9",
+      "required": false,
+      "group": "标的物第 3 行",
+      "hint": "标的物第 3 行 · 总额"
+    },
+    {
+      "key": "goods3c10",
+      "required": false,
+      "group": "标的物第 3 行",
+      "hint": "标的物第 3 行 · 交货期限"
+    },
+    {
+      "key": "goods3c11",
+      "required": false,
+      "group": "标的物第 3 行",
+      "hint": "标的物第 3 行 · 备注"
+    },
+    {
+      "key": "goods4c1",
+      "required": false,
+      "group": "标的物第 4 行",
+      "hint": "标的物第 4 行 · 序号"
+    },
+    {
+      "key": "goods4c2",
+      "required": false,
+      "group": "标的物第 4 行",
+      "hint": "标的物第 4 行 · 名称"
+    },
+    {
+      "key": "goods4c3",
+      "required": false,
+      "group": "标的物第 4 行",
+      "hint": "标的物第 4 行 · 商标"
+    },
+    {
+      "key": "goods4c4",
+      "required": false,
+      "group": "标的物第 4 行",
+      "hint": "标的物第 4 行 · 规格型号"
+    },
+    {
+      "key": "goods4c5",
+      "required": false,
+      "group": "标的物第 4 行",
+      "hint": "标的物第 4 行 · 生产厂家"
+    },
+    {
+      "key": "goods4c6",
+      "required": false,
+      "group": "标的物第 4 行",
+      "hint": "标的物第 4 行 · 计量单位"
+    },
+    {
+      "key": "goods4c7",
+      "required": false,
+      "group": "标的物第 4 行",
+      "hint": "标的物第 4 行 · 数量"
+    },
+    {
+      "key": "goods4c8",
+      "required": false,
+      "group": "标的物第 4 行",
+      "hint": "标的物第 4 行 · 单价"
+    },
+    {
+      "key": "goods4c9",
+      "required": false,
+      "group": "标的物第 4 行",
+      "hint": "标的物第 4 行 · 总额"
+    },
+    {
+      "key": "goods4c10",
+      "required": false,
+      "group": "标的物第 4 行",
+      "hint": "标的物第 4 行 · 交货期限"
+    },
+    {
+      "key": "goods4c11",
+      "required": false,
+      "group": "标的物第 4 行",
+      "hint": "标的物第 4 行 · 备注"
+    },
+    {
+      "key": "goods5c1",
+      "required": false,
+      "group": "标的物第 5 行",
+      "hint": "标的物第 5 行 · 序号"
+    },
+    {
+      "key": "goods5c2",
+      "required": false,
+      "group": "标的物第 5 行",
+      "hint": "标的物第 5 行 · 名称"
+    },
+    {
+      "key": "goods5c3",
+      "required": false,
+      "group": "标的物第 5 行",
+      "hint": "标的物第 5 行 · 商标"
+    },
+    {
+      "key": "goods5c4",
+      "required": false,
+      "group": "标的物第 5 行",
+      "hint": "标的物第 5 行 · 规格型号"
+    },
+    {
+      "key": "goods5c5",
+      "required": false,
+      "group": "标的物第 5 行",
+      "hint": "标的物第 5 行 · 生产厂家"
+    },
+    {
+      "key": "goods5c6",
+      "required": false,
+      "group": "标的物第 5 行",
+      "hint": "标的物第 5 行 · 计量单位"
+    },
+    {
+      "key": "goods5c7",
+      "required": false,
+      "group": "标的物第 5 行",
+      "hint": "标的物第 5 行 · 数量"
+    },
+    {
+      "key": "goods5c8",
+      "required": false,
+      "group": "标的物第 5 行",
+      "hint": "标的物第 5 行 · 单价"
+    },
+    {
+      "key": "goods5c9",
+      "required": false,
+      "group": "标的物第 5 行",
+      "hint": "标的物第 5 行 · 总额"
+    },
+    {
+      "key": "goods5c10",
+      "required": false,
+      "group": "标的物第 5 行",
+      "hint": "标的物第 5 行 · 交货期限"
+    },
+    {
+      "key": "goods5c11",
+      "required": false,
+      "group": "标的物第 5 行",
+      "hint": "标的物第 5 行 · 备注"
+    },
+    {
+      "key": "goods6c1",
+      "required": false,
+      "group": "标的物第 6 行",
+      "hint": "标的物第 6 行 · 序号"
+    },
+    {
+      "key": "goods6c2",
+      "required": false,
+      "group": "标的物第 6 行",
+      "hint": "标的物第 6 行 · 名称"
+    },
+    {
+      "key": "goods6c3",
+      "required": false,
+      "group": "标的物第 6 行",
+      "hint": "标的物第 6 行 · 商标"
+    },
+    {
+      "key": "goods6c4",
+      "required": false,
+      "group": "标的物第 6 行",
+      "hint": "标的物第 6 行 · 规格型号"
+    },
+    {
+      "key": "goods6c5",
+      "required": false,
+      "group": "标的物第 6 行",
+      "hint": "标的物第 6 行 · 生产厂家"
+    },
+    {
+      "key": "goods6c6",
+      "required": false,
+      "group": "标的物第 6 行",
+      "hint": "标的物第 6 行 · 计量单位"
+    },
+    {
+      "key": "goods6c7",
+      "required": false,
+      "group": "标的物第 6 行",
+      "hint": "标的物第 6 行 · 数量"
+    },
+    {
+      "key": "goods6c8",
+      "required": false,
+      "group": "标的物第 6 行",
+      "hint": "标的物第 6 行 · 单价"
+    },
+    {
+      "key": "goods6c9",
+      "required": false,
+      "group": "标的物第 6 行",
+      "hint": "标的物第 6 行 · 总额"
+    },
+    {
+      "key": "goods6c10",
+      "required": false,
+      "group": "标的物第 6 行",
+      "hint": "标的物第 6 行 · 交货期限"
+    },
+    {
+      "key": "goods6c11",
+      "required": false,
+      "group": "标的物第 6 行",
+      "hint": "标的物第 6 行 · 备注"
+    },
+    {
+      "key": "goods7c1",
+      "required": false,
+      "group": "标的物第 7 行",
+      "hint": "标的物第 7 行 · 序号"
+    },
+    {
+      "key": "goods7c2",
+      "required": false,
+      "group": "标的物第 7 行",
+      "hint": "标的物第 7 行 · 名称"
+    },
+    {
+      "key": "goods7c3",
+      "required": false,
+      "group": "标的物第 7 行",
+      "hint": "标的物第 7 行 · 商标"
+    },
+    {
+      "key": "goods7c4",
+      "required": false,
+      "group": "标的物第 7 行",
+      "hint": "标的物第 7 行 · 规格型号"
+    },
+    {
+      "key": "goods7c5",
+      "required": false,
+      "group": "标的物第 7 行",
+      "hint": "标的物第 7 行 · 生产厂家"
+    },
+    {
+      "key": "goods7c6",
+      "required": false,
+      "group": "标的物第 7 行",
+      "hint": "标的物第 7 行 · 计量单位"
+    },
+    {
+      "key": "goods7c7",
+      "required": false,
+      "group": "标的物第 7 行",
+      "hint": "标的物第 7 行 · 数量"
+    },
+    {
+      "key": "goods7c8",
+      "required": false,
+      "group": "标的物第 7 行",
+      "hint": "标的物第 7 行 · 单价"
+    },
+    {
+      "key": "goods7c9",
+      "required": false,
+      "group": "标的物第 7 行",
+      "hint": "标的物第 7 行 · 总额"
+    },
+    {
+      "key": "goods7c10",
+      "required": false,
+      "group": "标的物第 7 行",
+      "hint": "标的物第 7 行 · 交货期限"
+    },
+    {
+      "key": "goods7c11",
+      "required": false,
+      "group": "标的物第 7 行",
+      "hint": "标的物第 7 行 · 备注"
+    },
+    {
+      "key": "goods8c1",
+      "required": false,
+      "group": "标的物第 8 行",
+      "hint": "标的物第 8 行 · 序号"
+    },
+    {
+      "key": "goods8c2",
+      "required": false,
+      "group": "标的物第 8 行",
+      "hint": "标的物第 8 行 · 名称"
+    },
+    {
+      "key": "goods8c3",
+      "required": false,
+      "group": "标的物第 8 行",
+      "hint": "标的物第 8 行 · 商标"
+    },
+    {
+      "key": "goods8c4",
+      "required": false,
+      "group": "标的物第 8 行",
+      "hint": "标的物第 8 行 · 规格型号"
+    },
+    {
+      "key": "goods8c5",
+      "required": false,
+      "group": "标的物第 8 行",
+      "hint": "标的物第 8 行 · 生产厂家"
+    },
+    {
+      "key": "goods8c6",
+      "required": false,
+      "group": "标的物第 8 行",
+      "hint": "标的物第 8 行 · 计量单位"
+    },
+    {
+      "key": "goods8c7",
+      "required": false,
+      "group": "标的物第 8 行",
+      "hint": "标的物第 8 行 · 数量"
+    },
+    {
+      "key": "goods8c8",
+      "required": false,
+      "group": "标的物第 8 行",
+      "hint": "标的物第 8 行 · 单价"
+    },
+    {
+      "key": "goods8c9",
+      "required": false,
+      "group": "标的物第 8 行",
+      "hint": "标的物第 8 行 · 总额"
+    },
+    {
+      "key": "goods8c10",
+      "required": false,
+      "group": "标的物第 8 行",
+      "hint": "标的物第 8 行 · 交货期限"
+    },
+    {
+      "key": "goods8c11",
+      "required": false,
+      "group": "标的物第 8 行",
+      "hint": "标的物第 8 行 · 备注"
+    },
+    {
+      "key": "goods9c1",
+      "required": false,
+      "group": "标的物第 9 行",
+      "hint": "标的物第 9 行 · 序号"
+    },
+    {
+      "key": "goods9c2",
+      "required": false,
+      "group": "标的物第 9 行",
+      "hint": "标的物第 9 行 · 名称"
+    },
+    {
+      "key": "goods9c3",
+      "required": false,
+      "group": "标的物第 9 行",
+      "hint": "标的物第 9 行 · 商标"
+    },
+    {
+      "key": "goods9c4",
+      "required": false,
+      "group": "标的物第 9 行",
+      "hint": "标的物第 9 行 · 规格型号"
+    },
+    {
+      "key": "goods9c5",
+      "required": false,
+      "group": "标的物第 9 行",
+      "hint": "标的物第 9 行 · 生产厂家"
+    },
+    {
+      "key": "goods9c6",
+      "required": false,
+      "group": "标的物第 9 行",
+      "hint": "标的物第 9 行 · 计量单位"
+    },
+    {
+      "key": "goods9c7",
+      "required": false,
+      "group": "标的物第 9 行",
+      "hint": "标的物第 9 行 · 数量"
+    },
+    {
+      "key": "goods9c8",
+      "required": false,
+      "group": "标的物第 9 行",
+      "hint": "标的物第 9 行 · 单价"
+    },
+    {
+      "key": "goods9c9",
+      "required": false,
+      "group": "标的物第 9 行",
+      "hint": "标的物第 9 行 · 总额"
+    },
+    {
+      "key": "goods9c10",
+      "required": false,
+      "group": "标的物第 9 行",
+      "hint": "标的物第 9 行 · 交货期限"
+    },
+    {
+      "key": "goods9c11",
+      "required": false,
+      "group": "标的物第 9 行",
+      "hint": "标的物第 9 行 · 备注"
+    },
+    {
+      "key": "goods10c1",
+      "required": false,
+      "group": "标的物第 10 行",
+      "hint": "标的物第 10 行 · 序号"
+    },
+    {
+      "key": "goods10c2",
+      "required": false,
+      "group": "标的物第 10 行",
+      "hint": "标的物第 10 行 · 名称"
+    },
+    {
+      "key": "goods10c3",
+      "required": false,
+      "group": "标的物第 10 行",
+      "hint": "标的物第 10 行 · 商标"
+    },
+    {
+      "key": "goods10c4",
+      "required": false,
+      "group": "标的物第 10 行",
+      "hint": "标的物第 10 行 · 规格型号"
+    },
+    {
+      "key": "goods10c5",
+      "required": false,
+      "group": "标的物第 10 行",
+      "hint": "标的物第 10 行 · 生产厂家"
+    },
+    {
+      "key": "goods10c6",
+      "required": false,
+      "group": "标的物第 10 行",
+      "hint": "标的物第 10 行 · 计量单位"
+    },
+    {
+      "key": "goods10c7",
+      "required": false,
+      "group": "标的物第 10 行",
+      "hint": "标的物第 10 行 · 数量"
+    },
+    {
+      "key": "goods10c8",
+      "required": false,
+      "group": "标的物第 10 行",
+      "hint": "标的物第 10 行 · 单价"
+    },
+    {
+      "key": "goods10c9",
+      "required": false,
+      "group": "标的物第 10 行",
+      "hint": "标的物第 10 行 · 总额"
+    },
+    {
+      "key": "goods10c10",
+      "required": false,
+      "group": "标的物第 10 行",
+      "hint": "标的物第 10 行 · 交货期限"
+    },
+    {
+      "key": "goods10c11",
+      "required": false,
+      "group": "标的物第 10 行",
+      "hint": "标的物第 10 行 · 备注"
+    },
+    {
+      "key": "goods11c1",
+      "required": false,
+      "group": "标的物第 11 行",
+      "hint": "标的物第 11 行 · 序号"
+    },
+    {
+      "key": "goods11c2",
+      "required": false,
+      "group": "标的物第 11 行",
+      "hint": "标的物第 11 行 · 名称"
+    },
+    {
+      "key": "goods11c3",
+      "required": false,
+      "group": "标的物第 11 行",
+      "hint": "标的物第 11 行 · 商标"
+    },
+    {
+      "key": "goods11c4",
+      "required": false,
+      "group": "标的物第 11 行",
+      "hint": "标的物第 11 行 · 规格型号"
+    },
+    {
+      "key": "goods11c5",
+      "required": false,
+      "group": "标的物第 11 行",
+      "hint": "标的物第 11 行 · 生产厂家"
+    },
+    {
+      "key": "goods11c6",
+      "required": false,
+      "group": "标的物第 11 行",
+      "hint": "标的物第 11 行 · 计量单位"
+    },
+    {
+      "key": "goods11c7",
+      "required": false,
+      "group": "标的物第 11 行",
+      "hint": "标的物第 11 行 · 数量"
+    },
+    {
+      "key": "goods11c8",
+      "required": false,
+      "group": "标的物第 11 行",
+      "hint": "标的物第 11 行 · 单价"
+    },
+    {
+      "key": "goods11c9",
+      "required": false,
+      "group": "标的物第 11 行",
+      "hint": "标的物第 11 行 · 总额"
+    },
+    {
+      "key": "goods11c10",
+      "required": false,
+      "group": "标的物第 11 行",
+      "hint": "标的物第 11 行 · 交货期限"
+    },
+    {
+      "key": "goods11c11",
+      "required": false,
+      "group": "标的物第 11 行",
+      "hint": "标的物第 11 行 · 备注"
+    },
+    {
+      "key": "goods12c1",
+      "required": false,
+      "group": "标的物第 12 行",
+      "hint": "标的物第 12 行 · 序号"
+    },
+    {
+      "key": "goods12c2",
+      "required": false,
+      "group": "标的物第 12 行",
+      "hint": "标的物第 12 行 · 名称"
+    },
+    {
+      "key": "goods12c3",
+      "required": false,
+      "group": "标的物第 12 行",
+      "hint": "标的物第 12 行 · 商标"
+    },
+    {
+      "key": "goods12c4",
+      "required": false,
+      "group": "标的物第 12 行",
+      "hint": "标的物第 12 行 · 规格型号"
+    },
+    {
+      "key": "goods12c5",
+      "required": false,
+      "group": "标的物第 12 行",
+      "hint": "标的物第 12 行 · 生产厂家"
+    },
+    {
+      "key": "goods12c6",
+      "required": false,
+      "group": "标的物第 12 行",
+      "hint": "标的物第 12 行 · 计量单位"
+    },
+    {
+      "key": "goods12c7",
+      "required": false,
+      "group": "标的物第 12 行",
+      "hint": "标的物第 12 行 · 数量"
+    },
+    {
+      "key": "goods12c8",
+      "required": false,
+      "group": "标的物第 12 行",
+      "hint": "标的物第 12 行 · 单价"
+    },
+    {
+      "key": "goods12c9",
+      "required": false,
+      "group": "标的物第 12 行",
+      "hint": "标的物第 12 行 · 总额"
+    },
+    {
+      "key": "goods12c10",
+      "required": false,
+      "group": "标的物第 12 行",
+      "hint": "标的物第 12 行 · 交货期限"
+    },
+    {
+      "key": "goods12c11",
+      "required": false,
+      "group": "标的物第 12 行",
+      "hint": "标的物第 12 行 · 备注"
+    },
+    {
+      "key": "goods13c1",
+      "required": false,
+      "group": "标的物第 13 行",
+      "hint": "标的物第 13 行 · 序号"
+    },
+    {
+      "key": "goods13c2",
+      "required": false,
+      "group": "标的物第 13 行",
+      "hint": "标的物第 13 行 · 名称"
+    },
+    {
+      "key": "goods13c3",
+      "required": false,
+      "group": "标的物第 13 行",
+      "hint": "标的物第 13 行 · 商标"
+    },
+    {
+      "key": "goods13c4",
+      "required": false,
+      "group": "标的物第 13 行",
+      "hint": "标的物第 13 行 · 规格型号"
+    },
+    {
+      "key": "goods13c5",
+      "required": false,
+      "group": "标的物第 13 行",
+      "hint": "标的物第 13 行 · 生产厂家"
+    },
+    {
+      "key": "goods13c6",
+      "required": false,
+      "group": "标的物第 13 行",
+      "hint": "标的物第 13 行 · 计量单位"
+    },
+    {
+      "key": "goods13c7",
+      "required": false,
+      "group": "标的物第 13 行",
+      "hint": "标的物第 13 行 · 数量"
+    },
+    {
+      "key": "goods13c8",
+      "required": false,
+      "group": "标的物第 13 行",
+      "hint": "标的物第 13 行 · 单价"
+    },
+    {
+      "key": "goods13c9",
+      "required": false,
+      "group": "标的物第 13 行",
+      "hint": "标的物第 13 行 · 总额"
+    },
+    {
+      "key": "goods13c10",
+      "required": false,
+      "group": "标的物第 13 行",
+      "hint": "标的物第 13 行 · 交货期限"
+    },
+    {
+      "key": "goods13c11",
+      "required": false,
+      "group": "标的物第 13 行",
+      "hint": "标的物第 13 行 · 备注"
+    },
+    {
+      "key": "goods14c1",
+      "required": false,
+      "group": "标的物第 14 行",
+      "hint": "标的物第 14 行 · 序号"
+    },
+    {
+      "key": "goods14c2",
+      "required": false,
+      "group": "标的物第 14 行",
+      "hint": "标的物第 14 行 · 名称"
+    },
+    {
+      "key": "goods14c3",
+      "required": false,
+      "group": "标的物第 14 行",
+      "hint": "标的物第 14 行 · 商标"
+    },
+    {
+      "key": "goods14c4",
+      "required": false,
+      "group": "标的物第 14 行",
+      "hint": "标的物第 14 行 · 规格型号"
+    },
+    {
+      "key": "goods14c5",
+      "required": false,
+      "group": "标的物第 14 行",
+      "hint": "标的物第 14 行 · 生产厂家"
+    },
+    {
+      "key": "goods14c6",
+      "required": false,
+      "group": "标的物第 14 行",
+      "hint": "标的物第 14 行 · 计量单位"
+    },
+    {
+      "key": "goods14c7",
+      "required": false,
+      "group": "标的物第 14 行",
+      "hint": "标的物第 14 行 · 数量"
+    },
+    {
+      "key": "goods14c8",
+      "required": false,
+      "group": "标的物第 14 行",
+      "hint": "标的物第 14 行 · 单价"
+    },
+    {
+      "key": "goods14c9",
+      "required": false,
+      "group": "标的物第 14 行",
+      "hint": "标的物第 14 行 · 总额"
+    },
+    {
+      "key": "goods14c10",
+      "required": false,
+      "group": "标的物第 14 行",
+      "hint": "标的物第 14 行 · 交货期限"
+    },
+    {
+      "key": "goods14c11",
+      "required": false,
+      "group": "标的物第 14 行",
+      "hint": "标的物第 14 行 · 备注"
+    },
+    {
+      "key": "goods15c1",
+      "required": false,
+      "group": "标的物第 15 行",
+      "hint": "标的物第 15 行 · 序号"
+    },
+    {
+      "key": "goods15c2",
+      "required": false,
+      "group": "标的物第 15 行",
+      "hint": "标的物第 15 行 · 名称"
+    },
+    {
+      "key": "goods15c3",
+      "required": false,
+      "group": "标的物第 15 行",
+      "hint": "标的物第 15 行 · 商标"
+    },
+    {
+      "key": "goods15c4",
+      "required": false,
+      "group": "标的物第 15 行",
+      "hint": "标的物第 15 行 · 规格型号"
+    },
+    {
+      "key": "goods15c5",
+      "required": false,
+      "group": "标的物第 15 行",
+      "hint": "标的物第 15 行 · 生产厂家"
+    },
+    {
+      "key": "goods15c6",
+      "required": false,
+      "group": "标的物第 15 行",
+      "hint": "标的物第 15 行 · 计量单位"
+    },
+    {
+      "key": "goods15c7",
+      "required": false,
+      "group": "标的物第 15 行",
+      "hint": "标的物第 15 行 · 数量"
+    },
+    {
+      "key": "goods15c8",
+      "required": false,
+      "group": "标的物第 15 行",
+      "hint": "标的物第 15 行 · 单价"
+    },
+    {
+      "key": "goods15c9",
+      "required": false,
+      "group": "标的物第 15 行",
+      "hint": "标的物第 15 行 · 总额"
+    },
+    {
+      "key": "goods15c10",
+      "required": false,
+      "group": "标的物第 15 行",
+      "hint": "标的物第 15 行 · 交货期限"
+    },
+    {
+      "key": "goods15c11",
+      "required": false,
+      "group": "标的物第 15 行",
+      "hint": "标的物第 15 行 · 备注"
+    },
+    {
+      "key": "goods16c1",
+      "required": false,
+      "group": "标的物第 16 行",
+      "hint": "标的物第 16 行 · 序号"
+    },
+    {
+      "key": "goods16c2",
+      "required": false,
+      "group": "标的物第 16 行",
+      "hint": "标的物第 16 行 · 名称"
+    },
+    {
+      "key": "goods16c3",
+      "required": false,
+      "group": "标的物第 16 行",
+      "hint": "标的物第 16 行 · 商标"
+    },
+    {
+      "key": "goods16c4",
+      "required": false,
+      "group": "标的物第 16 行",
+      "hint": "标的物第 16 行 · 规格型号"
+    },
+    {
+      "key": "goods16c5",
+      "required": false,
+      "group": "标的物第 16 行",
+      "hint": "标的物第 16 行 · 生产厂家"
+    },
+    {
+      "key": "goods16c6",
+      "required": false,
+      "group": "标的物第 16 行",
+      "hint": "标的物第 16 行 · 计量单位"
+    },
+    {
+      "key": "goods16c7",
+      "required": false,
+      "group": "标的物第 16 行",
+      "hint": "标的物第 16 行 · 数量"
+    },
+    {
+      "key": "goods16c8",
+      "required": false,
+      "group": "标的物第 16 行",
+      "hint": "标的物第 16 行 · 单价"
+    },
+    {
+      "key": "goods16c9",
+      "required": false,
+      "group": "标的物第 16 行",
+      "hint": "标的物第 16 行 · 总额"
+    },
+    {
+      "key": "goods16c10",
+      "required": false,
+      "group": "标的物第 16 行",
+      "hint": "标的物第 16 行 · 交货期限"
+    },
+    {
+      "key": "goods16c11",
+      "required": false,
+      "group": "标的物第 16 行",
+      "hint": "标的物第 16 行 · 备注"
+    },
+    {
+      "key": "goods17c1",
+      "required": false,
+      "group": "标的物第 17 行",
+      "hint": "标的物第 17 行 · 序号"
+    },
+    {
+      "key": "goods17c2",
+      "required": false,
+      "group": "标的物第 17 行",
+      "hint": "标的物第 17 行 · 名称"
+    },
+    {
+      "key": "goods17c3",
+      "required": false,
+      "group": "标的物第 17 行",
+      "hint": "标的物第 17 行 · 商标"
+    },
+    {
+      "key": "goods17c4",
+      "required": false,
+      "group": "标的物第 17 行",
+      "hint": "标的物第 17 行 · 规格型号"
+    },
+    {
+      "key": "goods17c5",
+      "required": false,
+      "group": "标的物第 17 行",
+      "hint": "标的物第 17 行 · 生产厂家"
+    },
+    {
+      "key": "goods17c6",
+      "required": false,
+      "group": "标的物第 17 行",
+      "hint": "标的物第 17 行 · 计量单位"
+    },
+    {
+      "key": "goods17c7",
+      "required": false,
+      "group": "标的物第 17 行",
+      "hint": "标的物第 17 行 · 数量"
+    },
+    {
+      "key": "goods17c8",
+      "required": false,
+      "group": "标的物第 17 行",
+      "hint": "标的物第 17 行 · 单价"
+    },
+    {
+      "key": "goods17c9",
+      "required": false,
+      "group": "标的物第 17 行",
+      "hint": "标的物第 17 行 · 总额"
+    },
+    {
+      "key": "goods17c10",
+      "required": false,
+      "group": "标的物第 17 行",
+      "hint": "标的物第 17 行 · 交货期限"
+    },
+    {
+      "key": "goods17c11",
+      "required": false,
+      "group": "标的物第 17 行",
+      "hint": "标的物第 17 行 · 备注"
+    },
+    {
+      "key": "goods18c1",
+      "required": false,
+      "group": "标的物第 18 行",
+      "hint": "标的物第 18 行 · 序号"
+    },
+    {
+      "key": "goods18c2",
+      "required": false,
+      "group": "标的物第 18 行",
+      "hint": "标的物第 18 行 · 名称"
+    },
+    {
+      "key": "goods18c3",
+      "required": false,
+      "group": "标的物第 18 行",
+      "hint": "标的物第 18 行 · 商标"
+    },
+    {
+      "key": "goods18c4",
+      "required": false,
+      "group": "标的物第 18 行",
+      "hint": "标的物第 18 行 · 规格型号"
+    },
+    {
+      "key": "goods18c5",
+      "required": false,
+      "group": "标的物第 18 行",
+      "hint": "标的物第 18 行 · 生产厂家"
+    },
+    {
+      "key": "goods18c6",
+      "required": false,
+      "group": "标的物第 18 行",
+      "hint": "标的物第 18 行 · 计量单位"
+    },
+    {
+      "key": "goods18c7",
+      "required": false,
+      "group": "标的物第 18 行",
+      "hint": "标的物第 18 行 · 数量"
+    },
+    {
+      "key": "goods18c8",
+      "required": false,
+      "group": "标的物第 18 行",
+      "hint": "标的物第 18 行 · 单价"
+    },
+    {
+      "key": "goods18c9",
+      "required": false,
+      "group": "标的物第 18 行",
+      "hint": "标的物第 18 行 · 总额"
+    },
+    {
+      "key": "goods18c10",
+      "required": false,
+      "group": "标的物第 18 行",
+      "hint": "标的物第 18 行 · 交货期限"
+    },
+    {
+      "key": "goods18c11",
+      "required": false,
+      "group": "标的物第 18 行",
+      "hint": "标的物第 18 行 · 备注"
+    },
+    {
+      "key": "goods19c1",
+      "required": false,
+      "group": "标的物第 19 行",
+      "hint": "标的物第 19 行 · 序号"
+    },
+    {
+      "key": "goods19c2",
+      "required": false,
+      "group": "标的物第 19 行",
+      "hint": "标的物第 19 行 · 名称"
+    },
+    {
+      "key": "goods19c3",
+      "required": false,
+      "group": "标的物第 19 行",
+      "hint": "标的物第 19 行 · 商标"
+    },
+    {
+      "key": "goods19c4",
+      "required": false,
+      "group": "标的物第 19 行",
+      "hint": "标的物第 19 行 · 规格型号"
+    },
+    {
+      "key": "goods19c5",
+      "required": false,
+      "group": "标的物第 19 行",
+      "hint": "标的物第 19 行 · 生产厂家"
+    },
+    {
+      "key": "goods19c6",
+      "required": false,
+      "group": "标的物第 19 行",
+      "hint": "标的物第 19 行 · 计量单位"
+    },
+    {
+      "key": "goods19c7",
+      "required": false,
+      "group": "标的物第 19 行",
+      "hint": "标的物第 19 行 · 数量"
+    },
+    {
+      "key": "goods19c8",
+      "required": false,
+      "group": "标的物第 19 行",
+      "hint": "标的物第 19 行 · 单价"
+    },
+    {
+      "key": "goods19c9",
+      "required": false,
+      "group": "标的物第 19 行",
+      "hint": "标的物第 19 行 · 总额"
+    },
+    {
+      "key": "goods19c10",
+      "required": false,
+      "group": "标的物第 19 行",
+      "hint": "标的物第 19 行 · 交货期限"
+    },
+    {
+      "key": "goods19c11",
+      "required": false,
+      "group": "标的物第 19 行",
+      "hint": "标的物第 19 行 · 备注"
+    },
+    {
+      "key": "goods20c1",
+      "required": false,
+      "group": "标的物第 20 行",
+      "hint": "标的物第 20 行 · 序号"
+    },
+    {
+      "key": "goods20c2",
+      "required": false,
+      "group": "标的物第 20 行",
+      "hint": "标的物第 20 行 · 名称"
+    },
+    {
+      "key": "goods20c3",
+      "required": false,
+      "group": "标的物第 20 行",
+      "hint": "标的物第 20 行 · 商标"
+    },
+    {
+      "key": "goods20c4",
+      "required": false,
+      "group": "标的物第 20 行",
+      "hint": "标的物第 20 行 · 规格型号"
+    },
+    {
+      "key": "goods20c5",
+      "required": false,
+      "group": "标的物第 20 行",
+      "hint": "标的物第 20 行 · 生产厂家"
+    },
+    {
+      "key": "goods20c6",
+      "required": false,
+      "group": "标的物第 20 行",
+      "hint": "标的物第 20 行 · 计量单位"
+    },
+    {
+      "key": "goods20c7",
+      "required": false,
+      "group": "标的物第 20 行",
+      "hint": "标的物第 20 行 · 数量"
+    },
+    {
+      "key": "goods20c8",
+      "required": false,
+      "group": "标的物第 20 行",
+      "hint": "标的物第 20 行 · 单价"
+    },
+    {
+      "key": "goods20c9",
+      "required": false,
+      "group": "标的物第 20 行",
+      "hint": "标的物第 20 行 · 总额"
+    },
+    {
+      "key": "goods20c10",
+      "required": false,
+      "group": "标的物第 20 行",
+      "hint": "标的物第 20 行 · 交货期限"
+    },
+    {
+      "key": "goods20c11",
+      "required": false,
+      "group": "标的物第 20 行",
+      "hint": "标的物第 20 行 · 备注"
+    },
+    {
+      "key": "goods21c1",
+      "required": false,
+      "group": "标的物第 21 行",
+      "hint": "标的物第 21 行 · 序号"
+    },
+    {
+      "key": "goods21c2",
+      "required": false,
+      "group": "标的物第 21 行",
+      "hint": "标的物第 21 行 · 名称"
+    },
+    {
+      "key": "goods21c3",
+      "required": false,
+      "group": "标的物第 21 行",
+      "hint": "标的物第 21 行 · 商标"
+    },
+    {
+      "key": "goods21c4",
+      "required": false,
+      "group": "标的物第 21 行",
+      "hint": "标的物第 21 行 · 规格型号"
+    },
+    {
+      "key": "goods21c5",
+      "required": false,
+      "group": "标的物第 21 行",
+      "hint": "标的物第 21 行 · 生产厂家"
+    },
+    {
+      "key": "goods21c6",
+      "required": false,
+      "group": "标的物第 21 行",
+      "hint": "标的物第 21 行 · 计量单位"
+    },
+    {
+      "key": "goods21c7",
+      "required": false,
+      "group": "标的物第 21 行",
+      "hint": "标的物第 21 行 · 数量"
+    },
+    {
+      "key": "goods21c8",
+      "required": false,
+      "group": "标的物第 21 行",
+      "hint": "标的物第 21 行 · 单价"
+    },
+    {
+      "key": "goods21c9",
+      "required": false,
+      "group": "标的物第 21 行",
+      "hint": "标的物第 21 行 · 总额"
+    },
+    {
+      "key": "goods21c10",
+      "required": false,
+      "group": "标的物第 21 行",
+      "hint": "标的物第 21 行 · 交货期限"
+    },
+    {
+      "key": "goods21c11",
+      "required": false,
+      "group": "标的物第 21 行",
+      "hint": "标的物第 21 行 · 备注"
+    },
+    {
+      "key": "goods22c1",
+      "required": false,
+      "group": "标的物第 22 行",
+      "hint": "标的物第 22 行 · 序号"
+    },
+    {
+      "key": "goods22c2",
+      "required": false,
+      "group": "标的物第 22 行",
+      "hint": "标的物第 22 行 · 名称"
+    },
+    {
+      "key": "goods22c3",
+      "required": false,
+      "group": "标的物第 22 行",
+      "hint": "标的物第 22 行 · 商标"
+    },
+    {
+      "key": "goods22c4",
+      "required": false,
+      "group": "标的物第 22 行",
+      "hint": "标的物第 22 行 · 规格型号"
+    },
+    {
+      "key": "goods22c5",
+      "required": false,
+      "group": "标的物第 22 行",
+      "hint": "标的物第 22 行 · 生产厂家"
+    },
+    {
+      "key": "goods22c6",
+      "required": false,
+      "group": "标的物第 22 行",
+      "hint": "标的物第 22 行 · 计量单位"
+    },
+    {
+      "key": "goods22c7",
+      "required": false,
+      "group": "标的物第 22 行",
+      "hint": "标的物第 22 行 · 数量"
+    },
+    {
+      "key": "goods22c8",
+      "required": false,
+      "group": "标的物第 22 行",
+      "hint": "标的物第 22 行 · 单价"
+    },
+    {
+      "key": "goods22c9",
+      "required": false,
+      "group": "标的物第 22 行",
+      "hint": "标的物第 22 行 · 总额"
+    },
+    {
+      "key": "goods22c10",
+      "required": false,
+      "group": "标的物第 22 行",
+      "hint": "标的物第 22 行 · 交货期限"
+    },
+    {
+      "key": "goods22c11",
+      "required": false,
+      "group": "标的物第 22 行",
+      "hint": "标的物第 22 行 · 备注"
+    },
+    {
+      "key": "goods23c1",
+      "required": false,
+      "group": "标的物第 23 行",
+      "hint": "标的物第 23 行 · 序号"
+    },
+    {
+      "key": "goods23c2",
+      "required": false,
+      "group": "标的物第 23 行",
+      "hint": "标的物第 23 行 · 名称"
+    },
+    {
+      "key": "goods23c3",
+      "required": false,
+      "group": "标的物第 23 行",
+      "hint": "标的物第 23 行 · 商标"
+    },
+    {
+      "key": "goods23c4",
+      "required": false,
+      "group": "标的物第 23 行",
+      "hint": "标的物第 23 行 · 规格型号"
+    },
+    {
+      "key": "goods23c5",
+      "required": false,
+      "group": "标的物第 23 行",
+      "hint": "标的物第 23 行 · 生产厂家"
+    },
+    {
+      "key": "goods23c6",
+      "required": false,
+      "group": "标的物第 23 行",
+      "hint": "标的物第 23 行 · 计量单位"
+    },
+    {
+      "key": "goods23c7",
+      "required": false,
+      "group": "标的物第 23 行",
+      "hint": "标的物第 23 行 · 数量"
+    },
+    {
+      "key": "goods23c8",
+      "required": false,
+      "group": "标的物第 23 行",
+      "hint": "标的物第 23 行 · 单价"
+    },
+    {
+      "key": "goods23c9",
+      "required": false,
+      "group": "标的物第 23 行",
+      "hint": "标的物第 23 行 · 总额"
+    },
+    {
+      "key": "goods23c10",
+      "required": false,
+      "group": "标的物第 23 行",
+      "hint": "标的物第 23 行 · 交货期限"
+    },
+    {
+      "key": "goods23c11",
+      "required": false,
+      "group": "标的物第 23 行",
+      "hint": "标的物第 23 行 · 备注"
+    },
+    {
+      "key": "goods24c1",
+      "required": false,
+      "group": "标的物第 24 行",
+      "hint": "标的物第 24 行 · 序号"
+    },
+    {
+      "key": "goods24c2",
+      "required": false,
+      "group": "标的物第 24 行",
+      "hint": "标的物第 24 行 · 名称"
+    },
+    {
+      "key": "goods24c3",
+      "required": false,
+      "group": "标的物第 24 行",
+      "hint": "标的物第 24 行 · 商标"
+    },
+    {
+      "key": "goods24c4",
+      "required": false,
+      "group": "标的物第 24 行",
+      "hint": "标的物第 24 行 · 规格型号"
+    },
+    {
+      "key": "goods24c5",
+      "required": false,
+      "group": "标的物第 24 行",
+      "hint": "标的物第 24 行 · 生产厂家"
+    },
+    {
+      "key": "goods24c6",
+      "required": false,
+      "group": "标的物第 24 行",
+      "hint": "标的物第 24 行 · 计量单位"
+    },
+    {
+      "key": "goods24c7",
+      "required": false,
+      "group": "标的物第 24 行",
+      "hint": "标的物第 24 行 · 数量"
+    },
+    {
+      "key": "goods24c8",
+      "required": false,
+      "group": "标的物第 24 行",
+      "hint": "标的物第 24 行 · 单价"
+    },
+    {
+      "key": "goods24c9",
+      "required": false,
+      "group": "标的物第 24 行",
+      "hint": "标的物第 24 行 · 总额"
+    },
+    {
+      "key": "goods24c10",
+      "required": false,
+      "group": "标的物第 24 行",
+      "hint": "标的物第 24 行 · 交货期限"
+    },
+    {
+      "key": "goods24c11",
+      "required": false,
+      "group": "标的物第 24 行",
+      "hint": "标的物第 24 行 · 备注"
+    },
+    {
+      "key": "goods25c1",
+      "required": false,
+      "group": "标的物第 25 行",
+      "hint": "标的物第 25 行 · 序号"
+    },
+    {
+      "key": "goods25c2",
+      "required": false,
+      "group": "标的物第 25 行",
+      "hint": "标的物第 25 行 · 名称"
+    },
+    {
+      "key": "goods25c3",
+      "required": false,
+      "group": "标的物第 25 行",
+      "hint": "标的物第 25 行 · 商标"
+    },
+    {
+      "key": "goods25c4",
+      "required": false,
+      "group": "标的物第 25 行",
+      "hint": "标的物第 25 行 · 规格型号"
+    },
+    {
+      "key": "goods25c5",
+      "required": false,
+      "group": "标的物第 25 行",
+      "hint": "标的物第 25 行 · 生产厂家"
+    },
+    {
+      "key": "goods25c6",
+      "required": false,
+      "group": "标的物第 25 行",
+      "hint": "标的物第 25 行 · 计量单位"
+    },
+    {
+      "key": "goods25c7",
+      "required": false,
+      "group": "标的物第 25 行",
+      "hint": "标的物第 25 行 · 数量"
+    },
+    {
+      "key": "goods25c8",
+      "required": false,
+      "group": "标的物第 25 行",
+      "hint": "标的物第 25 行 · 单价"
+    },
+    {
+      "key": "goods25c9",
+      "required": false,
+      "group": "标的物第 25 行",
+      "hint": "标的物第 25 行 · 总额"
+    },
+    {
+      "key": "goods25c10",
+      "required": false,
+      "group": "标的物第 25 行",
+      "hint": "标的物第 25 行 · 交货期限"
+    },
+    {
+      "key": "goods25c11",
+      "required": false,
+      "group": "标的物第 25 行",
+      "hint": "标的物第 25 行 · 备注"
+    },
+    {
+      "key": "totalf1",
+      "required": false,
+      "group": "标的物合计",
+      "hint": "标的物合计 · 佰万位"
+    },
+    {
+      "key": "totalf2",
+      "required": false,
+      "group": "标的物合计",
+      "hint": "标的物合计 · 拾万位"
+    },
+    {
+      "key": "totalf3",
+      "required": false,
+      "group": "标的物合计",
+      "hint": "标的物合计 · 万位"
+    },
+    {
+      "key": "totalf4",
+      "required": false,
+      "group": "标的物合计",
+      "hint": "标的物合计 · 仟位"
+    },
+    {
+      "key": "totalf5",
+      "required": false,
+      "group": "标的物合计",
+      "hint": "标的物合计 · 佰位"
+    },
+    {
+      "key": "totalf6",
+      "required": false,
+      "group": "标的物合计",
+      "hint": "标的物合计 · 拾位"
+    },
+    {
+      "key": "totalf7",
+      "required": false,
+      "group": "标的物合计",
+      "hint": "标的物合计 · 元位"
+    },
+    {
+      "key": "totalf8",
+      "required": false,
+      "group": "标的物合计",
+      "hint": "标的物合计 · 角位"
+    },
+    {
+      "key": "totalf9",
+      "required": false,
+      "group": "标的物合计",
+      "hint": "标的物合计 · 分位"
+    },
+    {
+      "key": "totalf10",
+      "required": false,
+      "group": "标的物合计",
+      "hint": "标的物合计 · 金额（元）"
+    },
+    {
+      "key": "p36f1",
+      "required": false,
+      "group": "质量标准、技术要求",
+      "hint": "质量标准、技术要求 · 质量标准"
+    },
+    {
+      "key": "p36x1",
+      "required": false,
+      "group": "质量标准、技术要求",
+      "hint": "质量标准、技术要求 · 质量标准",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p37f1",
+      "required": false,
+      "group": "质量标准、技术要求",
+      "hint": "质量标准、技术要求 · 技术要求"
+    },
+    {
+      "key": "p37x1",
+      "required": false,
+      "group": "质量标准、技术要求",
+      "hint": "质量标准、技术要求 · 技术要求",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p38f1",
+      "required": false,
+      "group": "质量标准、技术要求",
+      "hint": "质量标准、技术要求 · 其他要求"
+    },
+    {
+      "key": "p38x1",
+      "required": false,
+      "group": "质量标准、技术要求",
+      "hint": "质量标准、技术要求 · 其他要求",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p40f1",
+      "required": false,
+      "group": "费用",
+      "hint": "费用 · 送货费承担人"
+    },
+    {
+      "key": "p40f2",
+      "required": false,
+      "group": "费用",
+      "hint": "费用 · 送货费金额（元）"
+    },
+    {
+      "key": "p40x1",
+      "required": false,
+      "group": "费用",
+      "hint": "费用 · 送货费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p41f1",
+      "required": false,
+      "group": "费用",
+      "hint": "费用 · 安装费承担人"
+    },
+    {
+      "key": "p41f2",
+      "required": false,
+      "group": "费用",
+      "hint": "费用 · 安装费金额（元）"
+    },
+    {
+      "key": "p41x1",
+      "required": false,
+      "group": "费用",
+      "hint": "费用 · 安装费",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p42f1",
+      "required": false,
+      "group": "费用",
+      "hint": "费用 · 费用名称"
+    },
+    {
+      "key": "p42f2",
+      "required": false,
+      "group": "费用",
+      "hint": "费用 · 其他费用承担人"
+    },
+    {
+      "key": "p42f3",
+      "required": false,
+      "group": "费用",
+      "hint": "费用 · 其他费用金额（元）"
+    },
+    {
+      "key": "p42x1",
+      "required": false,
+      "group": "费用",
+      "hint": "费用 · 其他费用",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p43f1",
+      "required": true,
+      "group": "费用",
+      "hint": "费用 · 合同总额（元）"
+    },
+    {
+      "key": "p43x1",
+      "required": false,
+      "group": "费用",
+      "hint": "费用 · 增值税",
+      "options": [
+        "含",
+        "不含"
+      ]
+    },
+    {
+      "key": "p45f1",
+      "required": false,
+      "group": "包装",
+      "hint": "包装 · 包装标准"
+    },
+    {
+      "key": "p45x1",
+      "required": false,
+      "group": "包装",
+      "hint": "包装 · 包装标准",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p46f1",
+      "required": false,
+      "group": "包装",
+      "hint": "包装 · 包装物的提供"
+    },
+    {
+      "key": "p46x1",
+      "required": false,
+      "group": "包装",
+      "hint": "包装 · 包装物的提供",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p47f1",
+      "required": false,
+      "group": "包装",
+      "hint": "包装 · 包装物的回收"
+    },
+    {
+      "key": "p47x1",
+      "required": false,
+      "group": "包装",
+      "hint": "包装 · 包装物的回收",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p50f1",
+      "required": false,
+      "group": "附随品",
+      "hint": "附随品 · 名称、规格、数量和交付方式"
+    },
+    {
+      "key": "p52f1",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 一次性付款的其他时间"
+    },
+    {
+      "key": "p52x1",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 一次性付款",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p52x2",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 一次性付款时间",
+      "options": [
+        "签约时",
+        "交货时",
+        "其他"
+      ]
+    },
+    {
+      "key": "p53f1",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 分期期数"
+    },
+    {
+      "key": "p53f2",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 首付款时间"
+    },
+    {
+      "key": "p53f3",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 首付款（元）"
+    },
+    {
+      "key": "p53f4",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 余款支付安排"
+    },
+    {
+      "key": "p53x1",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 分期付款",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p54f1",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 签约预付款（元）"
+    },
+    {
+      "key": "p54f2",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 预付款方式的余款（元）"
+    },
+    {
+      "key": "p54f3",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 余款付清时间"
+    },
+    {
+      "key": "p54x1",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 预付款",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p55f1",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 签约定金（元）"
+    },
+    {
+      "key": "p55f2",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 定金方式的余款（元）"
+    },
+    {
+      "key": "p55f3",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 余款付清时间"
+    },
+    {
+      "key": "p55x1",
+      "required": false,
+      "group": "结算",
+      "hint": "结算 · 定金",
+      "options": [
+        "选用",
+        "不适用"
+      ]
+    },
+    {
+      "key": "p57f1",
+      "required": false,
+      "group": "发票",
+      "hint": "发票 · 开票期限（日）"
+    },
+    {
+      "key": "p59f1",
+      "required": false,
+      "group": "损耗",
+      "hint": "损耗 · 合理损耗标准及计算方法"
+    },
+    {
+      "key": "p61x1",
+      "required": true,
+      "group": "交付",
+      "hint": "交付 · 交付方式",
+      "options": [
+        "买受人自提",
+        "出卖人送货"
+      ]
+    },
+    {
+      "key": "p62f1",
+      "required": false,
+      "group": "交付",
+      "hint": "交付 · 分批交付安排"
+    },
+    {
+      "key": "p62x1",
+      "required": false,
+      "group": "交付",
+      "hint": "交付 · 交付批次",
+      "options": [
+        "一次性交付",
+        "分批交付"
+      ]
+    },
+    {
+      "key": "p63f1",
+      "required": false,
+      "group": "交付",
+      "hint": "交付 · 运输方式"
+    },
+    {
+      "key": "p64f1",
+      "required": true,
+      "group": "交付",
+      "hint": "交付 · 交货时间"
+    },
+    {
+      "key": "p65f1",
+      "required": false,
+      "group": "交付",
+      "hint": "交付 · 交货地点"
+    },
+    {
+      "key": "p67f1",
+      "required": false,
+      "group": "检验",
+      "hint": "检验 · 其他检验标准"
+    },
+    {
+      "key": "p68f1",
+      "required": true,
+      "group": "检验",
+      "hint": "检验 · 检验期限（日）"
+    },
+    {
+      "key": "p68f2",
+      "required": false,
+      "group": "检验",
+      "hint": "检验 · 通知期限（日）"
+    },
+    {
+      "key": "p69f1",
+      "required": false,
+      "group": "检验",
+      "hint": "检验 · 检验地点"
+    },
+    {
+      "key": "p70f1",
+      "required": false,
+      "group": "检验",
+      "hint": "检验 · 鉴定费用承担人"
+    },
+    {
+      "key": "ownership",
+      "required": false,
+      "group": "所有权转移",
+      "hint": "所有权转移 · 转移方式",
+      "options": [
+        "按时点",
+        "其他"
+      ]
+    },
+    {
+      "key": "p72f1",
+      "required": false,
+      "group": "所有权转移",
+      "hint": "所有权转移 · 其他转移时点"
+    },
+    {
+      "key": "p73f1",
+      "required": false,
+      "group": "所有权转移",
+      "hint": "所有权转移 · 其他转移约定"
+    },
+    {
+      "key": "p75f1",
+      "required": false,
+      "group": "风险承担",
+      "hint": "风险承担 · 毁损、灭失风险承担"
+    },
+    {
+      "key": "p77f1",
+      "required": false,
+      "group": "安装调试",
+      "hint": "安装调试 · 安装与调试安排"
+    },
+    {
+      "key": "p78f1",
+      "required": false,
+      "group": "安装调试",
+      "hint": "安装调试 · 安装调试期限（日）"
+    },
+    {
+      "key": "p82f1",
+      "required": false,
+      "group": "质量保证",
+      "hint": "质量保证 · 质保期（月）"
+    },
+    {
+      "key": "p82f2",
+      "required": false,
+      "group": "质量保证",
+      "hint": "质量保证 · 服务响应期限（小时）"
+    },
+    {
+      "key": "p85f1",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 出卖人迟延日违约金（‰）"
+    },
+    {
+      "key": "p85f2",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 解除期限（日）"
+    },
+    {
+      "key": "p85f3",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 解除违约金（‰）"
+    },
+    {
+      "key": "p93f1",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 买受人逾期付款日违约金（‰）"
+    },
+    {
+      "key": "p93f2",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 逾期付款解除期限（日）"
+    },
+    {
+      "key": "p94f1",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 分期款催告期限（日）"
+    },
+    {
+      "key": "p95f1",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 逾期提货日违约金（‰）"
+    },
+    {
+      "key": "p95f2",
+      "required": false,
+      "group": "违约责任",
+      "hint": "违约责任 · 逾期提货解除期限（日）"
+    },
+    {
+      "key": "dispute",
+      "required": false,
+      "group": "争议解决",
+      "hint": "争议解决 · 争议解决方式",
+      "options": [
+        "诉讼",
+        "仲裁"
+      ]
+    },
+    {
+      "key": "p98f1",
+      "required": false,
+      "group": "争议解决",
+      "hint": "争议解决 · 人民法院"
+    },
+    {
+      "key": "p99f1",
+      "required": false,
+      "group": "争议解决",
+      "hint": "争议解决 · 仲裁委员会"
+    },
+    {
+      "key": "p101f1",
+      "required": false,
+      "group": "其他约定事项",
+      "hint": "其他约定事项 · 其他约定事项"
+    },
+    {
+      "key": "p103f1",
+      "required": false,
+      "group": "合同生效",
+      "hint": "合同生效 · 生效年"
+    },
+    {
+      "key": "p103f2",
+      "required": false,
+      "group": "合同生效",
+      "hint": "合同生效 · 生效月"
+    },
+    {
+      "key": "p103f3",
+      "required": false,
+      "group": "合同生效",
+      "hint": "合同生效 · 生效日"
+    },
+    {
+      "key": "p103x1",
+      "required": false,
+      "group": "合同生效",
+      "hint": "合同生效 · 生效时间",
+      "options": [
+        "签名盖章之日",
+        "约定日期"
+      ]
+    },
+    {
+      "key": "p105f1",
+      "required": false,
+      "group": "合同份数",
+      "hint": "合同份数 · 总份数"
+    },
+    {
+      "key": "p105f2",
+      "required": false,
+      "group": "合同份数",
+      "hint": "合同份数 · 买受人持有份数"
+    },
+    {
+      "key": "p105f3",
+      "required": false,
+      "group": "合同份数",
+      "hint": "合同份数 · 出卖人持有份数"
+    },
+    {
+      "key": "party1f1",
+      "required": false,
+      "group": "买受人签署区",
+      "hint": "买受人签署区 · 统一社会信用代码"
+    },
+    {
+      "key": "party1f2",
+      "required": false,
+      "group": "买受人签署区",
+      "hint": "买受人签署区 · 法定代表人"
+    },
+    {
+      "key": "party1f3",
+      "required": false,
+      "group": "买受人签署区",
+      "hint": "买受人签署区 · 委托代表人"
+    },
+    {
+      "key": "party1f4",
+      "required": false,
+      "group": "买受人签署区",
+      "hint": "买受人签署区 · 地址"
+    },
+    {
+      "key": "party1f5",
+      "required": false,
+      "group": "买受人签署区",
+      "hint": "买受人签署区 · 电话"
+    },
+    {
+      "key": "party1f6",
+      "required": false,
+      "group": "买受人签署区",
+      "hint": "买受人签署区 · 开户银行"
+    },
+    {
+      "key": "party1f7",
+      "required": false,
+      "group": "买受人签署区",
+      "hint": "买受人签署区 · 账号"
+    },
+    {
+      "key": "party2f1",
+      "required": false,
+      "group": "出卖人签署区",
+      "hint": "出卖人签署区 · 统一社会信用代码"
+    },
+    {
+      "key": "party2f2",
+      "required": false,
+      "group": "出卖人签署区",
+      "hint": "出卖人签署区 · 法定代表人"
+    },
+    {
+      "key": "party2f3",
+      "required": false,
+      "group": "出卖人签署区",
+      "hint": "出卖人签署区 · 委托代表人"
+    },
+    {
+      "key": "party2f4",
+      "required": false,
+      "group": "出卖人签署区",
+      "hint": "出卖人签署区 · 地址"
+    },
+    {
+      "key": "party2f5",
+      "required": false,
+      "group": "出卖人签署区",
+      "hint": "出卖人签署区 · 电话"
+    },
+    {
+      "key": "party2f6",
+      "required": false,
+      "group": "出卖人签署区",
+      "hint": "出卖人签署区 · 开户银行"
+    },
+    {
+      "key": "party2f7",
+      "required": false,
+      "group": "出卖人签署区",
+      "hint": "出卖人签署区 · 账号"
+    }
+  ],
+  "sections": [
+    "p0i1",
+    "p6f1",
+    "p8f1",
+    "p12f1",
+    "p12f2",
+    "p12f3",
+    "p13f1",
+    "tax7",
+    "tax8",
+    "goods1c1",
+    "goods1c2",
+    "goods1c3",
+    "goods1c4",
+    "goods1c5",
+    "goods1c6",
+    "goods1c7",
+    "goods1c8",
+    "goods1c9",
+    "goods1c10",
+    "goods1c11",
+    "goods2c1",
+    "goods2c2",
+    "goods2c3",
+    "goods2c4",
+    "goods2c5",
+    "goods2c6",
+    "goods2c7",
+    "goods2c8",
+    "goods2c9",
+    "goods2c10",
+    "goods2c11",
+    "goods3c1",
+    "goods3c2",
+    "goods3c3",
+    "goods3c4",
+    "goods3c5",
+    "goods3c6",
+    "goods3c7",
+    "goods3c8",
+    "goods3c9",
+    "goods3c10",
+    "goods3c11",
+    "goods4c1",
+    "goods4c2",
+    "goods4c3",
+    "goods4c4",
+    "goods4c5",
+    "goods4c6",
+    "goods4c7",
+    "goods4c8",
+    "goods4c9",
+    "goods4c10",
+    "goods4c11",
+    "goods5c1",
+    "goods5c2",
+    "goods5c3",
+    "goods5c4",
+    "goods5c5",
+    "goods5c6",
+    "goods5c7",
+    "goods5c8",
+    "goods5c9",
+    "goods5c10",
+    "goods5c11",
+    "goods6c1",
+    "goods6c2",
+    "goods6c3",
+    "goods6c4",
+    "goods6c5",
+    "goods6c6",
+    "goods6c7",
+    "goods6c8",
+    "goods6c9",
+    "goods6c10",
+    "goods6c11",
+    "goods7c1",
+    "goods7c2",
+    "goods7c3",
+    "goods7c4",
+    "goods7c5",
+    "goods7c6",
+    "goods7c7",
+    "goods7c8",
+    "goods7c9",
+    "goods7c10",
+    "goods7c11",
+    "goods8c1",
+    "goods8c2",
+    "goods8c3",
+    "goods8c4",
+    "goods8c5",
+    "goods8c6",
+    "goods8c7",
+    "goods8c8",
+    "goods8c9",
+    "goods8c10",
+    "goods8c11",
+    "goods9c1",
+    "goods9c2",
+    "goods9c3",
+    "goods9c4",
+    "goods9c5",
+    "goods9c6",
+    "goods9c7",
+    "goods9c8",
+    "goods9c9",
+    "goods9c10",
+    "goods9c11",
+    "goods10c1",
+    "goods10c2",
+    "goods10c3",
+    "goods10c4",
+    "goods10c5",
+    "goods10c6",
+    "goods10c7",
+    "goods10c8",
+    "goods10c9",
+    "goods10c10",
+    "goods10c11",
+    "goods11c1",
+    "goods11c2",
+    "goods11c3",
+    "goods11c4",
+    "goods11c5",
+    "goods11c6",
+    "goods11c7",
+    "goods11c8",
+    "goods11c9",
+    "goods11c10",
+    "goods11c11",
+    "goods12c1",
+    "goods12c2",
+    "goods12c3",
+    "goods12c4",
+    "goods12c5",
+    "goods12c6",
+    "goods12c7",
+    "goods12c8",
+    "goods12c9",
+    "goods12c10",
+    "goods12c11",
+    "goods13c1",
+    "goods13c2",
+    "goods13c3",
+    "goods13c4",
+    "goods13c5",
+    "goods13c6",
+    "goods13c7",
+    "goods13c8",
+    "goods13c9",
+    "goods13c10",
+    "goods13c11",
+    "goods14c1",
+    "goods14c2",
+    "goods14c3",
+    "goods14c4",
+    "goods14c5",
+    "goods14c6",
+    "goods14c7",
+    "goods14c8",
+    "goods14c9",
+    "goods14c10",
+    "goods14c11",
+    "goods15c1",
+    "goods15c2",
+    "goods15c3",
+    "goods15c4",
+    "goods15c5",
+    "goods15c6",
+    "goods15c7",
+    "goods15c8",
+    "goods15c9",
+    "goods15c10",
+    "goods15c11",
+    "goods16c1",
+    "goods16c2",
+    "goods16c3",
+    "goods16c4",
+    "goods16c5",
+    "goods16c6",
+    "goods16c7",
+    "goods16c8",
+    "goods16c9",
+    "goods16c10",
+    "goods16c11",
+    "goods17c1",
+    "goods17c2",
+    "goods17c3",
+    "goods17c4",
+    "goods17c5",
+    "goods17c6",
+    "goods17c7",
+    "goods17c8",
+    "goods17c9",
+    "goods17c10",
+    "goods17c11",
+    "goods18c1",
+    "goods18c2",
+    "goods18c3",
+    "goods18c4",
+    "goods18c5",
+    "goods18c6",
+    "goods18c7",
+    "goods18c8",
+    "goods18c9",
+    "goods18c10",
+    "goods18c11",
+    "goods19c1",
+    "goods19c2",
+    "goods19c3",
+    "goods19c4",
+    "goods19c5",
+    "goods19c6",
+    "goods19c7",
+    "goods19c8",
+    "goods19c9",
+    "goods19c10",
+    "goods19c11",
+    "goods20c1",
+    "goods20c2",
+    "goods20c3",
+    "goods20c4",
+    "goods20c5",
+    "goods20c6",
+    "goods20c7",
+    "goods20c8",
+    "goods20c9",
+    "goods20c10",
+    "goods20c11",
+    "goods21c1",
+    "goods21c2",
+    "goods21c3",
+    "goods21c4",
+    "goods21c5",
+    "goods21c6",
+    "goods21c7",
+    "goods21c8",
+    "goods21c9",
+    "goods21c10",
+    "goods21c11",
+    "goods22c1",
+    "goods22c2",
+    "goods22c3",
+    "goods22c4",
+    "goods22c5",
+    "goods22c6",
+    "goods22c7",
+    "goods22c8",
+    "goods22c9",
+    "goods22c10",
+    "goods22c11",
+    "goods23c1",
+    "goods23c2",
+    "goods23c3",
+    "goods23c4",
+    "goods23c5",
+    "goods23c6",
+    "goods23c7",
+    "goods23c8",
+    "goods23c9",
+    "goods23c10",
+    "goods23c11",
+    "goods24c1",
+    "goods24c2",
+    "goods24c3",
+    "goods24c4",
+    "goods24c5",
+    "goods24c6",
+    "goods24c7",
+    "goods24c8",
+    "goods24c9",
+    "goods24c10",
+    "goods24c11",
+    "goods25c1",
+    "goods25c2",
+    "goods25c3",
+    "goods25c4",
+    "goods25c5",
+    "goods25c6",
+    "goods25c7",
+    "goods25c8",
+    "goods25c9",
+    "goods25c10",
+    "goods25c11",
+    "totalf1",
+    "totalf2",
+    "totalf3",
+    "totalf4",
+    "totalf5",
+    "totalf6",
+    "totalf7",
+    "totalf8",
+    "totalf9",
+    "totalf10",
+    "p36f1",
+    "p36x1",
+    "p37f1",
+    "p37x1",
+    "p38f1",
+    "p38x1",
+    "p40f1",
+    "p40f2",
+    "p40x1",
+    "p41f1",
+    "p41f2",
+    "p41x1",
+    "p42f1",
+    "p42f2",
+    "p42f3",
+    "p42x1",
+    "p43f1",
+    "p43x1",
+    "p45f1",
+    "p45x1",
+    "p46f1",
+    "p46x1",
+    "p47f1",
+    "p47x1",
+    "p50f1",
+    "p52f1",
+    "p52x1",
+    "p52x2",
+    "p53f1",
+    "p53f2",
+    "p53f3",
+    "p53f4",
+    "p53x1",
+    "p54f1",
+    "p54f2",
+    "p54f3",
+    "p54x1",
+    "p55f1",
+    "p55f2",
+    "p55f3",
+    "p55x1",
+    "p57f1",
+    "p59f1",
+    "p61x1",
+    "p62f1",
+    "p62x1",
+    "p63f1",
+    "p64f1",
+    "p65f1",
+    "p67f1",
+    "p68f1",
+    "p68f2",
+    "p69f1",
+    "p70f1",
+    "ownership",
+    "p72f1",
+    "p73f1",
+    "p75f1",
+    "p77f1",
+    "p78f1",
+    "p82f1",
+    "p82f2",
+    "p85f1",
+    "p85f2",
+    "p85f3",
+    "p93f1",
+    "p93f2",
+    "p94f1",
+    "p95f1",
+    "p95f2",
+    "dispute",
+    "p98f1",
+    "p99f1",
+    "p101f1",
+    "p103f1",
+    "p103f2",
+    "p103f3",
+    "p103x1",
+    "p105f1",
+    "p105f2",
+    "p105f3",
+    "party1f1",
+    "party1f2",
+    "party1f3",
+    "party1f4",
+    "party1f5",
+    "party1f6",
+    "party1f7",
+    "party2f1",
+    "party2f2",
+    "party2f3",
+    "party2f4",
+    "party2f5",
+    "party2f6",
+    "party2f7"
+  ],
+  "layout": {
+    "title": "京津冀地区工业品买卖合同",
+    "headings": {
+      "p0i1": "合同编号",
+      "p6f1": "买受人",
+      "p8f1": "出卖人",
+      "p12f1": "签订年",
+      "p12f2": "签订月",
+      "p12f3": "签订日",
+      "p13f1": "签订地点",
+      "tax7": "单价税费口径",
+      "tax8": "总额税费口径",
+      "goods1c1": "序号",
+      "goods1c2": "名称",
+      "goods1c3": "商标",
+      "goods1c4": "规格型号",
+      "goods1c5": "生产厂家",
+      "goods1c6": "计量单位",
+      "goods1c7": "数量",
+      "goods1c8": "单价",
+      "goods1c9": "总额",
+      "goods1c10": "交货期限",
+      "goods1c11": "备注",
+      "goods2c1": "序号",
+      "goods2c2": "名称",
+      "goods2c3": "商标",
+      "goods2c4": "规格型号",
+      "goods2c5": "生产厂家",
+      "goods2c6": "计量单位",
+      "goods2c7": "数量",
+      "goods2c8": "单价",
+      "goods2c9": "总额",
+      "goods2c10": "交货期限",
+      "goods2c11": "备注",
+      "goods3c1": "序号",
+      "goods3c2": "名称",
+      "goods3c3": "商标",
+      "goods3c4": "规格型号",
+      "goods3c5": "生产厂家",
+      "goods3c6": "计量单位",
+      "goods3c7": "数量",
+      "goods3c8": "单价",
+      "goods3c9": "总额",
+      "goods3c10": "交货期限",
+      "goods3c11": "备注",
+      "goods4c1": "序号",
+      "goods4c2": "名称",
+      "goods4c3": "商标",
+      "goods4c4": "规格型号",
+      "goods4c5": "生产厂家",
+      "goods4c6": "计量单位",
+      "goods4c7": "数量",
+      "goods4c8": "单价",
+      "goods4c9": "总额",
+      "goods4c10": "交货期限",
+      "goods4c11": "备注",
+      "goods5c1": "序号",
+      "goods5c2": "名称",
+      "goods5c3": "商标",
+      "goods5c4": "规格型号",
+      "goods5c5": "生产厂家",
+      "goods5c6": "计量单位",
+      "goods5c7": "数量",
+      "goods5c8": "单价",
+      "goods5c9": "总额",
+      "goods5c10": "交货期限",
+      "goods5c11": "备注",
+      "goods6c1": "序号",
+      "goods6c2": "名称",
+      "goods6c3": "商标",
+      "goods6c4": "规格型号",
+      "goods6c5": "生产厂家",
+      "goods6c6": "计量单位",
+      "goods6c7": "数量",
+      "goods6c8": "单价",
+      "goods6c9": "总额",
+      "goods6c10": "交货期限",
+      "goods6c11": "备注",
+      "goods7c1": "序号",
+      "goods7c2": "名称",
+      "goods7c3": "商标",
+      "goods7c4": "规格型号",
+      "goods7c5": "生产厂家",
+      "goods7c6": "计量单位",
+      "goods7c7": "数量",
+      "goods7c8": "单价",
+      "goods7c9": "总额",
+      "goods7c10": "交货期限",
+      "goods7c11": "备注",
+      "goods8c1": "序号",
+      "goods8c2": "名称",
+      "goods8c3": "商标",
+      "goods8c4": "规格型号",
+      "goods8c5": "生产厂家",
+      "goods8c6": "计量单位",
+      "goods8c7": "数量",
+      "goods8c8": "单价",
+      "goods8c9": "总额",
+      "goods8c10": "交货期限",
+      "goods8c11": "备注",
+      "goods9c1": "序号",
+      "goods9c2": "名称",
+      "goods9c3": "商标",
+      "goods9c4": "规格型号",
+      "goods9c5": "生产厂家",
+      "goods9c6": "计量单位",
+      "goods9c7": "数量",
+      "goods9c8": "单价",
+      "goods9c9": "总额",
+      "goods9c10": "交货期限",
+      "goods9c11": "备注",
+      "goods10c1": "序号",
+      "goods10c2": "名称",
+      "goods10c3": "商标",
+      "goods10c4": "规格型号",
+      "goods10c5": "生产厂家",
+      "goods10c6": "计量单位",
+      "goods10c7": "数量",
+      "goods10c8": "单价",
+      "goods10c9": "总额",
+      "goods10c10": "交货期限",
+      "goods10c11": "备注",
+      "goods11c1": "序号",
+      "goods11c2": "名称",
+      "goods11c3": "商标",
+      "goods11c4": "规格型号",
+      "goods11c5": "生产厂家",
+      "goods11c6": "计量单位",
+      "goods11c7": "数量",
+      "goods11c8": "单价",
+      "goods11c9": "总额",
+      "goods11c10": "交货期限",
+      "goods11c11": "备注",
+      "goods12c1": "序号",
+      "goods12c2": "名称",
+      "goods12c3": "商标",
+      "goods12c4": "规格型号",
+      "goods12c5": "生产厂家",
+      "goods12c6": "计量单位",
+      "goods12c7": "数量",
+      "goods12c8": "单价",
+      "goods12c9": "总额",
+      "goods12c10": "交货期限",
+      "goods12c11": "备注",
+      "goods13c1": "序号",
+      "goods13c2": "名称",
+      "goods13c3": "商标",
+      "goods13c4": "规格型号",
+      "goods13c5": "生产厂家",
+      "goods13c6": "计量单位",
+      "goods13c7": "数量",
+      "goods13c8": "单价",
+      "goods13c9": "总额",
+      "goods13c10": "交货期限",
+      "goods13c11": "备注",
+      "goods14c1": "序号",
+      "goods14c2": "名称",
+      "goods14c3": "商标",
+      "goods14c4": "规格型号",
+      "goods14c5": "生产厂家",
+      "goods14c6": "计量单位",
+      "goods14c7": "数量",
+      "goods14c8": "单价",
+      "goods14c9": "总额",
+      "goods14c10": "交货期限",
+      "goods14c11": "备注",
+      "goods15c1": "序号",
+      "goods15c2": "名称",
+      "goods15c3": "商标",
+      "goods15c4": "规格型号",
+      "goods15c5": "生产厂家",
+      "goods15c6": "计量单位",
+      "goods15c7": "数量",
+      "goods15c8": "单价",
+      "goods15c9": "总额",
+      "goods15c10": "交货期限",
+      "goods15c11": "备注",
+      "goods16c1": "序号",
+      "goods16c2": "名称",
+      "goods16c3": "商标",
+      "goods16c4": "规格型号",
+      "goods16c5": "生产厂家",
+      "goods16c6": "计量单位",
+      "goods16c7": "数量",
+      "goods16c8": "单价",
+      "goods16c9": "总额",
+      "goods16c10": "交货期限",
+      "goods16c11": "备注",
+      "goods17c1": "序号",
+      "goods17c2": "名称",
+      "goods17c3": "商标",
+      "goods17c4": "规格型号",
+      "goods17c5": "生产厂家",
+      "goods17c6": "计量单位",
+      "goods17c7": "数量",
+      "goods17c8": "单价",
+      "goods17c9": "总额",
+      "goods17c10": "交货期限",
+      "goods17c11": "备注",
+      "goods18c1": "序号",
+      "goods18c2": "名称",
+      "goods18c3": "商标",
+      "goods18c4": "规格型号",
+      "goods18c5": "生产厂家",
+      "goods18c6": "计量单位",
+      "goods18c7": "数量",
+      "goods18c8": "单价",
+      "goods18c9": "总额",
+      "goods18c10": "交货期限",
+      "goods18c11": "备注",
+      "goods19c1": "序号",
+      "goods19c2": "名称",
+      "goods19c3": "商标",
+      "goods19c4": "规格型号",
+      "goods19c5": "生产厂家",
+      "goods19c6": "计量单位",
+      "goods19c7": "数量",
+      "goods19c8": "单价",
+      "goods19c9": "总额",
+      "goods19c10": "交货期限",
+      "goods19c11": "备注",
+      "goods20c1": "序号",
+      "goods20c2": "名称",
+      "goods20c3": "商标",
+      "goods20c4": "规格型号",
+      "goods20c5": "生产厂家",
+      "goods20c6": "计量单位",
+      "goods20c7": "数量",
+      "goods20c8": "单价",
+      "goods20c9": "总额",
+      "goods20c10": "交货期限",
+      "goods20c11": "备注",
+      "goods21c1": "序号",
+      "goods21c2": "名称",
+      "goods21c3": "商标",
+      "goods21c4": "规格型号",
+      "goods21c5": "生产厂家",
+      "goods21c6": "计量单位",
+      "goods21c7": "数量",
+      "goods21c8": "单价",
+      "goods21c9": "总额",
+      "goods21c10": "交货期限",
+      "goods21c11": "备注",
+      "goods22c1": "序号",
+      "goods22c2": "名称",
+      "goods22c3": "商标",
+      "goods22c4": "规格型号",
+      "goods22c5": "生产厂家",
+      "goods22c6": "计量单位",
+      "goods22c7": "数量",
+      "goods22c8": "单价",
+      "goods22c9": "总额",
+      "goods22c10": "交货期限",
+      "goods22c11": "备注",
+      "goods23c1": "序号",
+      "goods23c2": "名称",
+      "goods23c3": "商标",
+      "goods23c4": "规格型号",
+      "goods23c5": "生产厂家",
+      "goods23c6": "计量单位",
+      "goods23c7": "数量",
+      "goods23c8": "单价",
+      "goods23c9": "总额",
+      "goods23c10": "交货期限",
+      "goods23c11": "备注",
+      "goods24c1": "序号",
+      "goods24c2": "名称",
+      "goods24c3": "商标",
+      "goods24c4": "规格型号",
+      "goods24c5": "生产厂家",
+      "goods24c6": "计量单位",
+      "goods24c7": "数量",
+      "goods24c8": "单价",
+      "goods24c9": "总额",
+      "goods24c10": "交货期限",
+      "goods24c11": "备注",
+      "goods25c1": "序号",
+      "goods25c2": "名称",
+      "goods25c3": "商标",
+      "goods25c4": "规格型号",
+      "goods25c5": "生产厂家",
+      "goods25c6": "计量单位",
+      "goods25c7": "数量",
+      "goods25c8": "单价",
+      "goods25c9": "总额",
+      "goods25c10": "交货期限",
+      "goods25c11": "备注",
+      "totalf1": "佰万位",
+      "totalf2": "拾万位",
+      "totalf3": "万位",
+      "totalf4": "仟位",
+      "totalf5": "佰位",
+      "totalf6": "拾位",
+      "totalf7": "元位",
+      "totalf8": "角位",
+      "totalf9": "分位",
+      "totalf10": "金额（元）",
+      "p36f1": "质量标准",
+      "p36x1": "质量标准",
+      "p37f1": "技术要求",
+      "p37x1": "技术要求",
+      "p38f1": "其他要求",
+      "p38x1": "其他要求",
+      "p40f1": "送货费承担人",
+      "p40f2": "送货费金额（元）",
+      "p40x1": "送货费",
+      "p41f1": "安装费承担人",
+      "p41f2": "安装费金额（元）",
+      "p41x1": "安装费",
+      "p42f1": "费用名称",
+      "p42f2": "其他费用承担人",
+      "p42f3": "其他费用金额（元）",
+      "p42x1": "其他费用",
+      "p43f1": "合同总额（元）",
+      "p43x1": "增值税",
+      "p45f1": "包装标准",
+      "p45x1": "包装标准",
+      "p46f1": "包装物的提供",
+      "p46x1": "包装物的提供",
+      "p47f1": "包装物的回收",
+      "p47x1": "包装物的回收",
+      "p50f1": "名称、规格、数量和交付方式",
+      "p52f1": "一次性付款的其他时间",
+      "p52x1": "一次性付款",
+      "p52x2": "一次性付款时间",
+      "p53f1": "分期期数",
+      "p53f2": "首付款时间",
+      "p53f3": "首付款（元）",
+      "p53f4": "余款支付安排",
+      "p53x1": "分期付款",
+      "p54f1": "签约预付款（元）",
+      "p54f2": "预付款方式的余款（元）",
+      "p54f3": "余款付清时间",
+      "p54x1": "预付款",
+      "p55f1": "签约定金（元）",
+      "p55f2": "定金方式的余款（元）",
+      "p55f3": "余款付清时间",
+      "p55x1": "定金",
+      "p57f1": "开票期限（日）",
+      "p59f1": "合理损耗标准及计算方法",
+      "p61x1": "交付方式",
+      "p62f1": "分批交付安排",
+      "p62x1": "交付批次",
+      "p63f1": "运输方式",
+      "p64f1": "交货时间",
+      "p65f1": "交货地点",
+      "p67f1": "其他检验标准",
+      "p68f1": "检验期限（日）",
+      "p68f2": "通知期限（日）",
+      "p69f1": "检验地点",
+      "p70f1": "鉴定费用承担人",
+      "ownership": "转移方式",
+      "p72f1": "其他转移时点",
+      "p73f1": "其他转移约定",
+      "p75f1": "毁损、灭失风险承担",
+      "p77f1": "安装与调试安排",
+      "p78f1": "安装调试期限（日）",
+      "p82f1": "质保期（月）",
+      "p82f2": "服务响应期限（小时）",
+      "p85f1": "出卖人迟延日违约金（‰）",
+      "p85f2": "解除期限（日）",
+      "p85f3": "解除违约金（‰）",
+      "p93f1": "买受人逾期付款日违约金（‰）",
+      "p93f2": "逾期付款解除期限（日）",
+      "p94f1": "分期款催告期限（日）",
+      "p95f1": "逾期提货日违约金（‰）",
+      "p95f2": "逾期提货解除期限（日）",
+      "dispute": "争议解决方式",
+      "p98f1": "人民法院",
+      "p99f1": "仲裁委员会",
+      "p101f1": "其他约定事项",
+      "p103f1": "生效年",
+      "p103f2": "生效月",
+      "p103f3": "生效日",
+      "p103x1": "生效时间",
+      "p105f1": "总份数",
+      "p105f2": "买受人持有份数",
+      "p105f3": "出卖人持有份数",
+      "party1f1": "统一社会信用代码",
+      "party1f2": "法定代表人",
+      "party1f3": "委托代表人",
+      "party1f4": "地址",
+      "party1f5": "电话",
+      "party1f6": "开户银行",
+      "party1f7": "账号",
+      "party2f1": "统一社会信用代码",
+      "party2f2": "法定代表人",
+      "party2f3": "委托代表人",
+      "party2f4": "地址",
+      "party2f5": "电话",
+      "party2f6": "开户银行",
+      "party2f7": "账号"
+    },
+    "narrativeSection": "p101f1",
+    "contractDocxSha256": "73d59f0ed3d8001e6ba5352d7e187369b86f44d6fc367177b6695b332caeb1a4",
+    "originalContract": true
+  }
+}

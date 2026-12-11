@@ -967,7 +967,7 @@ export struct D01CourtFormEditor {
       if (this.canGenerate && this.snapshot !== '' && !this.dirty) {
         GenerationPreviewEditor({ api: this.api, documentId: this.documentId, versionId: this.versionId,
           sourceRevision: this.revision, snapshotId: this.snapshot, activeTask: this.generationTask,
-          canEdit: this.canEdit, courtForm: true,
+          canEdit: this.canEdit,
           savedRevision: (revision: number) => { this.revision = revision; },
           activity: (busy: boolean, pending: boolean) => {
             this.previewBusy = busy || pending;

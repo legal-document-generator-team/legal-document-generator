@@ -191,7 +191,7 @@ def check(label):
     return (label, ("选用",))
 
 
-def d09(form, preserve_signature_pagination=False):
+def d09(form, preserve_signature_pagination=False, keep_delivery_lines=False):
     group = "封面"
     form.inline(0, "合同编号：", group, "合同编号")
     fields(form, group, {6: "买受人*", 8: "出卖人*", 12: "签订年|签订月|签订日", 13: "签订地点"})
@@ -244,6 +244,17 @@ def d09(form, preserve_signature_pagination=False):
     form.line(59, "损耗", "合理损耗标准及计算方法")
     form.line(61, "交付", choices=(("交付方式*", ("买受人自提", "出卖人送货")),))
     form.line(62, "交付", "分批交付安排", (("交付批次", ("一次性交付", "分批交付")),))
+    if keep_delivery_lines:
+        paragraph = form.body[62]
+        keep_lines = paragraph.find(tag("pPr")).find(tag("keepLines"))
+        if keep_lines is None:
+            raise ValueError("Expected the archived delivery paragraph pagination setting")
+        keep_lines.set(tag("val"), "1")
+        blank, = [node for node in paragraph.iter(tag("t")) if (node.text or "").startswith("{{p62f1}}")]
+        spacer = etree.Element(tag("t"))
+        spacer.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+        spacer.text = "　"
+        blank.addprevious(spacer)
     fields(form, "交付", {63: "运输方式", 64: "交货时间*", 65: "交货地点"})
     fields(form, "检验", {67: "其他检验标准", 68: "检验期限（日）*|通知期限（日）",
                          69: "检验地点", 70: "鉴定费用承担人"})
@@ -278,7 +289,18 @@ def d09(form, preserve_signature_pagination=False):
                          [form.field(f"party{index}f{paragraph_number}", f"{party}签署区", label)])
 
 
-def d10(form):
+def d10(form, omit_sample_subtitle=False):
+    if omit_sample_subtitle:
+        subtitles = []
+        for paragraph in (paragraph for block in form.body for paragraph in block.iter(tag("p"))):
+            texts = list(paragraph.iter(tag("t")))
+            if "".join(node.text or "" for node in texts).strip() == "（示范文本）":
+                subtitles.append(texts)
+        if len(subtitles) != 2:
+            raise ValueError("Expected the two standalone D10 sample subtitles")
+        for texts in subtitles:
+            for node in texts:
+                node.text = None
     for start, group in ((46, "甲方"), (57, "乙方")):
         form.line(start, group, f"{group}姓名或名称*")
         form.line(start + 1, group, "其他证件类型",
@@ -417,7 +439,10 @@ def main():
     parser.add_argument("d09_word_baseline", type=Path)
     parser.add_argument("d10_original", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--preserve-d09-pagination", action="store_true",
+    edition = parser.add_mutually_exclusive_group()
+    edition.add_argument("--polished-display", action="store_true",
+                         help="Generate D09 v5 and D10 v4 with the selected presentation corrections")
+    edition.add_argument("--preserve-d09-pagination", action="store_true",
                         help="Generate D09 v4 with the original signature row pagination")
     args = parser.parse_args()
     for file, expected in ((args.d09_wps, D09_SOURCE), (args.d09_word_baseline, D09_WORD),
@@ -428,7 +453,12 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     for name, baseline, renderer in (("D09", args.d09_word_baseline, d09), ("D10", args.d10_original, d10)):
         configuration = json.loads((configs / f"{name}-formal-v2.json").read_text(encoding="utf-8"))
-        if name == "D09" and args.preserve_d09_pagination:
+        if args.polished_display:
+            if name == "D09":
+                prepare(baseline, configuration, lambda form: d09(form, True, True), args.output, version=5)
+            else:
+                prepare(baseline, configuration, lambda form: d10(form, True), args.output, version=4)
+        elif name == "D09" and args.preserve_d09_pagination:
             prepare(baseline, configuration, lambda form: d09(form, preserve_signature_pagination=True),
                     args.output, version=4)
         else:

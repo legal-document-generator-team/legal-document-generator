@@ -41,7 +41,7 @@ final class D01FieldSpec {
         String path() { return definition.path(); }
     }
     record Target(Field field, int row) {}
-    private record Config(String templateDigest, String v6TemplateDigest, Map<String, Rules> fields, Map<String, Rules> v6Fields) {}
+    private record Config(String templateDigest, String v6TemplateDigest, String v7TemplateDigest, Map<String, Rules> fields, Map<String, Rules> v6Fields) {}
 
     static final class Failure extends IllegalArgumentException {
         private final String code;
@@ -78,14 +78,18 @@ final class D01FieldSpec {
             throw invalid("D01 court template required");
         }
         String digest = JdbcTemplatePublicationService.configurationDigest(template);
-        String bound = config == null ? null : template.versionNo() == 6 ? config.v6TemplateDigest() : config.templateDigest();
+        String bound = config == null ? null : switch (template.versionNo()) {
+            case 6 -> config.v6TemplateDigest();
+            case 7 -> config.v7TemplateDigest();
+            default -> config.templateDigest();
+        };
         if (!digest.equals(bound)) {
             throw new Failure("TEMPLATE_DIGEST_MISMATCH", "规格需要重新绑定");
         }
         var definitions = D01Derivations.fields(template);
         var overrides = new LinkedHashMap<String, Rules>();
         if (config.fields() != null) overrides.putAll(config.fields());
-        if (template.versionNo() == 6 && config.v6Fields() != null) overrides.putAll(config.v6Fields());
+        if (template.versionNo() >= 6 && config.v6Fields() != null) overrides.putAll(config.v6Fields());
         for (String path : overrides.keySet()) {
             if (!definitions.containsKey(path)) throw invalid("Unknown field " + path);
         }

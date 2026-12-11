@@ -24,8 +24,8 @@ final class OriginalContractEvidence {
             + "支付\\s*(?<percent>" + DECIMAL + ")\\s*[%％]\\s*(?:的)?预付款)");
     static final Pattern REMAINDER = Pattern.compile("(?<clause>(?:第[一二三四五六七八九十0-9]+批|全部|最终)"
             + "验收合格后[^。；;\\n]{1,30}?(?:付清|支付)(?:余款|尾款))");
-    private static final Pattern DELIVERY = Pattern.compile("(?<schedule>(?:卖方|出卖人)分别于\\s*" + DATE
-            + "\\s*(?:和|及|、)\\s*" + SHORT_DATE + "\\s*各(?:交付|交货)\\s*[0-9]+\\s*(?:" + UNIT + "))"
+    private static final Pattern DELIVERY = Pattern.compile("(?<schedule>(?:卖方|出卖人)分别于\\s*(?<dates>" + DATE
+            + "\\s*(?:和|及|、)\\s*" + SHORT_DATE + ")\\s*各(?:交付|交货)\\s*[0-9]+\\s*(?:" + UNIT + "))"
             + "[，,]\\s*(?:送至|送到|送达)\\s*(?<place>[^，。；\\n]{2,60})");
     private static final Pattern INSPECTION = Pattern.compile("(?<clause>(?:买方|买受人)在每批(?:到货|交付)后\\s*"
             + "(?<days>[0-9]+(?:\\s*个\\s*工作)?)\\s*日内(?:核对|检验|验收)[^，。；;\\n]{2,40})");
@@ -93,7 +93,7 @@ final class OriginalContractEvidence {
         }
         var delivery = match(DELIVERY, source);
         if (delivery != null && out.supported(delivery.start(), delivery.end())) {
-            text(out, delivery, "p62f1", "schedule", "p64f1", "schedule", "p65f1", "place");
+            text(out, delivery, "p62f1", "schedule", "p64f1", "dates", "p65f1", "place");
             option(out, delivery, "p61x1", "出卖人送货");
             option(out, delivery, "p62x1", "分批交付");
         }

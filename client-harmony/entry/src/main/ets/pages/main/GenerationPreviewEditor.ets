@@ -17,7 +17,6 @@ export struct GenerationPreviewEditor {
   sourceRevision: number = 0;
   activeTask: string = '';
   canEdit: boolean = false;
-  courtForm: boolean = false;
   savedRevision: (revision: number) => void = () => {};
   activity: (busy: boolean, pending: boolean) => void = () => {};
   submitted: () => void = () => {};
@@ -173,8 +172,8 @@ export struct GenerationPreviewEditor {
           .enabled(!this.busy && !this.unsaved)
           .onClick(() => { this.generate(); })
       }.width('100%')
-      if (this.courtForm) {
-        Text('普通预览使用已确认的表单。AI 只改写其他需要说明的内容，保存正文后才会纳入送审。')
+      if (this.sections.some((section: DraftSection): boolean => section.editable)) {
+        Text('预览使用已确认的表单。AI 只改写补充正文，保存后纳入送审。')
           .fontSize(13).lineHeight(20).fontColor(MUTED)
       }
       if (this.notice !== '') Text(this.notice).fontSize(14).lineHeight(21).fontColor(MUTED)
