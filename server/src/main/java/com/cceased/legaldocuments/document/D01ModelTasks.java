@@ -135,6 +135,24 @@ final class D01ModelTasks {
             D01BusinessQueries.requireAllowed(authorization.authorize(connection, token, request.documentId(),
                     Operation.GENERATE, null));
             if (version.revision() != request.revision()) throw error(Code.REVISION_CONFLICT, "Revision conflict");
+            String extractInput = null;
+            if (request.kind() == Kind.EXTRACT) {
+                extractInput = version.factText();
+                if (!version.status().editable() || extractInput == null || extractInput.isBlank()) {
+                    throw error(Code.ILLEGAL_STATE, "A saved draft is required");
+                }
+                var cached = tasks.reusableExtraction(connection, version.versionId(), session.principal().userId(), extractInput);
+                if (cached != null) {
+                    var reused = new Task(UUID.randomUUID(), version.documentId(), version.versionId(),
+                            session.principal().userId(), session.sessionId(), null, null,
+                            Kind.EXTRACT, Status.QUEUED, request.revision(), extractInput, cached.model(),
+                            cached.deployment(), digest, null, false, null, null);
+                    var result = ((ObjectNode) cached.result()).deepCopy().put("sourceRevision", request.revision());
+                    tasks.insert(connection, reused, null, request.key());
+                    tasks.finish(connection, reused, Status.SUCCEEDED, null, result);
+                    return tasks.read(connection, reused.id(), false);
+                }
+            }
             if (model == null) throw error(Code.SERVICE_UNAVAILABLE, "Model is unavailable");
             var config = templates.find(connection, version.templateVersionId())
                     .orElseThrow(() -> error(Code.TEMPLATE_NOT_APPLICABLE, "Template not applicable"));
@@ -143,7 +161,6 @@ final class D01ModelTasks {
             }
             String type = config.documentType();
             if (!model.isEnabledFor(type)) throw error(Code.SERVICE_UNAVAILABLE, "Model is disabled for this type");
-            String extractInput = null;
             if (request.kind().usesSnapshot()) {
                 if (version.hasActiveGeneration()) throw error(Code.ACTIVE_TASK_EXISTS, "An active task exists");
                 if (version.status() != DocumentVersionStatus.CONFIRMED
@@ -165,11 +182,6 @@ final class D01ModelTasks {
                     if (previous.status() != Status.FAILED && previous.status() != Status.TIMED_OUT) {
                         throw error(Code.ILLEGAL_STATE, "Task cannot be retried");
                     }
-                }
-            } else {
-                extractInput = version.factText();
-                if (!version.status().editable() || extractInput == null || extractInput.isBlank()) {
-                    throw error(Code.ILLEGAL_STATE, "A saved draft is required");
                 }
             }
             Task created = new Task(UUID.randomUUID(), version.documentId(), version.versionId(),

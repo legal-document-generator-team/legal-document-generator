@@ -708,6 +708,18 @@ class DocumentCommandHttpTest {
                                 assertTrue(result.getInt(1) >= 7);
                             }
                         }
+                        revision = contractSave(client, versionUrl, owner,
+                                contractPatch(revision, contractElements(values)));
+                        var replayKey = UUID.randomUUID().toString();
+                        var request = new D01ModelTasks.Submission(D01ModelTaskStore.Kind.EXTRACT,
+                                document, version, revision, null, null, null, replayKey);
+                        var reused = tasks.submit(owner, request);
+                        assertEquals(D01ModelTaskStore.Status.SUCCEEDED, reused.status());
+                        assertEquals(revision, reused.result().path("sourceRevision").asLong());
+                        assertEquals(extracted, reused.result().path("elements"));
+                        assertEquals(reused.id(), tasks.submit(owner, request).id());
+                        tasks.runNext((extract, bound, input) -> org.junit.jupiter.api.Assertions.fail("Reused result must not invoke the model"),
+                                (phase, input) -> org.junit.jupiter.api.Assertions.fail("Reused result must not invoke the model"));
                         elements = JSON.createArrayNode();
                         for (var item : extracted) {
                             String code = item.path("code").asString();
@@ -859,7 +871,7 @@ class DocumentCommandHttpTest {
             String type, String choice, String selected, String cell, String detail, String fixedText,
             boolean longForm) throws Exception {
         TemplateConfiguration config;
-        String candidate = type + ("D09".equals(type) ? "-original-v4.json" : "-original-v3.json");
+        String candidate = type + ("D09".equals(type) ? "-original-v5.json" : "-original-v4.json");
         try (var resource = getClass().getResourceAsStream("/templates/" + candidate)) {
             config = new TemplateConfigLoader().load(resource);
         }
@@ -906,7 +918,8 @@ class DocumentCommandHttpTest {
                     values.put(field.key(), value);
                 });
                 values.put(cell, detail).put(choice, "无效选项");
-                if ("D09".equals(type)) values.put("tax7", "含税").put("tax8", "不含税");
+                if ("D09".equals(type)) values.put("tax7", "含税").put("tax8", "不含税")
+                        .put("p62x1", "分批交付").put("p62f1", "首批于12月16日交付100只，第二批于12月23日交付100只");
                 long revision = contractSave(client, versionUrl, owner, contractPatch(0, contractElements(values)));
                 assertContractIssue(client, versionUrl, owner, revision, choice);
                 String noteKey = config.layout().narrativeSection();
@@ -922,8 +935,10 @@ class DocumentCommandHttpTest {
                         app.getBean(JdbcReviewService.class), app.getBean(D01PublishedTemplate.class),
                         simulatedContractModel());
                 var preview = tasks.templatePreview(owner, document, version, revision, snapshot);
-                assertTrue(preview.sections().getFirst().text().contains(fixedText));
-                assertTrue(preview.sections().getFirst().text().contains(detail));
+                assertTrue(preview.sections().stream().noneMatch(section -> section.text().contains("（示范文本）")
+                        || section.text().contains(fixedText)));
+                assertTrue(preview.sections().stream().anyMatch(section -> section.text().contains(detail)));
+                assertTrue(preview.sections().stream().anyMatch(section -> section.text().contains(selected)));
                 assertEquals(note, preview.sections().getLast().text());
                 if (longForm) {
                     var aiPreview = contractPreview(tasks, owner, document, version, revision, snapshot);
@@ -935,7 +950,8 @@ class DocumentCommandHttpTest {
                     });
                     var result = tasks.read(owner, aiPreview);
                     assertEquals(D01ModelTaskStore.Status.SUCCEEDED, result.status());
-                    assertEquals(note, result.result().path("sections").get(1).path("text").asString());
+                    var sections = result.result().path("sections");
+                    assertEquals(note, sections.get(sections.size() - 1).path("text").asString());
                 }
 
                 var pending = contractReview(client, versionUrl, owner, revision, snapshot, reviewer);
@@ -960,8 +976,16 @@ class DocumentCommandHttpTest {
                 if ("D09".equals(type)) {
                     String xml = documentXml(exported.body());
                     assertFalse(xml.contains("<w:cantSplit"));
+                    var delivery = java.util.regex.Pattern.compile("<w:p(?: |>)((?:(?!<w:p(?: |>)|</w:p>).)*)</w:p>",
+                                    java.util.regex.Pattern.DOTALL)
+                            .matcher(xml).results().map(match -> match.group(1))
+                            .filter(text -> text.contains("交付批次") && text.contains("首批于12月16日"))
+                            .findFirst().orElseThrow();
+                    assertTrue(delivery.contains("<w:keepLines w:val=\"1\""));
                     assertTrue(xml.contains("w:char=\"0052\"")
                             && xml.contains("w:char=\"0051\""));
+                } else {
+                    assertFalse(paragraphs.contains("（示范文本）"));
                 }
                 assertExportAudit(database, exported, version);
                 Path evidence = Files.createDirectories(Path.of("target", "original-contract-evidence"));

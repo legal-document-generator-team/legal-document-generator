@@ -88,9 +88,7 @@ public final class DraftSections {
                     .map(TemplateConfiguration.CourtField::label).orElse("其他事项");
             sections.add(new Section(COURT_NOTE, noteLabel, note(template, values), true));
         } else if (Boolean.TRUE.equals(template.layout().originalContract())) {
-            var displayed = new LinkedHashMap<>(values);
-            if (editable != null) displayed.put(editable, JSON.getNodeFactory().stringNode(""));
-            sections.add(new Section("contractBody", template.layout().title(), contractBody(template, displayed), false));
+            sections.addAll(contractPreviewGroups(template, values, editable));
             if (editable != null) {
                 sections.add(new Section(editable, template.layout().headings().get(editable),
                         note(template, values), true));
@@ -102,6 +100,23 @@ public final class DraftSections {
             }
         }
         return new Preview(snapshotId, revision, List.copyOf(sections));
+    }
+
+    private static List<Section> contractPreviewGroups(TemplateConfiguration template, Map<String, JsonNode> values,
+                                                       String editable) {
+        var groups = new LinkedHashMap<String, List<String>>();
+        for (var field : template.fields()) {
+            if (Objects.equals(editable, field.key())) continue;
+            String value = values.getOrDefault(field.key(), JSON.getNodeFactory().missingNode()).asString("");
+            if (value.isBlank()) continue;
+            String group = field.group() == null || field.group().isBlank() ? "合同内容" : field.group();
+            String label = template.layout().headings().get(field.key());
+            groups.computeIfAbsent(group, ignored -> new ArrayList<>()).add(label + "：" + value);
+        }
+        var result = new ArrayList<Section>();
+        groups.forEach((group, lines) ->
+                result.add(new Section("contractGroup" + result.size(), group, String.join("\n", lines), false)));
+        return result;
     }
 
     static String contractBody(TemplateConfiguration template, Map<String, JsonNode> values) {

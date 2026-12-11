@@ -191,7 +191,7 @@ final class D01Derivations {
                     "NO_AGREED_RATE_OR_INTEREST_CLAIM", ids(rate, noInterest), false);
         }
         var principal = mapped.get(PRINCIPAL);
-        if (principal == null && noInterestClaim && spec != null && spec.template().versionNo() == 6
+        if (principal == null && noInterestClaim && spec != null && spec.template().versionNo() >= 6
                 && !MATURITY_UNCERTAIN.matcher(source).find() && !mappedPaths.contains(PRINCIPAL)
                 && enabled(PRINCIPAL, REMAINING_PRINCIPAL)) {
             var loan = mapped.get("facts.loan.agreedAmount");

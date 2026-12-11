@@ -45,6 +45,9 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 ### 公开原版 DOCX 候选
 
+- D01 v7 保留法院署名栏标题及独立日期行，签署人姓名后省去签署方式。使用 `scripts/prepare-d01-compact-template.py` 的 `--signature-name-only <法院原件.doc>` 生成候选，验收时设置 `D01_COURT_V7_CANDIDATE`。
+- 合同候选命令附加 `--polished-display` 生成 D09 v5 与 D10 v4。D09 将已填写的交付批次段落保留在同一页，D10 仅清除两处独立的「（示范文本）」字样。
+
 - D01 v6 在既有 v5 字段基础上恢复日期独立成行。用同一份归档 v2 配置和公开法院原件运行 `scripts/prepare-d01-compact-template.py`，选项为 `--narratives-with-signature-date-line <法院原件.doc>`。生成文件保存在受控模板目录。配置摘要需与 `d01-v5-field-spec.json` 中 v6 的登记绑定核对。将 `D01_COURT_V6_CANDIDATE` 指向候选目录可运行提取和签署回归。
 - D09 v4 沿用已核验的 WPS 原件和 Word 转换基准。使用下述合同候选命令并附加 `--preserve-d09-pagination` 可重建 D09 v4，D10 继续生成原版 v3。
 
