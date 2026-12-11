@@ -2,13 +2,13 @@
 
 状态：评审草稿。需求、验收、关联 PBI 和场景来自现有规划、检查口径整理及用户单独批准的 D-17 补充；**所有场景尚未执行，无实际结果、缺陷结论或通过证据**。PBI 仅为文档中的拟关联编号，未验证平台实体存在。
 
-来源：SRC-01 §2.1 表 4、§3.5 表 16、§3.6 表 17–29、§3.7 表 30；SRC-02 §2.10。来源文件和读取状态见 [资料索引](source-inventory.md)。阶段 8 的本地计划任务见[任务清单](../05-planning/tasks.md)及[验收标准](../06-quality/acceptance-criteria.md)，其中用户已确认 12 类型目标，其他需求与结果仍按各自状态跟踪。
+来源：SRC-01 §2.1 表 4、§3.5 表 16、§3.6 表 17–29、§3.7 表 30；SRC-02 §2.10。来源文件和读取状态见 [资料索引](source-inventory.md)。阶段 8 的本地计划任务见[任务清单](../05-planning/tasks.md)及[验收标准](../06-quality/acceptance-criteria.md)，按三个模块的实际证据登记结论。
 
 ## V3 项目验收映射
 
 按 D-36、D-38，本表适用于 D01、D09、D10 的项目与课程首期。首期基础场景为三类各 N/M/C/F/R/P/E 共 21 项。表内公共、增量及课程专项分别留实际结果。
 
-D-36 首期类型为 D01、D09、D10。以下编号用于 V3 项目追踪，原 SPEC、AC 及 84 项场景编号继续使用。验收填入环境、构建或运行提交、文书与模板版本、可查证结果及未执行原因。
+D-36 首期类型为 D01、D09、D10。以下编号用于 V3 项目追踪，保留原 SPEC、AC 和这三个模块的场景编号。验收填入环境、构建或运行提交、文书与模板版本、可查证结果及未执行原因。
 
 | V3 编号 | 现有规格或质量项 | 对应用例与证据 |
 |---|---|---|
@@ -24,23 +24,23 @@ D-36 首期类型为 D01、D09、D10。以下编号用于 V3 项目追踪，原 
 | V3-AC10 DOCX | SPEC-09 / AC09 | E、WPS 打开并逐栏目核对 |
 | V3-AC11 异常与降级 | SPEC-04/05 / AC04/05 | F、空值、截断、超时、预算、网络及过期结果 |
 | V3-AC12 真机运行 | T08/T10/T34 | 签名 HAP、MatePad、每类三条路径 |
-| V3-AC13 安全与审计 | SPEC-01/10 / AC01/10 | T-CR-03/08/09、撤权越权、日志及扫描 |
+| V3-AC13 安全与审计 | SPEC-01/10 / AC01/10 | T-CR-03/09、撤权越权、日志及扫描 |
 | V3-AC14 正式部署 | T05/T07/T20 | Mmz HTTPS、MySQL、受控发布、备份及回退 |
 
 ## 1. 需求到验收和功能规格
 
 | 需求 | 原 AC | 功能规格 | 拟关联 PBI | 计划场景（均未执行） |
 |---|---|---|---|---|
-| FR01 | AC01 | [SPEC-01 认证与授权](../02-specs/feature-specs/SPEC-01-auth.md) | P12 | D01-P … D12-P；S10；T-FR01-01 |
-| FR02 | AC02 | [SPEC-02 文书录入与保存](../02-specs/feature-specs/SPEC-02-draft.md) | P01、P02 | D01-N … D12-N；S01–S04、S11 |
-| FR03 | AC03 | [SPEC-03 要素提取与确认](../02-specs/feature-specs/SPEC-03-elements.md) | P03 | D01-N/M/C … D12-N/M/C；S05；T-FR03-01 |
-| FR04 | AC04 | [SPEC-04 必填缺项和冲突](../02-specs/feature-specs/SPEC-04-validation.md) | P05 | D01-M/C … D12-M/C；S05 |
-| FR05 | AC05 | [SPEC-05 生成任务与恢复](../02-specs/feature-specs/SPEC-05-generation-task.md) | P04、P06 | D01-N/F … D12-N/F；S06、S07 |
-| FR06 | AC06 | [SPEC-06 生成与待审核版本](../02-specs/feature-specs/SPEC-06-generated-draft.md) | P04、P07 | D01-N … D12-N；S08；T-FR06-01 |
-| FR07 | AC07 | [SPEC-07 审核通过或退回](../02-specs/feature-specs/SPEC-07-review.md) | P07 | D01-N/R/E … D12-N/R/E；S09、S11；T-FR07-01 |
-| FR08 | AC08 | [SPEC-08 修订与历史](../02-specs/feature-specs/SPEC-08-version-history.md) | P08、P09 | D01-R/E … D12-R/E；S04、S08–S10 |
-| FR09 | AC09 | [SPEC-09 授权导出](../../specs/001-authorized-export/spec.md) | P10、P11 | D01-N/E … D12-N/E；S09、S10 |
-| FR10 | AC10 | [SPEC-10 账户、模板与审计](../02-specs/feature-specs/SPEC-10-administration.md) | P12、P13、P14 | D01-P … D12-P；S08；T-FR10-01、T-FR10-02 |
+| FR01 | AC01 | [SPEC-01 认证与授权](../02-specs/feature-specs/SPEC-01-auth.md) | P12 | D01-P、D09-P、D10-P；S10；T-FR01-01 |
+| FR02 | AC02 | [SPEC-02 文书录入与保存](../02-specs/feature-specs/SPEC-02-draft.md) | P01、P02 | D01-N、D09-N、D10-N；S01–S04、S11 |
+| FR03 | AC03 | [SPEC-03 要素提取与确认](../02-specs/feature-specs/SPEC-03-elements.md) | P03 | D01-N/M/C、D09-N/M/C、D10-N/M/C；S05；T-FR03-01 |
+| FR04 | AC04 | [SPEC-04 必填缺项和冲突](../02-specs/feature-specs/SPEC-04-validation.md) | P05 | D01-M/C、D09-M/C、D10-M/C；S05 |
+| FR05 | AC05 | [SPEC-05 生成任务与恢复](../02-specs/feature-specs/SPEC-05-generation-task.md) | P04、P06 | D01-N/F、D09-N/F、D10-N/F；S06、S07 |
+| FR06 | AC06 | [SPEC-06 生成与待审核版本](../02-specs/feature-specs/SPEC-06-generated-draft.md) | P04、P07 | D01-N、D09-N、D10-N；S08；T-FR06-01 |
+| FR07 | AC07 | [SPEC-07 审核通过或退回](../02-specs/feature-specs/SPEC-07-review.md) | P07 | D01-N/R/E、D09-N/R/E、D10-N/R/E；S09、S11；T-FR07-01 |
+| FR08 | AC08 | [SPEC-08 修订与历史](../02-specs/feature-specs/SPEC-08-version-history.md) | P08、P09 | D01-R/E、D09-R/E、D10-R/E；S04、S08–S10 |
+| FR09 | AC09 | [SPEC-09 授权导出](../../specs/001-authorized-export/spec.md) | P10、P11 | D01-N/E、D09-N/E、D10-N/E；S09、S10 |
+| FR10 | AC10 | [SPEC-10 账户、模板与审计](../02-specs/feature-specs/SPEC-10-administration.md) | P12、P13、P14 | D01-P、D09-P、D10-P；S08；T-FR10-01、T-FR10-02 |
 
 AC01–AC10 是 SRC-01 表 4 中的原有验收编号；各 Spec 用 Given / When / Then 进一步表述对应 AC。D-17 是用户批准的单独补充，不冒充原资料；其他未批准细化不自行改变原需求。
 
@@ -58,24 +58,15 @@ AC01–AC10 是 SRC-01 表 4 中的原有验收编号；各 Spec 用 Given / Whe
 | P | 无权访问或操作受到阻止 | AC01、AC10 |
 | E | 按指定版本核查授权与审核通过记录 | AC07、AC08、AC09 |
 
-### 84 个场景的实例索引
+### 21 项场景的实例索引
 
 下表每个单元格是独立计划场景 ID；列与上表 AC 映射相同。不同文书的输入、缺项和冲突以 SRC-01 表 6 及相应文书的场景表为起点，均需模板专业核验。
 
 | 文书 | N | M | C | F | R | P | E |
 |---|---|---|---|---|---|---|---|
 | D01 | D01-N | D01-M | D01-C | D01-F | D01-R | D01-P | D01-E |
-| D02 | D02-N | D02-M | D02-C | D02-F | D02-R | D02-P | D02-E |
-| D03 | D03-N | D03-M | D03-C | D03-F | D03-R | D03-P | D03-E |
-| D04 | D04-N | D04-M | D04-C | D04-F | D04-R | D04-P | D04-E |
-| D05 | D05-N | D05-M | D05-C | D05-F | D05-R | D05-P | D05-E |
-| D06 | D06-N | D06-M | D06-C | D06-F | D06-R | D06-P | D06-E |
-| D07 | D07-N | D07-M | D07-C | D07-F | D07-R | D07-P | D07-E |
-| D08 | D08-N | D08-M | D08-C | D08-F | D08-R | D08-P | D08-E |
 | D09 | D09-N | D09-M | D09-C | D09-F | D09-R | D09-P | D09-E |
 | D10 | D10-N | D10-M | D10-C | D10-F | D10-R | D10-P | D10-E |
-| D11 | D11-N | D11-M | D11-C | D11-F | D11-R | D11-P | D11-E |
-| D12 | D12-N | D12-M | D12-C | D12-F | D12-R | D12-P | D12-E |
 
 ## 3. 专项场景与 AC 关联
 
@@ -109,12 +100,7 @@ D01 的 S01 随编辑触发自动保存；其他类型保存触发方式按 Q-12
 | T-CR-02 | SPEC-07/08 / AC07/08；D-17 | 有文书查看权者读取同一版本的审核意见、模板和关联模型任务非密钥配置；缺少记录时如实为空。 |
 | T-CR-03 | SPEC-01/08 / AC01/08；D-17 | 撤权、无查看权及跨文书版本访问追踪均安全拒绝，不泄露正文、秘密或其他文书信息。 |
 | T-CR-04 | SPEC-01/07 / AC01/07；D-17、D-23 | 候选查询限当前获准生成 / 送审者或该文书授权管理者，仅返回该文书有效且具备审核资格者的 ID 和显示名。提交时重新核验资格。 |
-| T-CR-05 | SPEC-07/08/10 / AC07/08/10；D-17 | 授权管理者通过 T-CR-10 所列受限查询取得必要标识和修订号后改派开放任务，包括仅有文书管理权且无正文查看权的情形；任务和正文不变、修订号递增，旧审核人不能决定，操作不自动授予正文或审计权。 |
-| T-CR-06 | SPEC-01/07 / AC01/07；D-17 | 无管理权、目标审核人不合格、任务已决定、原因缺失及旧修订号的改派请求不得成功。 |
-| T-CR-07 | SPEC-07/08 / AC07/08；D-17 | 在真实独立 MySQL 上以相同修订号并发改派 / 决定及两次改派，检查最多一个成功且状态、决定和正文一致。 |
-| T-CR-08 | SPEC-07/08/10 / AC07/08/10；D-17 | 改派审计记录原 / 新审核人、操作者、时间、原因；审计访问受限，不含秘密或完整正文，历史任务信息不覆盖。 |
 | T-CR-09 | SPEC-01/02/07/09/10 / AC01/02/07/09/10；D-22 | 以获准创建的账户新建文书，确认首稿及四项授权同事务生效，模拟写入失败后无残留。验证查看、编辑、生成的权限判定、未通过版本拒绝导出、获权通过版本可导出、撤权后受限、其他文书不受影响、授权管理权需另授。分别缺少审核角色、文书所需权限、本人任务分配时拒绝审核。 |
-| T-CR-10 | SPEC-07/10 / AC07/10；D-23 | 仅有文书授权管理权者取得该文书最小候选和开放待审任务信息，空列表与分页符合契约；核对字段精确范围，已决定任务不出现。验证无管理权的文书、跨文书游标、停用账号，以及撤权后携原游标继续翻页的请求均被安全拒绝。经查询可按当前修订号改派，状态或修订号变化时按既有规则拒绝；正文及独立审计继续单独判权。 |
 | T-FR10-01 | AC10 | 授权管理员维护账户与文书授权、发布模板新版本；检查管理范围、版本保留和关键操作记录。 |
 | T-FR10-02 | AC10 | 管理员缺少某文书查看权、另一用户缺少审计访问权；分别请求正文和审计，检查被拒且审计不含密码或完整正文。 |
 
@@ -126,7 +112,7 @@ D01 的 S01 随编辑触发自动保存；其他类型保存触发方式按 Q-12
 |---|---|---|
 | T-NFR-01 | NFR-01 | 在统一计数口径后分别输入上限及超限样本；核对 8,000 的边界处理和提示。 |
 | T-NFR-02 | NFR-02 | 固定输入模拟达到约定超时及迟到结果，核对保留输入、终态和新任务重试。 |
-| T-NFR-03 | NFR-03 | 十二类各 5 例、60 例人工标注；按确认的字段匹配规则计算精确率、召回率并检查来源；两者目标各不低于 90%。零分母处理待定。 |
+| T-NFR-03 | NFR-03 | 三类各 5 例、60 例人工标注；按确认的字段匹配规则计算精确率、召回率并检查来源；两者目标各不低于 90%。零分母处理待定。 |
 | T-NFR-04 | NFR-04 | 固定环境、模板和模型配置请求 60 次，记录每次结果；成功数除以全部 60 次，目标至少 95%。 |
 | T-NFR-05 | NFR-05 | 并发不超过 5，记录成功请求从客户端提交至可审核初稿展示的耗时；按升序取第 ceil(0.95×成功数) 项，目标不超过 60 秒。 |
 | T-NFR-06 | NFR-06 | 逐字段比较 60 份可审核初稿与输入的主体、日期、金额、请求；性能样本不足可补采，不改变 T-NFR-04 的分母。 |
@@ -139,16 +125,16 @@ D01 的 S01 随编辑触发自动保存；其他类型保存触发方式按 Q-12
 
 | 需求与规格 | 设计模块 | 主要实体 / 接口方向 | 计划检查 |
 |---|---|---|---|
-| FR01 / SPEC-01 / AC01 | M-01、M-02 | `USER_ACCOUNT`、`LOGIN_SESSION`、`DOCUMENT_GRANT`；会话、无正文注销与受保护文书接口。 | D01-P…D12-P、S10、T-FR01-01、T-CR-01/03/04/06 |
-| FR02 / SPEC-02 / AC02 | M-01、M-03、M-04 | `DOCUMENT`、`DOCUMENT_VERSION`、`TEMPLATE_VERSION`；创建文书、草稿保存、修订号冲突。 | D01-N…D12-N、S01–S04、S11 |
-| FR03 / SPEC-03 / AC03 | M-01、M-03、M-04、M-05 | 提取 `AI_TASK`、候选来源、`CONFIRMED_SNAPSHOT`；提取、保存与确认接口。 | D01-N/M/C…D12-N/M/C、S05、T-FR03-01 |
-| FR04 / SPEC-04 / AC04 | M-03、M-04 | 模板版本字段与规则、确认快照；检查及确认接口。 | D01-M/C…D12-M/C、S05 |
-| FR05 / SPEC-05 / AC05 | M-03、M-05 | 生成 `AI_TASK`、快照、活动任务指针；生成、状态和新任务重试接口。 | D01-N/F…D12-N/F、S06、S07 |
-| FR06 / SPEC-06 / AC06 | M-03、M-04、M-05、M-06 | `DOCUMENT_VERSION`、`CONFIRMED_SNAPSHOT`、`AI_TASK`、`REVIEW_TASK`；结果检查和绑定审核。 | D01-N…D12-N、S08、T-FR06-01 |
-| FR07 / SPEC-07 / AC07 | M-02、M-03、M-06、M-08 | `REVIEW_TASK`、`REVIEW_DECISION`、`AUDIT_EVENT`；合格候选、待办、决定和同任务改派接口。 | D01-N/R/E…D12-N/R/E、S09、S11、T-FR07-01、T-CR-02/04–08 |
-| FR08 / SPEC-08 / AC08 | M-03、M-04、M-06 | `DOCUMENT_VERSION` 父版本、确认快照、审核及模板版本；历史追踪、派生与人工直送审接口。 | D01-R/E…D12-R/E、S04、S08–S10、T-CR-02/03/05/07/08 |
-| FR09 / SPEC-09 / AC09 | M-02、M-06、M-07 | 已通过版本、审核结论、`EXPORT_EVENT`；指定版本 DOCX 接口。 | D01-N/E…D12-N/E、S09、S10 |
-| FR10 / SPEC-10 / AC10 | M-02、M-04、M-08 | 账户角色、文书授权、模板版本、`AUDIT_EVENT`；管理与改派审计接口。 | D01-P…D12-P、S08、T-FR10-01/02、T-CR-05/08 |
+| FR01 / SPEC-01 / AC01 | M-01、M-02 | `USER_ACCOUNT`、`LOGIN_SESSION`、`DOCUMENT_GRANT`；会话、无正文注销与受保护文书接口。 | D01-P、D09-P、D10-P、S10、T-FR01-01、T-CR-01/03/04 |
+| FR02 / SPEC-02 / AC02 | M-01、M-03、M-04 | `DOCUMENT`、`DOCUMENT_VERSION`、`TEMPLATE_VERSION`；创建文书、草稿保存、修订号冲突。 | D01-N、D09-N、D10-N、S01–S04、S11 |
+| FR03 / SPEC-03 / AC03 | M-01、M-03、M-04、M-05 | 提取 `AI_TASK`、候选来源、`CONFIRMED_SNAPSHOT`；提取、保存与确认接口。 | D01-N/M/C、D09-N/M/C、D10-N/M/C、S05、T-FR03-01 |
+| FR04 / SPEC-04 / AC04 | M-03、M-04 | 模板版本字段与规则、确认快照；检查及确认接口。 | D01-M/C、D09-M/C、D10-M/C、S05 |
+| FR05 / SPEC-05 / AC05 | M-03、M-05 | 生成 `AI_TASK`、快照、活动任务指针；生成、状态和新任务重试接口。 | D01-N/F、D09-N/F、D10-N/F、S06、S07 |
+| FR06 / SPEC-06 / AC06 | M-03、M-04、M-05、M-06 | `DOCUMENT_VERSION`、`CONFIRMED_SNAPSHOT`、`AI_TASK`、`REVIEW_TASK`；结果检查和绑定审核。 | D01-N、D09-N、D10-N、S08、T-FR06-01 |
+| FR07 / SPEC-07 / AC07 | M-02、M-03、M-06、M-08 | `REVIEW_TASK`、`REVIEW_DECISION`、`AUDIT_EVENT`；合格候选、待办及指定审核人的决定。 | D01-N/R/E、D09-N/R/E、D10-N/R/E、S09、S11、T-FR07-01、T-CR-02/04 |
+| FR08 / SPEC-08 / AC08 | M-03、M-04、M-06 | `DOCUMENT_VERSION` 父版本、确认快照、审核及模板版本；历史追踪、派生与人工直送审接口。 | D01-R/E、D09-R/E、D10-R/E、S04、S08–S10、T-CR-02/03 |
+| FR09 / SPEC-09 / AC09 | M-02、M-06、M-07 | 已通过版本、审核结论、`EXPORT_EVENT`；指定版本 DOCX 接口。 | D01-N/E、D09-N/E、D10-N/E、S09、S10 |
+| FR10 / SPEC-10 / AC10 | M-02、M-04、M-08 | 账户角色、文书授权、模板版本、`AUDIT_EVENT`；授权管理及受控审计。 | D01-P、D09-P、D10-P、S08、T-FR10-01/02、T-CR-09 |
 
 非功能要求和设计验证方法见[总体设计第 6–7 节](../03-architecture/high-level-design.md)、[阶段 6 测试计划](../06-quality/test-plan.md)及本文件第 5 节；相关数值待评审，所有检查待执行。
 
