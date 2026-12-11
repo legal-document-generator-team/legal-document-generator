@@ -708,6 +708,18 @@ class DocumentCommandHttpTest {
                                 assertTrue(result.getInt(1) >= 7);
                             }
                         }
+                        revision = contractSave(client, versionUrl, owner,
+                                contractPatch(revision, contractElements(values)));
+                        var replayKey = UUID.randomUUID().toString();
+                        var request = new D01ModelTasks.Submission(D01ModelTaskStore.Kind.EXTRACT,
+                                document, version, revision, null, null, null, replayKey);
+                        var reused = tasks.submit(owner, request);
+                        assertEquals(D01ModelTaskStore.Status.SUCCEEDED, reused.status());
+                        assertEquals(revision, reused.result().path("sourceRevision").asLong());
+                        assertEquals(extracted, reused.result().path("elements"));
+                        assertEquals(reused.id(), tasks.submit(owner, request).id());
+                        tasks.runNext((extract, bound, input) -> org.junit.jupiter.api.Assertions.fail("Reused result must not invoke the model"),
+                                (phase, input) -> org.junit.jupiter.api.Assertions.fail("Reused result must not invoke the model"));
                         elements = JSON.createArrayNode();
                         for (var item : extracted) {
                             String code = item.path("code").asString();

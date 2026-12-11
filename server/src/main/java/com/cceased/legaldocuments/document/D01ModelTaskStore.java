@@ -59,6 +59,25 @@ final class D01ModelTaskStore {
         }
     }
 
+    Task reusableExtraction(Connection connection, UUID versionId, UUID actorId, String input) throws SQLException {
+        try (var query = bind(connection, SELECT + """
+                WHERE a.version_id=? AND a.requester_id=? AND a.kind='EXTRACT' AND a.status='SUCCEEDED'
+                    AND a.input_text=? AND a.result_json IS NOT NULL
+                ORDER BY a.finished_at DESC,a.id DESC
+                """, versionId, actorId, input); var rows = query.executeQuery()) {
+            while (rows.next()) {
+                // SQL collation may consider distinct source strings equal. Offsets require exact text.
+                if (!input.equals(rows.getString("input_text"))) continue;
+                var task = task(rows);
+                if (task.result().isObject() && task.result().path("complete").asBoolean(false)
+                        && task.result().path("elements").isArray() && task.result().path("sourceFacts").isArray()) {
+                    return task;
+                }
+            }
+            return null;
+        }
+    }
+
     void insert(Connection connection, Task task, UUID previous, String key) throws SQLException {
         change(connection, """
                 INSERT INTO AI_TASK(id,version_id,requester_id,session_id,reviewer_id,snapshot_id,previous_task_id,
@@ -133,15 +152,19 @@ final class D01ModelTaskStore {
     private static Task one(Connection connection, String sql, Object... parameters) throws SQLException {
         try (var query = bind(connection, sql, parameters); var row = query.executeQuery()) {
             if (!row.next()) return null;
-            String result = row.getString("result_json");
-            return new Task(id(row, "id"), id(row, "document_id"), id(row, "version_id"),
+            return task(row);
+        }
+    }
+
+    private static Task task(ResultSet row) throws SQLException {
+        String result = row.getString("result_json");
+        return new Task(id(row, "id"), id(row, "document_id"), id(row, "version_id"),
                     id(row, "requester_id"), id(row, "session_id"), id(row, "reviewer_id"),
                     id(row, "snapshot_id"), Kind.valueOf(row.getString("kind")),
                     Status.valueOf(row.getString("status")), row.getLong("source_revision"),
                     row.getString("input_text"), row.getString("model_id"), row.getString("deployment_id"),
                     row.getString("request_digest"), id(row, "attempt_token"), row.getBoolean("expired"),
-                    row.getString("failure_code"), result == null ? null : JSON.readTree(result));
-        }
+                row.getString("failure_code"), result == null ? null : JSON.readTree(result));
     }
 
     static void change(Connection connection, String sql, Object... parameters) throws SQLException {
