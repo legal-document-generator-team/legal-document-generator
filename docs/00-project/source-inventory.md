@@ -11,6 +11,7 @@
 | 资料 | GitHub 位置与用途 |
 |---|---|
 | 三份 Word 报告 | [立项报告](source-materials/立项报告.docx)、[需求分析与设计说明书](source-materials/需求分析与设计说明书.docx)、[竞品分析报告](source-materials/竞品分析报告.docx)。Word 原位更新，保留原封面、目录与表格。表中的原件尺寸和早期核查结果用于追踪历史来源。 |
+| 报告配图 | [16 张 PNG 项目图](source-materials/图表)，按竞品分析、立项、需求设计分目录。包括三级 DFD、E-R、状态、架构、业务泳道、模块和项目里程碑。 |
 | Wiki 和附件 | [Wiki 目录](source-materials/Wiki/README.md)，包括 7 个 Markdown 页面及 7 张项目图。 |
 | 可编辑图源 | [21 份 Visio 图源](source-materials/Visio图源文件)，包括 [Chen 与 Gane–Sarson 版本](source-materials/Visio图源文件/Chen与Gane-Sarson图)。下方清单可直接打开单个文件。 |
 | 团队协作与开发环境指南 | 将 2026-11-19 指南中仍可复用的鸿蒙工具版本检查与环境回报模板补入[现行开发环境指南](../07-environment/setup-guide.md#10-成员首次依赖准备与独立复核)。职责以[成员职责](../04-collaboration/team-roles.md)为准。 |
