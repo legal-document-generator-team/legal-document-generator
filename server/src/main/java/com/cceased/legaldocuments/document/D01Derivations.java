@@ -45,6 +45,9 @@ final class D01Derivations {
     private static final Pattern SAME_DAY_PAYMENT = Pattern.compile(
             "(?<=^|[。；;！？\\n])" + PAYMENT_TEXT + "{0,45}(?<value>借款当[日天])" + PAYMENT_TEXT
             + "{0,28}(?:支付|提供|转账|放款)" + PAYMENT_TEXT + "{0,45}(?=[。；;！？\\n]|$)");
+    private static final Pattern BALANCE_REQUEST = Pattern.compile(
+            "(?:要求|请求)[^。；;！？]{0,15}(?:归还|偿还)(?:借款)?(?:剩余|尚欠)本金");
+    private static final String REMAINING_PRINCIPAL = "LOAN_LESS_PAID_PRINCIPAL";
     private static final Pattern BALANCE = Pattern.compile("(?:尚欠|未还|剩余)(?:借款)?本金" + SPACE
             + "(?<value>(?:人民币" + SPACE + ")?" + DAY + "+(?:[,，.．]" + DAY + "+)*"
             + SPACE + "[万元亿]*)(?=[^0-9０-９,，.．]|$)");
@@ -182,12 +185,30 @@ final class D01Derivations {
         var claimedInterest = mapped.get("claims.interest.amount");
         boolean noInterestClaim = noInterest != null
                 && (claimedInterest == null || claimedInterest.value().decimalValue().signum() == 0);
-        if (noInterestClaim && rate != null && "无约定利率".equals(rate.text())
+        if ((spec == null || spec.template().versionNo() < 6) && noInterestClaim && rate != null && "无约定利率".equals(rate.text())
                 && !supportingFacts(rate.ids(), "未约定利息", "未约定利率", "无约定利息", "无约定利率").isEmpty()) {
             addMissing("facts.repayment.interestPaid", JSON.getNodeFactory().numberNode(BigDecimal.ZERO),
                     "NO_AGREED_RATE_OR_INTEREST_CLAIM", ids(rate, noInterest), false);
         }
         var principal = mapped.get(PRINCIPAL);
+        if (principal == null && noInterestClaim && spec != null && spec.template().versionNo() == 6
+                && !MATURITY_UNCERTAIN.matcher(source).find() && !mappedPaths.contains(PRINCIPAL)
+                && enabled(PRINCIPAL, REMAINING_PRINCIPAL)) {
+            var loan = mapped.get("facts.loan.agreedAmount");
+            var paid = mapped.get("facts.repayment.principalPaid");
+            var requests = facts.values().stream().filter(fact -> fact.evidence().stream()
+                    .anyMatch(ref -> BALANCE_REQUEST.matcher(ref.quote()).find()))
+                    .map(CaseFactExtraction.Fact::id).toList();
+            if (loan != null && paid != null && !requests.isEmpty()) {
+                var amount = loan.value().decimalValue().subtract(paid.value().decimalValue());
+                if (paid.value().decimalValue().signum() > 0 && amount.signum() > 0) {
+                    var evidence = new ArrayList<>(ids(loan, paid));
+                    evidence.addAll(requests);
+                    principal = new Answer(JSON.getNodeFactory().numberNode(amount), evidence.stream().distinct().toList());
+                    add(PRINCIPAL, principal.value(), REMAINING_PRINCIPAL, principal.ids(), null, true);
+                }
+            }
+        }
         if (principal == null || (!noInterestClaim
                 && (interest == null || !"是".equals(interest.text()) || claimedInterest == null))) return;
         BigDecimal total = principal.value().decimalValue();

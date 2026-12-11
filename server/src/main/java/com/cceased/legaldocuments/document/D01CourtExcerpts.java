@@ -47,6 +47,7 @@ final class D01CourtExcerpts {
                 var parts = item.path("parts").valueStream()
                         .map(value -> locate(quotes, evidence, value.asString(""), input)).toList();
                 if (parts.isEmpty() || parts.contains(null)) continue;
+                if (D01CourtContent.FACTS_STATEMENT.equals(path)) located = parts.getFirst();
                 suggested = parts.stream().map(CaseFactExtraction.Reference::quote).distinct()
                         .collect(Collectors.joining("\n"));
             } else {

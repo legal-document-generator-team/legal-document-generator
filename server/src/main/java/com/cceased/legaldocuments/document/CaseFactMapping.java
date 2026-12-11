@@ -41,7 +41,7 @@ final class CaseFactMapping {
         locator = new QuoteLocator(source);
         courtFields = template.layout().courtForm() == null ? Map.of() : D01Derivations.fields(template);
         parties = courtFields.isEmpty() ? List.of() : CourtPartyEvidence.find(source);
-        spec = courtFields.isEmpty() || (template.versionNo() != 3 && template.versionNo() != 5)
+        spec = courtFields.isEmpty() || !Set.of(3, 5, 6).contains(template.versionNo())
                 ? null : loadSpec(template);
         for (var field : courtFields.values()) {
             var item = catalog.addObject().put("path", field.path()).put("label", field.label())
@@ -364,6 +364,10 @@ final class CaseFactMapping {
             if (choices.size() == 1) available.put(path, choices.keySet().iterator().next());
         });
         candidates.forEach((path, choices) -> {
+            if (D01CourtContent.FACTS_STATEMENT.equals(path) && choices.size() > 1) {
+                accepted.add(mergeNarrative(path, choices));
+                return;
+            }
             if (!applies(path, available, new LinkedHashSet<>())) return;
             if (choices.size() == 1) {
                 accepted.add(choices.values().iterator().next());
@@ -400,6 +404,45 @@ final class CaseFactMapping {
         }
         result.set("unmappedFactIds", JSON.valueToTree(orderedFacts.stream().map(CaseFactExtraction.Fact::id)
                 .filter(id -> !used.contains(id)).toList()));
+    }
+
+    private ObjectNode mergeNarrative(String path, Map<JsonNode, ObjectNode> choices) {
+        var ids = new LinkedHashSet<String>();
+        var parts = new java.util.TreeMap<Integer, QuoteLocator.Hit>();
+        for (var item : choices.values()) {
+            var witnesses = new ArrayList<CaseFactExtraction.Reference>();
+            item.path("factIds").forEach(id -> {
+                ids.add(id.asString());
+                witnesses.addAll(facts.get(id.asString()).evidence());
+            });
+            for (String part : item.path("suggestedValue").asString(item.path("value").asString()).split("\n")) {
+                var hits = locator.findWithin(part, hit -> covers(hit, witnesses));
+                if (hits.size() == 1) {
+                    var hit = hits.getFirst();
+                    parts.merge(hit.start(), hit, (a, b) -> a.end() >= b.end() ? a : b);
+                }
+            }
+        }
+        if (parts.isEmpty()) return choices.values().iterator().next();
+        var excerpts = new ArrayList<String>();
+        int start = -1, end = -1;
+        for (var hit : parts.values()) {
+            if (hit.start() > end && start >= 0) {
+                excerpts.add(source.substring(start, end));
+                start = -1;
+            }
+            if (start < 0) start = hit.start();
+            end = Math.max(end, hit.end());
+        }
+        excerpts.add(source.substring(start, end));
+        var first = parts.firstEntry().getValue();
+        var candidate = JSON.createObjectNode().put("code", path)
+                .put("value", source.substring(first.start(), first.end()))
+                .put("suggestedValue", String.join("\n", excerpts));
+        candidate.set("factIds", JSON.valueToTree(ids));
+        candidate.putObject("source").put("kind", "INPUT")
+                .put("startUtf16", first.start()).put("endUtf16", first.end());
+        return candidate;
     }
 
     private boolean applies(String path, Map<String, JsonNode> available, Set<String> visited) {

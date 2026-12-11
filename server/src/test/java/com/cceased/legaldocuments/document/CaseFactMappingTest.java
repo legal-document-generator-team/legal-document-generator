@@ -20,6 +20,79 @@ import static org.junit.jupiter.api.Assertions.*;
 class CaseFactMappingTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "D01_COURT_V6_CANDIDATE", matches = ".+")
+    void courtAiExtractsFactsAndSuggestsOnlyTheRemainingPrincipal() throws Exception {
+        var folder = java.nio.file.Path.of(System.getenv("D01_COURT_V6_CANDIDATE"));
+        TemplateConfiguration config;
+        try (var input = java.nio.file.Files.newInputStream(folder.resolve("D01-private-loan-candidate.json"))) {
+            config = new TemplateConfigLoader().load(input);
+        }
+        String source = "林澄于 2026 年 3 月 10 日向周宁出借人民币 50,000 元，当天通过银行转账交付。"
+                + "双方签了借条，约定 2026 年 9 月 10 日一次性归还，未约定利息。"
+                + "周宁于 2026 年 9 月 5 日归还本金 10,000 元，剩余一直未还。"
+                + "林澄于 2026 年 9 月 15 日通过微信催款。林澄现只要求周宁归还剩余本金，不主张利息。";
+        var result = extracted(source, config, true);
+        assertTrue(result.path("complete").asBoolean(), result::toPrettyString);
+        assertEquals("林澄", value(result, "courtPrefillElements", "parties.plaintiff.0.name"), result::toPrettyString);
+        assertEquals("周宁", value(result, "courtPrefillElements", "parties.defendant.0.name"));
+        assertEquals("", value(result, "courtPrefillElements", "parties.plaintiff.0.domicile"));
+        assertEquals("50000", value(result, "courtPrefillElements", "facts.loan.agreedAmount"));
+        assertEquals("10000", value(result, "courtPrefillElements", "facts.repayment.principalPaid"));
+        assertEquals("40000", value(result, "derivedElements", "claims.principal.amount"));
+        assertEquals("无约定利率", value(result, "courtPrefillElements", "facts.interest.hasAgreedRate"));
+        assertEquals("否", value(result, "courtPrefillElements", "claims.interest.requested"));
+        assertEquals("", value(result, "derivedElements", "facts.repayment.interestPaid"));
+        assertEquals("", value(result, "courtPrefillElements", "claims.interest.amount"));
+        assertTrue(value(result, "courtPrefillElements", "facts.statement").contains("通过微信催款"));
+        assertTrue(value(result, "courtPrefillElements", "facts.statement").contains("50,000 元"));
+        assertEquals("", value(result, "courtPrefillElements", "facts.evidenceList"));
+    }
+
+    private static JsonNode extracted(String source, TemplateConfiguration config, boolean court) {
+        return CaseFactExtraction.run(source, 0, config, (phase, input, checkpoint) -> {
+            var response = JSON.createObjectNode();
+            switch (phase) {
+                case EXTRACT -> {
+                    var facts = response.putArray("facts");
+                    input.path("segments").forEach(segment -> {
+                        String id = segment.path("id").asString();
+                        if (input.path("targetSegmentIds").valueStream().anyMatch(target -> id.equals(target.asString()))) {
+                            fact(facts, "原文事实", id, segment.path("text").asString());
+                        }
+                    });
+                }
+                case AUDIT -> {
+                    response.putArray("facts");
+                    var coverage = response.putArray("coverage");
+                    input.path("targetSegmentIds").forEach(id ->
+                            coverage.addObject().put("segmentId", id.asString()).put("status", "FACTS"));
+                }
+                case MAP -> {
+                    var mappings = response.putArray("mappings");
+                    if (court) {
+                        assertTrue(input.path("fields").valueStream().anyMatch(field ->
+                                "facts.statement".equals(field.path("path").asString())));
+                        for (var item : input.path("facts")) {
+                            var quote = item.path("evidence").get(0).path("quote").asString();
+                            if (!quote.contains("现只要求")) {
+                                var mapping = mappings.addObject().put("path", "facts.statement");
+                                mapping.putArray("factIds").add(item.path("id").asString());
+                                mapping.putArray("parts").add(quote);
+                            }
+                        }
+                    }
+                }
+            }
+            return response;
+        }).result();
+    }
+
+    private static String value(JsonNode result, String array, String path) {
+        return result.path(array).valueStream().filter(node -> path.equals(node.path("code").asString())).findFirst()
+                .map(node -> node.path("suggestedValue").asString(node.path("value").asString())).orElse("");
+    }
+
     static Stream<Arguments> contractCases() {
         return Stream.of(
                 Arguments.of("D09", "buyer", "需方为虚构甲厂", "结算时双方核对箱号"),

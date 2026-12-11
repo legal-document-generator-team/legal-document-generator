@@ -13,7 +13,7 @@ import type { CourtPrefill } from '../../common/main/CourtFormPrefill';
 import { DraftSaveFailure } from '../../common/main/DraftEditSession';
 import { canShareLoanAmount, compactDetail, compactSection, compactTotalSuggestion, INTEREST_REQUESTED,
   LOAN_AMOUNTS, samePartyRoles } from '../../common/main/CourtCompactForm';
-import { buildCourtNarratives, courtCurrencyDefault, mentionsNonCny, COURT_CLAIMS_STATEMENT, COURT_FACTS_STATEMENT,
+import { buildCourtClaims, courtCurrencyDefault, mentionsNonCny, COURT_CLAIMS_STATEMENT, COURT_FACTS_STATEMENT,
   COURT_TOTAL_CURRENCY } from '../../common/main/D01CourtNarrative';
 
 interface CourtGroup {
@@ -80,7 +80,6 @@ export struct D01CourtFormEditor {
   @State private fields: CourtField[] = [];
   @State private inputs: CourtInput[] = [];
   @State private claimsSuggestion: string = '';
-  @State private factsSuggestion: string = '';
   private currencyDefaulted: boolean = false;
   @State @Watch('reportDraftState') private busy: boolean = false;
   @State private ready: boolean = false;
@@ -320,7 +319,6 @@ export struct D01CourtFormEditor {
     if (path === COURT_TOTAL_CURRENCY) this.currencyDefaulted = false;
     if (path !== COURT_CLAIMS_STATEMENT && path !== COURT_FACTS_STATEMENT) {
       this.claimsSuggestion = '';
-      this.factsSuggestion = '';
     }
     this.inputs = this.inputs.filter((input: CourtInput) => input.path !== path).concat([{ path, value }]);
     this.dirty = true;
@@ -350,10 +348,8 @@ export struct D01CourtFormEditor {
   }
 
   private generateNarratives(): void {
-    const result = buildCourtNarratives(this.inputs);
-    this.claimsSuggestion = result.claims;
-    this.factsSuggestion = result.facts;
-    if (result.claims === '' && result.facts === '') this.message = '请先填写并核对表单中的金额、币种和借款事实。';
+    this.claimsSuggestion = buildCourtClaims(this.inputs);
+    if (this.claimsSuggestion === '') this.message = '请先填写并核对诉讼请求的金额和币种。';
   }
 
   private canChangeFields(): boolean {
@@ -914,8 +910,7 @@ export struct D01CourtFormEditor {
         Button(this.read(path).trim() === '' ? '采用此段建议' : '用建议替换此段正文')
           .height(48).enabled(this.canChangeFields()).onClick(() => {
             this.change(path, proposal);
-            if (path === COURT_CLAIMS_STATEMENT) this.claimsSuggestion = '';
-            else this.factsSuggestion = '';
+            this.claimsSuggestion = '';
           })
       }
     }.alignItems(HorizontalAlign.Start).width('100%')
@@ -957,11 +952,11 @@ export struct D01CourtFormEditor {
       }
       if (this.canGenerateNarratives()) {
         if (this.canEdit) {
-          Button('生成正文建议').height(48).enabled(this.canChangeFields())
+          Button('生成诉讼请求建议').height(48).enabled(this.canChangeFields())
             .onClick(() => { this.generateNarratives(); })
         }
         this.statementEditor(COURT_CLAIMS_STATEMENT, '诉讼请求正文', this.claimsSuggestion)
-        this.statementEditor(COURT_FACTS_STATEMENT, '事实与理由正文', this.factsSuggestion)
+        this.statementEditor(COURT_FACTS_STATEMENT, '事实与理由正文', '')
       }
       if (this.canEdit) {
         Row({ space: 8 }) {

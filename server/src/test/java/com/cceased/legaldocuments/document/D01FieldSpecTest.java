@@ -53,7 +53,8 @@ class D01FieldSpecTest {
         }
         var spec = D01FieldSpec.load(config);
         assertTrue(spec.resolve("facts.overdue.since").field().rules().derive().enabled());
-        assertFalse(D01Derivations.fields(config).keySet().stream().anyMatch(path -> path.endsWith(".statement")));
+        assertTrue(D01Derivations.fields(config).containsKey("facts.statement"));
+        assertFalse(D01Derivations.fields(config).containsKey("claims.statement"));
         var json = JsonMapper.builder().build();
         String source = "双方约定2026年6月30日前归还。截至2026年12月7日尚欠本金25,000元。";
         var witness = new CaseFactExtraction.Reference("s1", source, 0, source.length());
