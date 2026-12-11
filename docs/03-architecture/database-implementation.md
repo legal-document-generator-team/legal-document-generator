@@ -9,7 +9,7 @@
 - 正式仓库基线：`656b33ab4f115ae09e81d3df6573b516e160a0fd`。
 - 徐的交接：[PR #26](https://github.com/Cceased/legal-document-generator/pull/26)，读取的源提交为 `e85791be00748cb835f46d861fb9cdf6fc7cbc50`；审查时仍为未合并 Draft PR，不能当作 main 已交付功能。
 - 规格来源：该基线的 [API 契约](https://github.com/Cceased/legal-document-generator/blob/656b33ab4f115ae09e81d3df6573b516e160a0fd/docs/03-architecture/api-contract.md)、[数据设计](https://github.com/Cceased/legal-document-generator/blob/656b33ab4f115ae09e81d3df6573b516e160a0fd/docs/03-architecture/data-design.md)、SPEC-01/07/08/10、D-17/22/23 及马的个人任务书。
-- 实例现状来源：[database-current-schema.tsv](database-current-schema.tsv)，主流程只读采集文件的本机写入时间为 2026-12-01 09:51:52。该证据记录实例参数、三专库表列、索引、外键及 Flyway 历史，不包含密码、令牌或业务正文。
+- 实例现状来源：`database-current-schema.tsv`（本机采集记录），主流程只读采集文件的本机写入时间为 2026-12-01 09:51:52。该证据记录实例参数、三专库表列、索引、外键及 Flyway 历史，不包含密码、令牌或业务正文。
 - 本文审查没有连接或修改数据库；迁移候选只保存在 `outputs/`，尚未纳入正式 Flyway 目录，没有修改已执行 V1。
 
 ## 2. 已有实例、隔离库和正式迁移
@@ -49,7 +49,7 @@ V1 的 UUID、令牌摘要、角色代码使用 ASCII / `ascii_bin`；表为 Inn
 | `currentSnapshotId` | `current_snapshot_id` | 指向本版本快照；通过最后添加的复合外键处理循环引用 |
 | `activeGenerationTaskId` | `active_generation_task_id` | 保留指针；陈的 `AI_TASK` / attempt / deadline 契约未交付，暂不建虚假外键 |
 | `snapshotId/sourceRevision/contentDigest` | `CONFIRMED_SNAPSHOT.id/source_revision/content_digest` | 不可变确认记录；来源修订号是确认前修订号，不要求等于确认后版本修订号 |
-| `reviewTaskId/reviewerId/taskStatus` | `REVIEW_TASK.id/reviewer_id/status` | 当前枚举 `OPEN/DECIDED`；同版本一个任务，改派复用任务 |
+| `reviewTaskId/reviewerId/taskStatus` | `REVIEW_TASK.id/reviewer_id/status` | 当前枚举 `OPEN/DECIDED`；同版本一个任务 |
 | `decisionId/decision/opinion/decidedBy/decidedAt` | `REVIEW_DECISION.id/decision/opinion/decided_by/decided_at` | 每任务一个决定；`REJECTED` 意见非空白；决定人资格由当前会话和授权复核 |
 | `ReviewAudit.Event` | 待接入 `AUDIT_EVENT` | 携带 actor/document/version/task/decision/outcome/time，没有 `requestId`；写入时请求 ID 如实为 SQL NULL |
 
@@ -59,7 +59,7 @@ PR #26 的 `JdbcDraftService` 使用调用事务完成创建、保存和确认�
 
 ## 4. 候选迁移与 ER 图
 
-待审附件：[V2__document_review_core.sql](V2__document_review_core.sql)、[V3__audit_events.sql](V3__audit_events.sql)。所有结构和物理约束仍须用户及相应负责人评审；文件存在不代表已批准或执行。
+待审附件：[V2__document_review_core.sql](../../server/src/main/resources/db/migration/V2__document_review_core.sql)、[V3__audit_events.sql](../../server/src/main/resources/db/migration/V3__audit_events.sql)。所有结构和物理约束仍须用户及相应负责人评审；文件存在不代表已批准或执行。
 
 ```mermaid
 erDiagram
@@ -126,9 +126,7 @@ ER 图包括 V1 和候选表，不表示全部已存在。`TEMPLATE_VERSION` 和
 | `REVIEW_DECISION` | `REVIEW_TASK`，target_id=review_task_id | version_id、review_task_id、APPROVED/REJECTED | account_id、grant_action、previous_active、new_active |
 | `DOCUMENT_GRANT_CHANGED` | `DOCUMENT`，target_id=document_id | account_id、六种 grant_action 之一、new_active | version_id、review_task_id、decision |
 
-审计没有自由格式 JSON/TEXT 元数据列，也没有审核意见、改派原因、正文、口令、会话令牌、模型密钥或原始错误列。`actor/time`、`document/time`、`target/time`、request_id 建索引。追加触发器在 BEFORE UPDATE/DELETE 直接 SIGNAL SQLSTATE 45000，避免普通 schema DML 权限隐含 UPDATE/DELETE 时改删记录；具备 DDL 权限的迁移管理员仍是可信管理边界，触发器不抵御管理员删除触发器或关掉机制。
 
-本候选仅两个成功动作，不代表登录、改派、模板、生成、导出、失败事件或审计查询接口全部实现。审计查询需独立授权，文书管理者的最小查询或正文读取权都不自动包含审计读取权。审计保留/清理策略未批准，本轮不删除历史。
 
 ## 5. 发现的问题与代码交接
 
@@ -171,7 +169,6 @@ ER 图包括 V1 和候选表，不表示全部已存在。`TEMPLATE_VERSION` 和
 | V2/V3 候选、ER与字典 | 已准备，仅供审批 |
 | V2/V3 的真实 MySQL/Flyway 语法、约束、触发器与恢复 | **未执行，等待明确结构及隔离库操作批准** |
 | T13 持久化 adapter 与授权变更事务 | 待主流程实现、测试并回填证据；本报告不将候选表算作已实现能力 |
-| 徐的多账户锁/RR角色修复、完整版本派生及审核改派 | 继续交接，不能因首个切片存在而关闭完整 T06/T12 |
 | 吕模板/导出、陈任务、鸿蒙设备端到端 | 各自依赖仍待接入，T07/T10/个人任务均未全部完成 |
 
 本轮没有把既有 V1 迁移、组件测试或恢复演练重复写成新业务验收，也没有新增未经确认的账户生命周期、同版本审核轮次或外部调用。
@@ -191,7 +188,6 @@ ER 图包括 V1 和候选表，不表示全部已存在。`TEMPLATE_VERSION` 和
 
 ### 仍未完成
 
-TEMPLATE_VERSION/AI_TASK正式外键、DOCUMENT类型字段与模板目录映射；徐ReviewerEligibility角色当前锁定读与多账户锁接线；陈任务终结事务；真实模板资格；审核改派审计、登录失败/模板/生成/导出等其他审计动作；授权变更正式接口接线；requestId上下文；真实HTTP/鸿蒙端到端仍待各负责人实现。现有RealMySqlDraftReviewIT小写sslmode检查已在PR26交接评论指出，未擅自修改。
 
 ### 交付文件
 

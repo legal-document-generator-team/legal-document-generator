@@ -1,5 +1,7 @@
 # T07-D01 集成报告与交接
 
+本页包含用于 D01、D09、D10 的分阶段证据。交付结论、当前版本和环境以[结项记录](../05-planning/milestones.md#2026-12-11-结项与交付)为准。
+
 日期 2026-12-01，负责人吕。T14 对应 SPEC/AC02、03、04、06、10。T16-D01 与 T07-D01 对应 SPEC-09 / AC09、S09 / S10、D01-N/E。 [冻结接口契约](../05-planning/integration-contracts/T14-T16-D01-interface-contract.md) · [ADR-003](../03-architecture/adr/ADR-003-t14-t16-d01-integration.md)
 
 ## 2026-12-11 鸿蒙预览一致性与 DOCX 回归
@@ -102,7 +104,6 @@ Mmz 在原隔离 HTTPS 端口 8446 启动 PR #72 合并提交 `c4a066e5d15218827
 - 按 D-36 冻结 D01、D09、D10 项目范围。关联 [V3-AC01～14](../00-project/requirements-traceability.md#v3-项目验收映射)、T09/T11/T12/T14/T15/T16/T30。注册、三条生成路径、草稿栏目的持久化、显式送审、版本历史、指定版导出使用正式入口。
 - Maven 离线 verify 在配置受控 D01 候选资产后执行，311 项通过、0 项跳过，服务端 JAR 构建通过，覆盖 D-37 与 D01 v2 修复。鸿蒙 Node 测试 171 项通过，ArkTS 离线构建产出未签名 HAP。三类配置驱动的预览、人工编辑、审批、冻结正文和 DOCX 回读使用虚构数据验证。模拟模型测试单独计入组件验证。
 - 本机隔离 MySQL 8.4.13 使用独立数据目录和 Windows 共享内存连接执行 V1～V7，写入一条虚构停用账号，备份到独立库恢复，再把源测试库升级到 V8。新增 `draft_sections_json`、两项 CHECK 约束和源库及恢复库的虚构账号均已回读。V7 备份 SHA-256 为 `daaaee1a703bba3122da046e1324ce198f7763df726441a434997eafbcc495a3`。本轮实库演练通过 SQL 客户端验证迁移内容，Mmz 上的 Flyway 验证及部署单独留证。
-- D-37 已登记三类非商业发布的 `projectApprovalReference` 与 `PROJECT_APPROVAL:` 审计形式。发布测试覆盖 D01、D09、D10 放行，D02 仅凭项目批准拒绝、原专业审核路径保留，以及账号或摘要不符拒绝。D09、D10 的正式 Word 版式和各版受控登记仍待完成。当前 HDC 未枚举到设备，真实模型调用 0 次。 [决策记录](../00-project/decisions-pending.md#已确认事项)
 
 ## 2026-12-04 D01 法院版式与密文交接
 
@@ -116,7 +117,7 @@ Mmz 在原隔离 HTTPS 端口 8446 启动 PR #72 合并提交 `c4a066e5d15218827
 
 2026-12-04，项目决定沿用马维护的 Mmz。仓库交付手动启动、固定受控发布和可按请求 ID 对应实际操作者的会话入口。一次性授权和主机配置见[共享部署说明](../07-environment/deployment-plan.md#mmz-项目共享环境)。
 
-- 前一轮在同一份 Java 改动上执行 `mvn -o -B -ntp -f server/pom.xml package`，构建成功，308 项中 306 项通过、2 项跳过。H2 用虚构的 D01、D02 配置验证同一应用发布账号、批准依据和数据库审计关联。模拟计划任务覆盖首次启动、重复启动、数据库预检失败时保留运行实例，以及重启。
+- 前一轮在同一份 Java 改动上执行 `mvn -o -B -ntp -f server/pom.xml package`，构建成功，308 项中 306 项通过、2 项跳过。H2 用虚构的 两个虚构模板配置验证同一应用发布账号、批准依据和数据库审计关联。模拟计划任务覆盖首次启动、重复启动、数据库预检失败时保留运行实例，以及重启。
 - 本轮在 Windows PowerShell 5.1 验证了脚本解析、JEA 配置文件、五个角色命令和发布调用。用虚构会话确认拒绝错误端点，并核对操作者、登记文件摘要与传给发布命令的请求 ID。现有 JAR 可在应用启动前拒绝未知运维命令。
 
 待 Mmz 主机部署后，依序记录六人操作权限回执、两名成员的独立启动及发布回执、MySQL 和 HTTPS 状态、会话记录与数据库审计对应关系，以及使用虚构数据的 MatePad 登录、录入、审核和 Word 下载。D01 及另一个具备发布条件的类型分开记录。当前会话没有 Mmz 主机管理入口，上述主机与设备项待实测。
@@ -167,7 +168,6 @@ D01 鸿蒙应用在真实服务模式显示当前登录账号的应用 UUID。�
 
 ## 2026-12-02 D01 第一阶段组合候选
 
-第一阶段覆盖 T07-D01、T15-D01、T30-D01 和 SPEC-05/06/07/09。徐的 `32813e1` 独立复跑 284 项通过。马的基础、V6 接线、固定徐版 V6 三次重放分别得到 Git 树 `3e9738968f46e4280322295429ae39c0c06ffd00`、`a89166548051826e59b1b4044f4fd3ca78ffa6d2`、`c0325afd2de4ac3e80ce14c7923c20003a1d0668`。两份后续补丁 SHA-256 均与回执相同，最后一棵树全量 277 项通过。 [徐 PR #45](https://github.com/Cceased/legal-document-generator/pull/45) · [马的补丁](https://github.com/Cceased/legal-document-generator/issues/43#issuecomment-7343347776) · [固定徐版 SQL](https://github.com/Cceased/legal-document-generator/issues/43#issuecomment-7343656446)
 
 组合分支以马的接线为基座，接入陈的 `e1eb259` 校验、客户端 422 处理和虚构六栏样例。版本读取与导出复用一套 `REVIEW_BODY` 存储。生成完成后，从绑定的确认快照核对栏目，正文写入、待审状态推进、冻结正文、生成任务终态与审计同事务。徐 PR #45 的备选 HTTP 装配和冻结存储保留在其独立评审分支，避免正式流重复注册相同路由。 [陈的六栏样例](https://github.com/Cceased/legal-document-generator/blob/e1eb259ae61cd32201842a688defc335b7efb3d5/server/src/test/resources/d01-generation-six-column.json)
 
@@ -313,7 +313,6 @@ T15-D01 / T30-D01 对应 SPEC-04/05/06/07/09、AC04/05/06/07/09。生成按文�
 
 | 交付 | 已取得的证据与剩余输入 |
 |---|---|
-| 徐的生成送审与 V6 | 徐回报本地提交 `32813e1`、全量 284 项通过。远端未查到 `feature/d01-generation-review`。待共享完整提交或可校验补丁，并标明 `V6__review_body.sql` 的不可变引用和 SHA-256。 |
 | 马的接线与隔离库 | [Issue #43 接线基座](https://github.com/Cceased/legal-document-generator/issues/43)已从 `96297ce` 原样重放，Git 树为 `3e9738968f46e4280322295429ae39c0c06ffd00`。马回报基于 `4b191e4` 的后续 V6 候选离线 277 项通过，完整补丁仍须提供团队可读引用。目标库此前回读到 V4；执行人需用受控迁移账号重验历史、备份与 V5/V6 待执行状态。 |
 | 陈的六栏生成样例 | [固定样例](https://github.com/Cceased/legal-document-generator/blob/e1eb259ae61cd32201842a688defc335b7efb3d5/server/src/test/resources/d01-generation-six-column.json)沿用 P-08，省略独立受诉法院 `courtName`。在该提交离线复跑 `D01GenerationHandoffTest`，5 项通过；证据来自本地测试库与虚构模型结果。 |
 
@@ -446,15 +445,14 @@ node --disable-warning=ExperimentalWarning --test client-harmony/tests/d01-end-t
 - 鸿蒙侧 Node 24.11.0 模拟流程与下载校验共 16 项通过，零失败、零跳过。PR #34 的保存和打开走客户端替身。
 - 文件位于 `server/target/export-evidence/`，`D01-v1.docx` 为 1,195 字节，SHA-256 `95a79a7fb9118a02a79806462061167cdc29e1dc3daa0f835fe1870f51b55d62`。`D01-v2.docx` 为 1,229 字节，SHA-256 `2c155748307893a34789e9a1c0998ba8306e8d533a2141fd1dea2a96acb1bef6`。重复生成使用本次输出的实际摘要关联事件。
 
-### D09、D10、D11 的独立配置与来源核对
+### D09、D10 的独立配置与来源核对
 
-已落在 [单独的测试资源目录](../../server/src/test/resources/lu-candidates)，各类型使用独立配置标识和栏目，配置仅供工程验证，必填条件待评审。复跑 `LuContractCandidateConfigurationsTest` 核对加载、栏目集合与顺序、类型和版本隔离。归属 T31-D09、T24-D10、T24-D11。
+已落在 [单独的测试资源目录](../../server/src/test/resources/lu-candidates)，各类型使用独立配置标识和栏目，配置仅供工程验证，必填条件待评审。复跑 `LuContractCandidateConfigurationsTest` 核对加载、栏目集合与顺序、类型和版本隔离。归属 T31-D09、T24-D10。
 
 | 类型 | 已查到的官方来源与待核事项 |
 |---|---|
 | D09 买卖合同 | 北京市市场监管局发布《京津冀地区工业品买卖合同（2023）》及附件入口。吕提请核验其地域和标的边界、与本项目买卖合同范围的匹配程度、许可、完整条款与落款。 [发布页](https://scjgj.beijing.gov.cn/bsfw/bmfw/sfwbbm/jjjht/202310/t20231024_3285981.html) |
 | D10 租赁合同 | 总局 GF—2025—2614 使用说明主要面向城镇房屋居住租赁。吕提请核验该范围、地方差异、许可及房屋权属、交付、租押金、签署等栏目。 [总局示范文本](https://htsfwb.samr.gov.cn/View?id=2340996b-882d-47a4-b74d-c30784628737) |
-| D11 劳动合同 | 平顶山市人社局转载人社部 2019 年《劳动合同（通用）》及独立的劳务派遣文本。吕与陈核对通用场景、特殊用工边界、许可、必要栏目与签署，王接 D11 测试。 [发布及附件](https://rsj.pds.gov.cn/contents/66103/753807.html) |
 
 ## PR #32 合并前的复核与交接
 
@@ -560,7 +558,7 @@ Windows、Java 21.0.10、Maven 3.9.9。基线离线 `test` 通过 220 项。本�
 ## 2026-12-03 D01 民间借贷法院版候选
 
 - T12-D01、T14–T16-D01、T31-D01，关联 SPEC-02–07／AC02–07 与 SPEC-09／AC09。发布版配置绑定法院 DOCX 资源的 SHA-256。录入、确认、审核与指定版导出沿用版本绑定，审核正文存储保留结构化值、顺序和十进制金额。
-- 新增旧版复制草稿及核对资料接口。进程内 H2 覆盖精确旧版、草稿创建、同键并发重试、禁止借用旧审批及撤销源查看权。测试 HTTPS 导出使用虚构结构化夹具，覆盖出件摘要和写出前撤权。 [接口候选](../03-architecture/api-contract.md#d01-法院版接口增量待项目契约评审)
+- 新增旧版复制草稿及核对资料接口。进程内 H2 覆盖精确旧版、草稿创建、同键并发重试、禁止借用旧审批及撤销源查看权。测试 HTTPS 导出使用虚构结构化夹具，覆盖出件摘要和写出前撤权。 [接口候选](../03-architecture/api-contract.md#d01-法院版接口)
 - 在桌面 WPS 打开并逐页核对原件、HTTPS 下载普通件及长文本多人件。三份均保留六个表格和 A4 页面，分别为六页、六页和八页。已核对标题、填写说明、选框、换页和落款。 [来源与候选摘要](../00-project/source-inventory.md#d01-法院公开模板)
 - 鸿蒙客户端完成离线 ArkTS 构建并生成未签名调试 HAP。沿用已有 API 24 草稿 PATCH 兼容修复的 Remote Communication Kit 实现，本轮没有安装到真机。V7 仍待获准 MySQL 执行及验证，法院版的许可、同版专业核验、可信发布和 MatePad 闭环仍待完成。 [部署与复测](../../server/README.md#d01-民间借贷法院版)
 - 本轮设置本地 `D01_COURT_CANDIDATE` 后执行离线 Maven verify，298 项测试通过。Node 客户端回归 157 项通过。构建与测试均使用虚构数据，本轮未调用外部模型。

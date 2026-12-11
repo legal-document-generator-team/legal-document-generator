@@ -110,7 +110,7 @@ public interface TemplatePublicationStore {
 | `PublishRequest.templateVersionId` | 必填 UUID。可信候选版本的预分配标识，或由管理用例的可信入口预分配；对应唯一发布版。 |
 | `PublishRequest.configuration` | 必填 `TemplateConfiguration`。管理用例需确认审批／核验证据与 UUID 及本次确切配置匹配。 |
 | `Publication` | `templateVersionId: UUID`（发布记录及文书引用共用标识）、`configuration: TemplateConfiguration`、`publishedBy: UUID`、`publishedAt: Instant`，均必填。发布者来自正式会话，时间由服务端 UTC 时钟生成并规范至微秒；两项均由服务端写入。 |
-| `TemplateConfiguration` | `templateId: String`、`documentType: String`、`versionNo: int`、`source/applicability: String`、`fields: List<Field>`、`sections: List<String>` 均必填。正式发布限定 D01–D12、正整数版本、非空栏目和完整 `layout`；通用加载 API 仍可加载历史无版式输入。 |
+| `TemplateConfiguration` | `templateId: String`、`documentType: String`、`versionNo: int`、`source/applicability: String`、`fields: List<Field>`、`sections: List<String>` 均必填。正式发布在本项目说明中涉及 D01、D09、D10、正整数版本、非空栏目和完整 `layout`；通用加载 API 仍可加载历史无版式输入。 |
 | `Field` / `Layout` | `Field(key: String, required: boolean)`；`Layout(title: String, headings: Map<String,String>)`。对象与元素、键和值均非空。字段键和栏目键分别唯一。`headings` 必须覆盖且仅覆盖 `sections`；`sections` 的顺序决定输出。校验与无效文本处理沿用加载器和配置 DTO。 |
 
 模板 ID 采用精确、区分大小写的标识，发布时 UTF-8 至多 255 字节，沿用加载器的去边界空白和控制字符检查规则，不做隐式改写。`find` 的 UUID 或组合键均精确匹配，包含发布元数据；合法键未命中返回 `Optional.empty()`。`listHistory` 按该模板的 `versionNo` 升序，空集合代表无历史。它们是可信内部 API，外部读取须经适用的管理或业务用例判权。参数无效为 `INVALID_REQUEST`；只读数据库故障向上游返回内部故障。现有 `TemplateCatalog.find` 的配置查找语义保持可用。
@@ -119,7 +119,7 @@ public interface TemplatePublicationStore {
 
 | 逻辑实体 | 持久化字段与约束 |
 |---|---|
-| `TEMPLATE` | `id VARBINARY(255)` 主键，取 `templateId` 的 UTF-8 字节；`document_type CHAR(3)` 必填为 D01–D12。模板类型首次注册后固定，允许同类型存在不同模板 ID。 |
+| `TEMPLATE` | `id VARBINARY(255)` 主键，取 `templateId` 的 UTF-8 字节；`document_type CHAR(3)` 存储已发布模板声明的类型。模板类型首次注册后固定，允许同类型存在不同模板 ID。 |
 | `TEMPLATE_VERSION` | `id CHAR(36)` 主键，使用规范小写 UUID，并与正式 FK 字符集、排序规则对齐；`template_id` 必填引用 `TEMPLATE.id`；`version_no INT` 必填且为正；`status` 对本接口为 `PUBLISHED`；`source TEXT`、`applicability TEXT`、`fields_json JSON`、`sections_json JSON`、`layout_json JSON` 均非空，数组保留顺序并完整还原配置；`published_by` 必填引用 `USER_ACCOUNT.id`，`published_at` 必填 UTC 微秒。唯一键 `(template_id, version_no)`，同时支持历史排序。 |
 | 文书绑定与审计 | `DOCUMENT_VERSION.template_version_id` 引用 `TEMPLATE_VERSION.id`，应用层建立绑定前检查已发布且适用。模板／版本／账户 FK 采用限制删除。`AUDIT_EVENT` 在同一发布事务追加发布动作，至少关联发布 UUID、操作者、请求 ID、时间和结果。 |
 
