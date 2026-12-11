@@ -12,8 +12,8 @@ final class CourtTypedEvidence {
     private static final Pattern PROPOSED = Pattern.compile("拟(?:向|转账|支付|交付)|计划|预定|"
             + "尚未|未曾|没有|并未|未实际|未支付|未交付|未放款|未转账|未收到|应当|应于|如若|如果|失败|"
             + "拟定|提交|起诉|打印|判决|签署|签字");
-    private static final Pattern TERM = Pattern.compile("(?:还款期限|到期日|约定)?.*(?:前还款|前归还|前偿还|到期)");
-    private static final Pattern AGREED = Pattern.compile("约定(?:的)?(?:借款|借款金额|本金)");
+    private static final Pattern TERM = Pattern.compile("(?:还款期限|到期日|约定)?.*(?:前还款|前归还|前偿还|一次性归还|到期)");
+    private static final Pattern AGREED = Pattern.compile("约定(?:的)?(?:借款|借款金额|本金)|出借");
     private static final Pattern PRINCIPAL = Pattern.compile(
             "(?:尚欠|未还|剩余)(?:借款)?本金|请求[^，,。；;]{0,18}(?:归还|偿还|支付)(?:借款)?本金");
     private static final Pattern REPAID = Pattern.compile("(?:已|曾|曾经)?(?:归还|已还|偿还)(?:借款)?本金");
@@ -23,7 +23,7 @@ final class CourtTypedEvidence {
             "(两名|二名|两位|二位)(原告|被告)(?:均为|均系)自然人");
     private static final Pattern BOTH_NATURAL = Pattern.compile("两人(?:均为|均系)自然人");
     private static final Pattern JOINED_NATURAL = Pattern.compile("(?:均为|均系)自然人");
-    private static final Pattern EVIDENCE_LIST = Pattern.compile("(?:证据包括|证据有|提交的证据(?:包括|有))[：:\\s]*"
+    private static final Pattern EVIDENCE_LIST = Pattern.compile("(?:证据包括|证据有|证据线索|提交的证据(?:包括|有))[：:\\s]*"
             + "(?<items>[^。；;！？!?\\r\\n]+)");
 
     record Cue(String path, int start, int end, String option) {

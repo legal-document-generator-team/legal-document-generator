@@ -154,6 +154,34 @@ class D01CourtDocxTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "D01_COURT_V6_CANDIDATE", matches = ".+")
+    void rendersEachSignatureDateOnItsOwnLine() throws Exception {
+        var folder = Path.of(System.getenv("D01_COURT_V6_CANDIDATE"));
+        TemplateConfiguration config;
+        try (var input = Files.newInputStream(folder.resolve("D01-private-loan-candidate.json"))) {
+            config = new TemplateConfigLoader().load(input);
+        }
+        assertEquals(6, config.versionNo());
+        var values = fictionalValues(config);
+        var signers = (tools.jackson.databind.node.ArrayNode) values.path("signatures");
+        var first = (ObjectNode) signers.get(0);
+        first.put("signatory", "陈明").put("date", "2026-12-07");
+        for (int count : List.of(1, 2)) {
+            if (count == 2) signers.add(first.deepCopy().put("signatory", "用于验证法院原表版式的虚构长名称测试机构"));
+            var output = new D01CourtDocx(folder).render(config.layout().courtForm(), values);
+            var xml = unzip(output).get("word/document.xml");
+            var signatureParagraphs = java.util.regex.Pattern.compile("<w:p(?: |>)((?:(?!<w:p(?: |>)|</w:p>).)*)</w:p>", java.util.regex.Pattern.DOTALL)
+                    .matcher(xml).results().map(match -> match.group(1))
+                    .filter(body -> body.contains("具状人（签字、盖章") && body.contains("日期：")).toList();
+            assertEquals(count, signatureParagraphs.size());
+            for (var paragraph : signatureParagraphs) {
+                assertTrue(paragraph.lastIndexOf("<w:br", paragraph.indexOf("日期：")) > paragraph.indexOf("具状人"));
+            }
+            Files.write(folder.resolve("d01-signature-" + count + ".docx"), output);
+        }
+    }
+
+    @Test
     void rejectsTamperedDigestAndMissingFillLocation() throws Exception {
         byte[] bytes = packageWith("<w:p><w:r><w:t>{{facts.body}}</w:t></w:r></w:p>");
         var data = JSON.readTree("{\"facts\":{\"body\":\"虚构\"}}");

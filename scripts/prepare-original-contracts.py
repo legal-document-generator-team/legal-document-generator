@@ -191,7 +191,7 @@ def check(label):
     return (label, ("选用",))
 
 
-def d09(form):
+def d09(form, preserve_signature_pagination=False):
     group = "封面"
     form.inline(0, "合同编号：", group, "合同编号")
     fields(form, group, {6: "买受人*", 8: "出卖人*", 12: "签订年|签订月|签订日", 13: "签订地点"})
@@ -265,7 +265,8 @@ def d09(form):
     form.line(103, "合同生效", "生效年|生效月|生效日", (("生效时间", ("签名盖章之日", "约定日期")),))
     form.line(105, "合同份数", "总份数|买受人持有份数|出卖人持有份数")
     signature_row, = rows(form, 107)
-    keep_signature_row(signature_row)
+    if not preserve_signature_pagination:
+        keep_signature_row(signature_row)
     for index, cell in enumerate(cells(signature_row), 1):
         party = "买受人" if index == 1 else "出卖人"
         paragraphs = cell.findall(tag("p"))
@@ -380,7 +381,7 @@ def d10(form):
                 form.empty_cell(cell, f"inventory{index}c{column}", group, f"{description} · {headings[column]}")
 
 
-def prepare(baseline, configuration, build_form, output):
+def prepare(baseline, configuration, build_form, output, version=3):
     with ZipFile(baseline) as source:
         document = etree.fromstring(source.read(MAIN))
         form = Form(document.find(tag("body")))
@@ -401,10 +402,10 @@ def prepare(baseline, configuration, build_form, output):
     digest = sha(staged)
     staged.rename(output / f"{digest}.docx")
     old_layout = configuration["layout"]
-    configuration.update(versionNo=3, fields=list(form.fields.values()), sections=list(form.fields),
+    configuration.update(versionNo=version, fields=list(form.fields.values()), sections=list(form.fields),
                          layout=dict(title=old_layout["title"], headings=form.labels, narrativeSection=form.narrative,
                                      contractDocxSha256=digest, originalContract=True))
-    with (output / f"{configuration['documentType']}-original-v3.json").open("x", encoding="utf-8") as target:
+    with (output / f"{configuration['documentType']}-original-v{version}.json").open("x", encoding="utf-8") as target:
         json.dump(configuration, target, ensure_ascii=False, indent=2)
         target.write("\n")
     print(configuration["documentType"], digest, len(form.fields))
@@ -416,6 +417,8 @@ def main():
     parser.add_argument("d09_word_baseline", type=Path)
     parser.add_argument("d10_original", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--preserve-d09-pagination", action="store_true",
+                        help="Generate D09 v4 with the original signature row pagination")
     args = parser.parse_args()
     for file, expected in ((args.d09_wps, D09_SOURCE), (args.d09_word_baseline, D09_WORD),
                            (args.d10_original, D10_SOURCE)):
@@ -425,7 +428,11 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     for name, baseline, renderer in (("D09", args.d09_word_baseline, d09), ("D10", args.d10_original, d10)):
         configuration = json.loads((configs / f"{name}-formal-v2.json").read_text(encoding="utf-8"))
-        prepare(baseline, configuration, renderer, args.output)
+        if name == "D09" and args.preserve_d09_pagination:
+            prepare(baseline, configuration, lambda form: d09(form, preserve_signature_pagination=True),
+                    args.output, version=4)
+        else:
+            prepare(baseline, configuration, renderer, args.output)
 
 
 if __name__ == "__main__":

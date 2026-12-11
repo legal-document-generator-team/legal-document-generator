@@ -29,7 +29,7 @@ final class D01FieldSpec {
     private static final Set<String> OPERATIONS = Set.of("addDays", "sum", "compareDate");
     private static final Set<String> EXISTING_RULES = Set.of("PROVISION_ON_LOAN_DATE", "TERM_START_FROM_LOAN_DATE",
             "DEADLINE_BEFORE_AS_OF", "PAST_DEADLINE_WITH_BALANCE", "NO_AGREED_RATE_OR_INTEREST_CLAIM",
-            "ADD_PRINCIPAL_AND_INTEREST_CLAIMS", "ROLE_MATCHES_PARTY_NAME");
+            "ADD_PRINCIPAL_AND_INTEREST_CLAIMS", "ROLE_MATCHES_PARTY_NAME", "LOAN_LESS_PAID_PRINCIPAL");
     private static final Rules EMPTY_RULES = new Rules(null, Map.of(), null, null, false);
 
     enum Group { PARTIES, CLAIMS, FACTS, SECURITY, SIGNATURES }
@@ -41,7 +41,7 @@ final class D01FieldSpec {
         String path() { return definition.path(); }
     }
     record Target(Field field, int row) {}
-    private record Config(String templateDigest, Map<String, Rules> fields) {}
+    private record Config(String templateDigest, String v6TemplateDigest, Map<String, Rules> fields, Map<String, Rules> v6Fields) {}
 
     static final class Failure extends IllegalArgumentException {
         private final String code;
@@ -65,7 +65,7 @@ final class D01FieldSpec {
     }
 
     static D01FieldSpec load(TemplateConfiguration template) throws IOException {
-        String resource = template.versionNo() == 5 ? "/templates/d01-v5-field-spec.json" : "/templates/d01-v3-field-spec.json";
+        String resource = template.versionNo() >= 5 ? "/templates/d01-v5-field-spec.json" : "/templates/d01-v3-field-spec.json";
         try (var input = D01FieldSpec.class.getResourceAsStream(resource)) {
             if (input == null) throw new IOException("The D01 field specification is missing");
             return load(template, input);
@@ -78,11 +78,14 @@ final class D01FieldSpec {
             throw invalid("D01 court template required");
         }
         String digest = JdbcTemplatePublicationService.configurationDigest(template);
-        if (config == null || !digest.equals(config.templateDigest())) {
+        String bound = config == null ? null : template.versionNo() == 6 ? config.v6TemplateDigest() : config.templateDigest();
+        if (!digest.equals(bound)) {
             throw new Failure("TEMPLATE_DIGEST_MISMATCH", "规格需要重新绑定");
         }
         var definitions = D01Derivations.fields(template);
-        Map<String, Rules> overrides = config.fields() == null ? Map.of() : config.fields();
+        var overrides = new LinkedHashMap<String, Rules>();
+        if (config.fields() != null) overrides.putAll(config.fields());
+        if (template.versionNo() == 6 && config.v6Fields() != null) overrides.putAll(config.v6Fields());
         for (String path : overrides.keySet()) {
             if (!definitions.containsKey(path)) throw invalid("Unknown field " + path);
         }

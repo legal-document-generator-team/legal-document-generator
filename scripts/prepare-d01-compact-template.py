@@ -55,12 +55,13 @@ def candidate(directory):
     return config, asset
 
 
-def original_signature(document, form):
+def original_signature(document, form, separate_date):
     date, = document.xpath("//w:t[text()='日期：{{.date}}']", namespaces=NS)
     line_break = date.getprevious()
     if line_break is None or line_break.tag != f"{{{WORD}}}br":
         raise ValueError("Expected the archived signature date break")
-    date.getparent().remove(line_break)
+    if not separate_date:
+        date.getparent().remove(line_break)
     signer, = document.xpath("//w:t[contains(text(), '{{.signatory}}{{.mode.signatureMode}}')]", namespaces=NS)
     signer.text = signer.text.replace("{{.mode.signatureMode}}", "{{.mode.signatureLabel}}")
     index = form["slots"].index("{{.mode.signatureMode}}")
@@ -104,11 +105,11 @@ def original_narratives(document, form):
         continuation.addprevious(etree.Element(f"{{{WORD}}}br"))
 
 
-def build_original_layout(asset, output, config, include_narratives=False):
+def build_original_layout(asset, output, config, include_narratives=False, separate_date=False):
     form = config["layout"]["courtForm"]
     with ZipFile(asset) as source:
         document = etree.fromstring(source.read(MAIN_PART))
-        original_signature(document, form)
+        original_signature(document, form, separate_date)
         if include_narratives:
             original_narratives(document, form)
         with ZipFile(output, "x") as target:
@@ -120,7 +121,7 @@ def build_original_layout(asset, output, config, include_narratives=False):
                 target.writestr(part, content)
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
     output.rename(output.with_name(digest + ".docx"))
-    config["versionNo"] = 5 if include_narratives else 4
+    config["versionNo"] = 6 if separate_date else 5 if include_narratives else 4
     form["sha256"] = digest
     form["slots"].sort()
 
@@ -134,13 +135,17 @@ def main():
                         help="Prepare v4 using the original court signature and date layout")
     layout.add_argument("--original-narratives", type=Path, metavar="COURT_ORIGINAL_DOC",
                         help="Prepare v5 with the two editable statements and the original court layout")
+    layout.add_argument("--narratives-with-signature-date-line", type=Path, metavar="COURT_ORIGINAL_DOC",
+                        help="Prepare v6 with the original signature date on its own line")
     args = parser.parse_args()
+    original_doc = args.narratives_with_signature_date_line or args.original_narratives
     config, asset = candidate(args.archived_v2)
-    if args.original_narratives is not None and hashlib.sha256(args.original_narratives.read_bytes()).hexdigest() != ORIGINAL_DOC:
+    if original_doc is not None and hashlib.sha256(original_doc.read_bytes()).hexdigest() != ORIGINAL_DOC:
         raise ValueError("Expected the registered official D01 .doc")
     args.output.mkdir(parents=True, exist_ok=False)
-    if args.original_signature or args.original_narratives is not None:
-        build_original_layout(asset, args.output / "court-form-candidate.docx", config, args.original_narratives is not None)
+    if args.original_signature or original_doc is not None:
+        build_original_layout(asset, args.output / "court-form-candidate.docx", config, original_doc is not None,
+                              args.narratives_with_signature_date_line is not None)
     else:
         shutil.copyfile(asset, args.output / asset.name)
     with (args.output / "D01-private-loan-candidate.json").open("x", encoding="utf-8") as stream:

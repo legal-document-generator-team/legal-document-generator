@@ -24,6 +24,7 @@ import tools.jackson.databind.node.ObjectNode;
 public final class D01CourtContent {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final int MAX_ROWS = 25;
+    static final String FACTS_STATEMENT = "facts.statement";
     static final String INTEREST_REQUESTED = "claims.interest.requested";
 
     private D01CourtContent() {}
@@ -41,12 +42,12 @@ public final class D01CourtContent {
     public static List<CourtField> extractionFields(TemplateConfiguration template) {
         return template.layout().courtForm().fields().stream()
                 .filter(field -> !field.path().endsWith(".id") && field.type() != CourtFieldType.REFERENCES)
-                .filter(field -> !isStatement(field.path()))
+                .filter(field -> !"claims.statement".equals(field.path()))
                 .toList();
     }
 
     static boolean isStatement(String path) {
-        return "claims.statement".equals(path) || "facts.statement".equals(path);
+        return "claims.statement".equals(path) || FACTS_STATEMENT.equals(path);
     }
 
     public static List<Input> inputs(TemplateConfiguration template, JsonNode data) {

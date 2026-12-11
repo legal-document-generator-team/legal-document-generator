@@ -28,6 +28,7 @@ final class CaseFactMapping {
     private final Map<String, CourtField> courtFields;
     private final Map<String, Field> fields = new LinkedHashMap<>();
     private final Map<String, Map<JsonNode, ObjectNode>> candidates = new LinkedHashMap<>();
+    private final Map<String, ObjectNode> contractDerived = new LinkedHashMap<>();
     private final QuoteLocator locator;
     private final String source;
     private final D01FieldSpec spec;
@@ -41,7 +42,7 @@ final class CaseFactMapping {
         locator = new QuoteLocator(source);
         courtFields = template.layout().courtForm() == null ? Map.of() : D01Derivations.fields(template);
         parties = courtFields.isEmpty() ? List.of() : CourtPartyEvidence.find(source);
-        spec = courtFields.isEmpty() || (template.versionNo() != 3 && template.versionNo() != 5)
+        spec = courtFields.isEmpty() || !Set.of(3, 5, 6).contains(template.versionNo())
                 ? null : loadSpec(template);
         for (var field : courtFields.values()) {
             var item = catalog.addObject().put("path", field.path()).put("label", field.label())
@@ -178,6 +179,10 @@ final class CaseFactMapping {
 
     void recoverContract() {
         if (!courtFields.isEmpty()) return;
+        if (Boolean.TRUE.equals(template.layout().originalContract())) {
+            recoverOriginalContract();
+            return;
+        }
         var unmatched = new LinkedHashMap<String, List<CaseFactExtraction.Fact>>();
         for (var fact : facts.values()) {
             var paths = fact.evidence().stream().map(ref -> ContractFieldEvidence.match(template.documentType(), ref.quote()))
@@ -210,16 +215,23 @@ final class CaseFactMapping {
     }
 
     private void recoverContractParts(String path, List<CaseFactExtraction.Fact> matched) {
-        if (!"D09".equals(template.documentType()) || !"packaging".equals(path)
+        if (!"D09".equals(template.documentType())
+                || (!"packaging".equals(path) && !"settlement".equals(path))
                 || matched.stream().anyMatch(fact -> fact.evidence().size() != 1)) return;
         var pieces = matched.stream().map(fact -> fact.evidence().getFirst()).sorted(java.util.Comparator
                 .comparingInt(CaseFactExtraction.Reference::startUtf16)).toList();
-        long restrictions = pieces.stream().filter(piece -> piece.quote().matches("^(?:不得|禁止|不能)使用.*")).count();
-        if (restrictions == 0 || pieces.size() - restrictions != 1) return;
+        if ("settlement".equals(path)) {
+            if (pieces.size() != 2 || !OriginalContractEvidence.PREPAYMENT.matcher(pieces.getFirst().quote()).find()
+                    || !OriginalContractEvidence.REMAINDER.matcher(pieces.getLast().quote()).find()) return;
+        } else {
+            long restrictions = pieces.stream().filter(piece -> piece.quote().matches("^(?:不得|禁止|不能)使用.*")).count();
+            if (restrictions == 0 || pieces.size() - restrictions != 1) return;
+        }
         for (int i = 1; i < pieces.size(); i++) {
             int previous = pieces.get(i - 1).endUtf16();
             int next = pieces.get(i).startUtf16();
-            if (previous > next || !source.substring(previous, next).matches("[\\s。；;，,]*")) return;
+            if (previous > next || ("packaging".equals(path)
+                    && !source.substring(previous, next).matches("[\\s。；;，,]*"))) return;
         }
         var first = pieces.getFirst();
         var last = pieces.getLast();
@@ -230,8 +242,10 @@ final class CaseFactMapping {
                     || range.path("endUtf16").asInt() > last.endUtf16();
         })) return;
         var ids = matched.stream().map(CaseFactExtraction.Fact::id).toList();
+        String combined = "settlement".equals(path) ? first.quote() + "\n" + last.quote()
+                : source.substring(first.startUtf16(), last.endUtf16());
         var candidate = JSON.createObjectNode().put("code", path).put("value", first.quote())
-                .put("suggestedValue", source.substring(first.startUtf16(), last.endUtf16()));
+                .put("suggestedValue", combined);
         var item = candidate.putArray("parts");
         pieces.forEach(piece -> item.add(piece.quote()));
         candidate.set("factIds", JSON.valueToTree(ids));
@@ -239,6 +253,101 @@ final class CaseFactMapping {
                 .put("endUtf16", first.endUtf16());
         candidates.remove(path);
         add(path, candidate.path("suggestedValue"), candidate, ids);
+    }
+
+    private void recoverOriginalContract() {
+        var witnesses = facts.values().stream().flatMap(fact -> fact.evidence().stream()).toList();
+        var supplemental = new java.util.TreeMap<Integer, Integer>();
+        String narrative = template.layout().narrativeSection();
+        OriginalContractEvidence.recover(template.documentType(), source, new OriginalContractEvidence.Output() {
+            @Override
+            public boolean supported(int start, int end) {
+                return covers(new QuoteLocator.Hit(start, end), witnesses);
+            }
+
+            @Override
+            public void text(String field, int start, int end) {
+                if (!supported(start, end) || !fields.containsKey(field)) return;
+                String quote = source.substring(start, end);
+                var ids = evidenceIds(start, end);
+                var candidate = JSON.createObjectNode().put("code", field).put("value", quote);
+                candidate.set("factIds", JSON.valueToTree(ids));
+                candidate.putObject("source").put("kind", "INPUT").put("startUtf16", start).put("endUtf16", end);
+                candidates.remove(field);
+                add(field, candidate.path("value"), candidate, ids);
+            }
+
+            @Override
+            public void normalized(String field, String value, String rule, int... ranges) {
+                var definition = fields.get(field);
+                if (definition == null || !DraftSections.validText(JSON.getNodeFactory().textNode(value))
+                        || (definition.options() != null && !definition.options().contains(value))) return;
+                var ids = new LinkedHashSet<String>();
+                for (int i = 0; i < ranges.length; i += 2) {
+                    if (!supported(ranges[i], ranges[i + 1])) return;
+                    ids.addAll(evidenceIds(ranges[i], ranges[i + 1]));
+                }
+                var candidate = JSON.createObjectNode().put("code", field).put("value", value)
+                        .put("origin", "DERIVED").put("rule", rule);
+                candidate.set("basedOn", JSON.valueToTree(ids));
+                if (!field.equals(narrative)) candidates.remove(field);
+                contractDerived.put(field, candidate);
+            }
+
+            @Override
+            public void supplemental(int start, int end) {
+                if (supported(start, end)) supplemental.put(start, end);
+            }
+
+            @Override
+            public void omit(String field) {
+                candidates.remove(field);
+            }
+        });
+        if (narrative == null || supplemental.isEmpty()) return;
+        var calculated = contractDerived.get(narrative);
+        var ids = new LinkedHashSet<String>();
+        var clauses = new LinkedHashSet<String>();
+        if (calculated != null) {
+            calculated.path("basedOn").forEach(id -> ids.add(id.asString()));
+            clauses.add(calculated.path("value").asString());
+        }
+        var original = candidates.remove(narrative);
+        if (original != null) {
+            original.values().forEach(item -> {
+                item.path("factIds").forEach(id -> ids.add(id.asString()));
+                candidateParts(item).forEach(part -> addClause(clauses, part));
+            });
+        }
+        supplemental.forEach((start, end) -> {
+            ids.addAll(evidenceIds(start, end));
+            addClause(clauses, source.substring(start, end));
+        });
+        String value = String.join("\n", clauses);
+        if (DraftSections.validText(JSON.getNodeFactory().textNode(value))) {
+            var proposal = JSON.createObjectNode().put("code", narrative).put("value", value).put("origin", "DERIVED")
+                    .put("rule", calculated == null ? "CONTRACT_SUPPLEMENTAL_TERMS" : calculated.path("rule").asString());
+            proposal.set("basedOn", JSON.valueToTree(ids));
+            contractDerived.put(narrative, proposal);
+        } else if (original != null) {
+            candidates.put(narrative, original);
+        }
+    }
+
+    private static void addClause(Set<String> clauses, String part) {
+        String clause = part.strip().replaceFirst("[。；;]$", "");
+        if (!clause.isEmpty() && clauses.stream().noneMatch(existing -> existing.contains(clause))) clauses.add(clause);
+    }
+
+    private static List<String> candidateParts(ObjectNode item) {
+        return item.path("parts").isEmpty()
+                ? List.of(item.path("value").asString())
+                : item.path("parts").valueStream().map(JsonNode::asString).toList();
+    }
+
+    private List<String> evidenceIds(int start, int end) {
+        return facts.values().stream().filter(fact -> fact.evidence().stream().anyMatch(ref ->
+                ref.startUtf16() < end && start < ref.endUtf16())).map(CaseFactExtraction.Fact::id).toList();
     }
 
     private boolean compositeWithSupplement(String path, JsonNode candidate) {
@@ -364,6 +473,10 @@ final class CaseFactMapping {
             if (choices.size() == 1) available.put(path, choices.keySet().iterator().next());
         });
         candidates.forEach((path, choices) -> {
+            if (D01CourtContent.FACTS_STATEMENT.equals(path) && choices.size() > 1) {
+                accepted.add(mergeNarrative(path, choices));
+                return;
+            }
             if (!applies(path, available, new LinkedHashSet<>())) return;
             if (choices.size() == 1) {
                 accepted.add(choices.values().iterator().next());
@@ -376,8 +489,13 @@ final class CaseFactMapping {
         var courtPrefill = result.putArray("courtPrefillElements");
         if (courtFields.isEmpty()) {
             accepted.forEach(elements::add);
+            if (!contractDerived.isEmpty()) {
+                result.set("derivedElements", JSON.valueToTree(contractDerived.values()));
+                contractDerived.values().forEach(node -> node.path("basedOn").forEach(id -> used.add(id.asString())));
+            }
             var gaps = result.putArray("gaps");
-            fields.values().stream().filter(Field::required).filter(field -> !candidates.containsKey(field.key()))
+            fields.values().stream().filter(Field::required).filter(field -> !candidates.containsKey(field.key())
+                            && !contractDerived.containsKey(field.key()))
                     .forEach(field -> gaps.addObject().put("path", field.key()).put("reason", "REQUIRED_MISSING")
                             .put("label", template.layout().headings().get(field.key())));
         } else {
@@ -400,6 +518,45 @@ final class CaseFactMapping {
         }
         result.set("unmappedFactIds", JSON.valueToTree(orderedFacts.stream().map(CaseFactExtraction.Fact::id)
                 .filter(id -> !used.contains(id)).toList()));
+    }
+
+    private ObjectNode mergeNarrative(String path, Map<JsonNode, ObjectNode> choices) {
+        var ids = new LinkedHashSet<String>();
+        var parts = new java.util.TreeMap<Integer, QuoteLocator.Hit>();
+        for (var item : choices.values()) {
+            var witnesses = new ArrayList<CaseFactExtraction.Reference>();
+            item.path("factIds").forEach(id -> {
+                ids.add(id.asString());
+                witnesses.addAll(facts.get(id.asString()).evidence());
+            });
+            for (String part : item.path("suggestedValue").asString(item.path("value").asString()).split("\n")) {
+                var hits = locator.findWithin(part, hit -> covers(hit, witnesses));
+                if (hits.size() == 1) {
+                    var hit = hits.getFirst();
+                    parts.merge(hit.start(), hit, (a, b) -> a.end() >= b.end() ? a : b);
+                }
+            }
+        }
+        if (parts.isEmpty()) return choices.values().iterator().next();
+        var excerpts = new ArrayList<String>();
+        int start = -1, end = -1;
+        for (var hit : parts.values()) {
+            if (hit.start() > end && start >= 0) {
+                excerpts.add(source.substring(start, end));
+                start = -1;
+            }
+            if (start < 0) start = hit.start();
+            end = Math.max(end, hit.end());
+        }
+        excerpts.add(source.substring(start, end));
+        var first = parts.firstEntry().getValue();
+        var candidate = JSON.createObjectNode().put("code", path)
+                .put("value", source.substring(first.start(), first.end()))
+                .put("suggestedValue", String.join("\n", excerpts));
+        candidate.set("factIds", JSON.valueToTree(ids));
+        candidate.putObject("source").put("kind", "INPUT")
+                .put("startUtf16", first.start()).put("endUtf16", first.end());
+        return candidate;
     }
 
     private boolean applies(String path, Map<String, JsonNode> available, Set<String> visited) {

@@ -137,6 +137,16 @@ export function contractFactRows(review: CourtExtractionReview, fields: FormFiel
     const conflicts = review.conflicts?.find(item => item.path === field.code);
     const candidates = conflicts?.candidates ?? review.candidates.filter(item => item.code === field.code && item.value !== '');
     if (candidates.length === 0) {
+      const derived = review.derived.find(item => item.code === field.code && item.origin === 'DERIVED');
+      const proof = derived === undefined ? [] : factEvidence(review, derived.basedOn, source);
+      if (derived !== undefined && derived.basedOn.length > 0 &&
+        derived.basedOn.every((id: string): boolean => factEvidence(review, [id], source).length > 0) &&
+        (field.options === undefined || field.options === null || field.options.includes(derived.value))) {
+        output.push({ id: 'derived:' + field.code, path: field.code, label: field.label ?? field.code,
+          group: field.group ?? '', value: derived.value, current: current,
+          action: current.trim() === '' ? 'derived' : 'view', evidence: proof });
+        continue;
+      }
       if (field.required && current.trim() === '') {
         output.push({ id: 'fill:' + field.code, path: field.code, label: field.label ?? field.code, group: field.group ?? '',
           value: '', current: '', action: 'fill', evidence: [] });
