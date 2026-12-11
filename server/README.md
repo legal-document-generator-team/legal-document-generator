@@ -45,6 +45,9 @@ JaCoCo 报告记录 Surefire 的覆盖率。联合启用 `coverage,mysql-integra
 
 ### 公开原版 DOCX 候选
 
+- D01 v6 在既有 v5 字段基础上恢复日期独立成行。用同一份归档 v2 配置和公开法院原件运行 `scripts/prepare-d01-compact-template.py`，选项为 `--narratives-with-signature-date-line <法院原件.doc>`。生成文件保存在受控模板目录。配置摘要需与 `d01-v5-field-spec.json` 中 v6 的登记绑定核对。将 `D01_COURT_V6_CANDIDATE` 指向候选目录可运行提取和签署回归。
+- D09 v4 沿用已核验的 WPS 原件和 Word 转换基准。使用下述合同候选命令并附加 `--preserve-d09-pagination` 可重建 D09 v4，D10 继续生成原版 v3。
+
 - D01 v4 沿用 v3 精简字段及受控法院版资源。运行 `python scripts/prepare-d01-compact-template.py "<已归档的 v2 候选目录>" "<新候选目录>" --original-signature`，生成 v4 配置及带原版署名段落的 DOCX。环境变量 `D01_COURT_SIGNATURE_CANDIDATE` 可指向该目录运行字号、双具状人及 HTTPS 下载回归。
 - D09、D10 v3 的候选配置和摘要绑定的 DOCX 随服务端打包。D09 基准是公示 WPS 原件的已归档 Word 转换件，D10 基准是公开 DOCX 原件。可用 `python scripts/prepare-original-contracts.py "<D09 原件.wps>" "<D09 归档转换件.docx>" "<D10 原件.docx>" "<新候选目录>"` 重建。D09 原表保留两行标的物空位，支持逐格填写最多 25 行。D10 交割单保留全部原表行。
 - 送审前显示固定条文及确认后的逐项值。普通预览及 AI 预览沿用当前确认快照，AI 预览只处理补充约定。指定版本导出仍使用 DOCX MIME 类型和已发布的模板摘要。

@@ -21,6 +21,57 @@ class CaseFactMappingTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Test
+    void originalSaleKeepsBothPaymentMilestonesAndTheirArithmetic() throws Exception {
+        String source = "买方星原设备有限公司向卖方澄禾机电有限公司采购 IR-25 型工业继电器 200 只，含税单价 120 元。"
+                + "签约后 3 个工作日内支付 30% 预付款；卖方分别于 2026 年 12 月 16 日和 12 月 23 日各交付 100 只，"
+                + "送至买方测试仓。买方在每批到货后 3 个工作日内核对型号、数量和外观，"
+                + "第二批验收合格后 5 个工作日内付清余款。不合格品由卖方在接到通知后 5 个工作日内更换。";
+        var result = extracted(source, template("D09", "original-v4"), false);
+        assertTrue(result.path("complete").asBoolean(), result::toPrettyString);
+        assertEquals("星原设备有限公司", value(result, "elements", "p6f1"));
+        assertEquals("澄禾机电有限公司", value(result, "elements", "p8f1"));
+        assertEquals("工业继电器", value(result, "elements", "goods1c2"));
+        assertEquals("200", value(result, "elements", "goods1c7"));
+        assertEquals("3 个工作", value(result, "elements", "p68f1"));
+        assertEquals("24000", value(result, "derivedElements", "p43f1"));
+        assertTrue(value(result, "elements", "p62f1").contains("12 月 23 日各交付 100 只"));
+        String clause = value(result, "derivedElements", "p101f1");
+        assertTrue(clause.contains("签约后 3 个工作日内支付 30% 预付款") && clause.contains("7200 元"), clause);
+        assertTrue(clause.contains("第二批验收合格后 5 个工作日内付清余款") && clause.contains("16800 元"), clause);
+        assertTrue(clause.contains("型号、数量和外观") && clause.contains("不合格品由卖方"), clause);
+        assertEquals("", value(result, "elements", "p54x1"));
+        assertTrue(result.path("fieldConflicts").isEmpty(), result::toPrettyString);
+    }
+
+    @Test
+    void originalLeaseFillsExistingSlotsAndLeavesActualHandoverCountsBlank() throws Exception {
+        String source = "出租人许言将示例市青禾路 18 号 2 栋 301 室出租给承租人陈予居住。"
+                + "租期自 2027 年 1 月 1 日至 2027 年 12 月 31 日，月租 2,800 元，每月 5 日前支付当月租金，押金 2,800 元。"
+                + "租期内水、电、燃气费由承租人承担，物业费由出租人承担。"
+                + "双方在交付及退租时共同核对房屋状态照片、钥匙数量和水电表读数，签署交接清单。"
+                + "退租结清费用后 5 个工作日内退还剩余押金。";
+        var result = extracted(source, template("D10", "original-v3"), false);
+        assertTrue(result.path("complete").asBoolean(), result::toPrettyString);
+        assertEquals("许言", value(result, "elements", "p46f1"));
+        assertEquals("陈予", value(result, "elements", "p57f1"));
+        assertEquals("示例市青禾路 18 号 2 栋 301 室", value(result, "elements", "p69f1"));
+        assertEquals("31", value(result, "elements", "p83f6"));
+        assertEquals("2,800", value(result, "elements", "p87f1"));
+        assertEquals("月", value(result, "derivedElements", "p88x1"));
+        assertEquals("每月 5 日前", value(result, "elements", "p91f1"));
+        assertEquals("2,800", value(result, "elements", "p99f1"));
+        for (String fee : List.of("p104x1", "p105x2", "p105x3", "p105x8")) {
+            assertEquals("选用", value(result, "derivedElements", fee), fee);
+        }
+        String clause = value(result, "derivedElements", "p195f1");
+        assertTrue(clause.contains("在交付及退租时") && clause.contains("照片、钥匙数量和水电表读数")
+                && clause.contains("签署交接清单") && clause.contains("5 个工作日内退还剩余押金"), clause);
+        assertEquals("", value(result, "derivedElements", "p110x1"));
+        assertEquals("", value(result, "elements", "inventory2c1"));
+        assertEquals("", value(result, "elements", "inventory5c1"));
+    }
+
+    @Test
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "D01_COURT_V6_CANDIDATE", matches = ".+")
     void courtAiExtractsFactsAndSuggestsOnlyTheRemainingPrincipal() throws Exception {
         var folder = java.nio.file.Path.of(System.getenv("D01_COURT_V6_CANDIDATE"));

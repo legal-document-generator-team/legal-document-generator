@@ -75,3 +75,15 @@ test('incomplete progress exposes actual pending segments and unmatched work', (
   assert.match(caseProgress({ running: false, phase: 'MAP', review: partial }), /1 段待核对.*1 条事实待匹配/);
   assert.equal(pendingSourceRows(partial, source)[0].value, span.quote);
 });
+
+test('keeps normalized contract suggestions tied to their verified original text', () => {
+  const result = { ...review, conflicts: [], candidates: [], unmappedFactIds: [],
+    derived: [{ code: 'rent', value: '1700', origin: 'DERIVED', basedOn: ['f1'] }] };
+  const row = contractFactRows(result, fields, [], source).at(0);
+  assert.equal(row.action, 'derived');
+  assert.equal(row.value, '1700');
+  assert.equal(row.evidence[0].quote, '1700元');
+  assert.deepEqual(selectFactRow([row], [], row, true), [row.id]);
+  assert.equal(contractFactRows(result, fields, [{ code: 'rent', value: '人工租金' }], source).at(0).action, 'view');
+  assert.equal(contractFactRows({ ...result, facts: [] }, fields, [], source).at(0).action, 'fill');
+});

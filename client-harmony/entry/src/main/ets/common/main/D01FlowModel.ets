@@ -356,7 +356,7 @@ export class D01FlowModel {
       const additions = rows.filter((item: FactReviewRow): boolean =>
         item.path === field.code && item.action === 'supplement').map((item: FactReviewRow): string => item.value);
       const matching = rows.filter((item: FactReviewRow): boolean => item.path === field.code &&
-        (item.action === 'apply' || item.action === 'choice'));
+        (item.action === 'apply' || item.action === 'choice' || item.action === 'derived'));
       const value = original?.value ?? '';
       const replacement = value.trim() === '' && matching.length === 1 ? matching[0].value : value;
       const finalValue = appendCaseFacts(replacement, additions);

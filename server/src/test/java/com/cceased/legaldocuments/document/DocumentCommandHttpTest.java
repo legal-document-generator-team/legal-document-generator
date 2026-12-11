@@ -859,7 +859,8 @@ class DocumentCommandHttpTest {
             String type, String choice, String selected, String cell, String detail, String fixedText,
             boolean longForm) throws Exception {
         TemplateConfiguration config;
-        try (var resource = getClass().getResourceAsStream("/templates/" + type + "-original-v3.json")) {
+        String candidate = type + ("D09".equals(type) ? "-original-v4.json" : "-original-v3.json");
+        try (var resource = getClass().getResourceAsStream("/templates/" + candidate)) {
             config = new TemplateConfigLoader().load(resource);
         }
         com.cceased.legaldocuments.export.ContractDocx.verify(config);
@@ -958,7 +959,8 @@ class DocumentCommandHttpTest {
                 assertFalse(paragraphs.stream().anyMatch(text -> text.contains("{{")));
                 if ("D09".equals(type)) {
                     String xml = documentXml(exported.body());
-                    assertTrue(xml.contains("<w:cantSplit") && xml.contains("w:char=\"0052\"")
+                    assertFalse(xml.contains("<w:cantSplit"));
+                    assertTrue(xml.contains("w:char=\"0052\"")
                             && xml.contains("w:char=\"0051\""));
                 }
                 assertExportAudit(database, exported, version);
