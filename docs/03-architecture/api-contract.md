@@ -1,16 +1,16 @@
-# 服务端 API 契约（阶段 3 评审草稿）
+# 服务端 API 契约
 
-状态：用户已通过阶段 3 总体设计，并单独批准 [D-17](../00-project/decisions-pending.md) 的三项接口 / 审核修订；D-22 / D-23 的授权与查询规则已由用户和团队确认，已同步至本文。**实现及联调待执行。**面向鸿蒙原生客户端，依据 [SPEC-01–10](../02-specs/README.md)、[模块设计](module-design.md)和[数据设计](data-design.md)。D01 会话、动作权限、草稿保存、确认快照与导出规则按 2026-11-27 T04 P0-1～P0-5 的用户确认同步。账号完整生命周期、模板字段及模型等其他待决项继续按各任务评审。
+本页说明 D01、D09、D10 使用的服务端接口。响应、角色和版本约束按各位置中的 SPEC 和决策核对。精确实现以当前服务端路由及客户端适配器为准。
 
 ## 1. 通用约定
 
-- 基础路径建议为 `/api/v1`；所有 API 经 HTTPS，实际局域网地址、证书及鸿蒙设备信任链待验证，不关闭证书校验。客户端采用 ArkTS / ArkUI 原生应用。
+- 基础路径为 `/api/v1`；所有 API 经 HTTPS，实际局域网地址、证书及鸿蒙设备信任链待验证，不关闭证书校验。客户端采用 ArkTS / ArkUI 原生应用。
 - 除登录外，使用 `Authorization: Bearer <不透明令牌>`；令牌只通过受保护连接传输，不放 URL、客户端日志或业务数据。服务端每次检查账户、会话和当前权限；认证失败时返回适当的 `WWW-Authenticate: Bearer`。此处采用 Bearer 传递形式，**不表示已接入 OAuth 身份提供商**。
 - 路径中的 `documentId`、`versionId`、`taskId` 等为不透明 UUID 字符串；服务端必须检查层级归属。时间使用 UTC ISO 8601 格式。
 - JSON 请求使用 `Content-Type: application/json`。除 DOCX 流和无正文的 `204` 外，成功响应为 `{"requestId":"...","data":{...}}`，失败为 `{"requestId":"...","error":{"code":"...","message":"...","details":{...}}}`；`204` 不带响应正文，客户端不得尝试解析 JSON。`details` 可为空，不返回凭据、完整正文、堆栈或上游原始响应。请求 ID 只用于安全关联日志。
 - 版本资源含 `versionNo`、`status`、`revision`；写入采用请求体 `expectedRevision`，与服务端当前 `revision` 不符返回 `409 REVISION_CONFLICT`。`versionNo` 是历史版本序号，`revision` 是单个版本内并发控制数值；状态变化也会使 `revision` 增加。
 - 对任务创建要求 `Idempotency-Key` 请求头：1–128 个可见 ASCII 字符，按字节区分大小写。范围为当前请求人 + 任务类型；服务端对有效参数、操作及路径资源生成语义摘要。同键同请求返回原任务；同键不同内容返回 `409 IDEMPOTENCY_KEY_REUSED`。幂等记录与任务共同保留；密钥和摘要不输出到日志。
-- 任务首次受理返回 `202`；相同键重放时活动任务返回 `202`，终态任务返回 `200`，都返回同一个 `taskId`。服务端先检查当前读取权和幂等记录，再对新请求检查 `expectedRevision`；因此原请求成功后的修订号变化不会让相同重放误报冲突。已撤销读取权时不返回原任务。**仅任务创建具备上述幂等保证**；客户端不要自动重放创建文书、派生版本、审核决定、改派或导出等其他有副作用的请求，响应不确定时经授权查询当前状态。
+- 任务首次受理返回 `202`；相同键重放时活动任务返回 `202`，终态任务返回 `200`，都返回同一个 `taskId`。服务端先检查当前读取权和幂等记录，再对新请求检查 `expectedRevision`；因此原请求成功后的修订号变化不会让相同重放误报冲突。已撤销读取权时不返回原任务。**仅任务创建具备上述幂等保证**；客户端不要自动重放创建文书、派生版本、审核决定或导出等其他有副作用的请求，响应不确定时经授权查询当前状态。
 - 列表只返回请求人当前可见的数据；分页采用 `limit` 和服务端返回的 `nextCursor`，游标不应暴露正文。默认值与最大值待联调确认。
 
 ## 2. 状态和数据对象
@@ -18,9 +18,9 @@
 | 对象 | 字段与语义 |
 |---|---|
 | 文书版本 | `documentId`、`versionId`、`versionNo`、`revision`、`status`、`templateVersionId`、可选 `parentVersionId` 和 `currentSnapshotId`。状态：`DRAFT`、`CONFIRMED`、`PENDING_REVIEW`、`APPROVED`、`REJECTED`。 |
-| 候选要素 | `code`、`value`、`source`；`source.kind` 为 `INPUT`、`MANUAL` 或 `UNKNOWN`。`INPUT` 可含输入快照摘要及 `startUtf16` / `endUtf16`，0 起、左闭右开；`MANUAL` 不伪造原文偏移。具体模板字段和展示口径待核验。 |
+| 候选要素 | `code`、`value`、`source`；`source.kind` 为 `INPUT`、`MANUAL` 或 `UNKNOWN`。`INPUT` 可含输入快照摘要及 `startUtf16` / `endUtf16`，0 起、左闭右开；`MANUAL` 不伪造原文偏移。按所选文书的发布模板查阅字段。 |
 | 模型任务 | `taskId`、`kind`（`EXTRACT` / `GENERATE`）、`status`（`QUEUED` / `RUNNING` / `SUCCEEDED` / `FAILED` / `TIMED_OUT`）、`documentId`、`versionId`、可选 `failureCode`、可选 `result`。生成任务关联 `snapshotId`；提取结果绑定 `sourceRevision`。 |
-| 审核任务 | `reviewTaskId`、`versionId`、当前 `reviewerId`、`status`（`OPEN` / `DECIDED`）；决定为 `APPROVED` 或 `REJECTED`，退回必须填写非空意见。一个版本最多一个任务，一个任务最多一个决定；待审且任务开放时可按授权改派同一任务，改派递增版本 `revision`。 |
+| 审核任务 | `reviewTaskId`、`versionId`、当前 `reviewerId`、`status`（`OPEN` / `DECIDED`）；决定为 `APPROVED` 或 `REJECTED`，退回必须填写非空意见。一个版本最多一个任务，一个任务最多一个决定。审核决定递增版本 `revision`。 |
 | 导出事件 | `exportId`、`versionId`、生成和服务端写出状态、文件摘要（生成后）。不将服务器写出成功解释为客户端已保存。 |
 
 原文、要素和正文只允许虚构或脱敏数据。`result`、审核意见及版本正文只有当前具备该文书查看权的用户可获取；拒绝响应不能泄露内容或未授权文书是否存在。
@@ -29,27 +29,19 @@
 
 所有路径均以 `/api/v1` 开头。`REV` 表示需要 `expectedRevision`；`IDEM` 表示需要 `Idempotency-Key`。表中响应字段为主要输出；精确权限以当前角色、文书授权、操作和审核分配共同判定。
 
-### D01 法院版接口增量（待项目契约评审）
+### D01 法院版接口
 
 - 仍通过指定版 `GET /documents/{documentId}/versions/{versionId}` 读取文书，`courtForm` 指示该版是否绑定民间借贷法院版。`GET .../court-form-fields` 需目标文书的 `VIEW`，提供发布版字段、条件、选项及当前可编辑值。草稿保存仍通过 `PATCH .../draft` 整组提交 `elements`。法院版以单个组为一个 `code/value/source` 元素，`value` 保留结构及十进制金额。
 - 法院版提取按摘录、独立查漏、匹配表单三阶段运行。前两阶段只接收案情及已校验原文，最后一阶段使用该版绑定的字段定义。`GET /ai-tasks/{taskId}` 的 `result.sourceFacts` 保存带编号的原文摘录及 UTF-16 证据区间，`coverage` 标明原文分段的 `FACTS`、`NO_FACTS` 或 `PENDING` 状态。`complete` 表示该任务已完成查漏和匹配。中断任务可读取同修订的已有摘录，用户可显式提交新提取任务重试。
 - `result.elements` 与 `result.courtPrefillElements` 继续提供表单候选。每条新候选以 `factIds` 引用已校验的事实，保留原文和来源区间。缺少确定匹配的事实在核对页保留，可由用户勾选追加进补充事实。采用建议时按原修订号保存，仍须显式校验确认。
 
-#### D01 派生与缺项提示影响评估（FIX-3 / FIX-4，契约评审草案）
-
-- 影响 `GET /ai-tasks/{taskId}` 的法院版成功提取结果，以及鸿蒙核对页。拟增加两个可选数组 `result.derivedElements` 和 `result.gaps`。旧客户端的 `readTask` 使用 `JSON.parse` 后按属性读取，能继续读取既有结构。新客户端对缺少这两个数组的历史结果使用空数组。权限、修订一致性、任务状态和保存格式沿用既有契约。
-- `derivedElements` 项包含发布表单 `code`、规范化字符串 `value`、固定 `origin: "DERIVED"`、规则名 `rule` 及 `basedOn` 原文事实编号数组。时点规则附带 ISO 日期 `asOf`。期限起始日附带 `inferred: true`。核对页展示依据，候选初始不勾选。原文候选的 `INPUT` 和 UTF-16 证据校验继续独立使用。
-- `gaps` 项包含已适用的发布字段 `path`、`label` 和 `reason`。`REQUIRED_MISSING` 按绑定模板的必填条件判断。`CONFIRM_DEFAULT` 仅用于名单中的可选是/否选择，并带 `defaultValue: "否"` 与 `origin: "DEFAULT"`，用户点选才采用。若诉讼费用或调解意愿在绑定版本标为选填，使用 `NOT_MENTIONED` 提醒人工填写。涉及必填与人工询问的项不带默认值。
-- v2、v3 模板配置均有上述派生目标路径。借款日由已验原文引用与相应借款表述确定。v2 没有“是否主张利息”栏，金额规则可用明确表述“不主张利息”的已验事实。v3 诉讼费用和调解意愿为选填，管辖约定选项为“有、无”，因此管辖约定不提供固定值“否”。旧客户端忽略新增数组时，仍可核对原文事实，角色推导建议由新客户端显示。
-- V5 的 `AI_TASK.result_json` 为 MySQL 原生 `JSON`。任务存储使用参数绑定写入 JSON，当前无应用层列长度限制或迁移需求，部署仍受 MySQL 文档／包大小配置约束。新增派生条目受规则数限制，缺项条目受绑定字段和每组最多 25 行的既有约束。部署库大结果写入和历史客户端设备联调待验证。
-- 关联 SPEC-03 / AC03、SPEC-04 / AC04 与 T04、T15-D01。按 T14/T16-D01 的兼容责任由吕确认模板及契约影响，马协调 T04，陈和陶核对任务与客户端。此节及候选分支保留供评审，确认后才合并。
 - `POST .../court-form-drafts` 针对旧模板绑定的指定已通过版本，需录入角色、来源 `VIEW` 及同版通过决定和冻结正文，请求体为 `templateVersionId`，请求头需 `Idempotency-Key`。201 返回普通新建草稿回执。同一操作者使用同键及同一源和目标重试会取得原回执，换源或目标时返回 `409 IDEMPOTENCY_KEY_REUSED`。目标须为当前开放的法院版发布模板。
 - 此入口也支持把已保存草稿复制到精简版。请求额外提交 `expectedRevision`，要求来源为同一法院模板的旧发布版可编辑草稿、没有活动生成，且操作者具备创建权和来源 `VIEW`、`EDIT`。目标必须是当前已发布并选用的精简版。同键和同修订重放返回原创建回执，换源、目标或修订返回 `409 IDEMPOTENCY_KEY_REUSED`。新键指定旧修订返回 `409 REVISION_CONFLICT`。案情、有效字段及来源关联原子写入，复制后以新草稿的修订号重新校验和确认。
 - 精简版以法院字段表中的 `claims.interest.requested` 标识。明确选择「是」才要求利息计算详情。未决定时可以保存旧稿带入的利息值，确认必须给出明确选择。低频开关允许留空，有条件明细按发布版规则检查。
 - `GET .../court-form-source` 在生成来源关联的法院草稿指定版本上读取旧版核对资料，需新旧两份文书当前的 `VIEW`。200 返回旧版 `versionId`、`versionNo` 及冻结正文 `body`。不存在关联或可见性不足时返回 404。旧文仅存来源关联，法院出件使用新文书自己的同版审核结果。
 
 
-#### D01、D09、D10 共用提取结果（待评审）
+#### D01、D09、D10 共用提取结果
 
 新任务沿用 `POST extraction-tasks`、`GET /ai-tasks/{taskId}`、任务状态及 `sourceRevision` 校验。已存储的历史结果保持可读。以下属性均通过现有 `result_json` 存储，无数据库迁移。
 
@@ -61,7 +53,10 @@
 | `unmappedFactIds`、`pendingFactIds`、`narrativePath` | 未映射事实、尚未完成匹配的事实，以及绑定模板中可追加正文的字段。客户端逐条核验引文后供用户查看。尚待匹配的事实在本次结果中仅展示。 |
 | `phase` | 任务检查点阶段，值为 `EXTRACT`、`AUDIT` 或 `MAP`。 |
 
-部分失败时，且草稿修订及权限仍然有效，任务可返回已有检查点。客户端用现有草稿接口保存用户选择，之后按原流程校验并显式确认。新提取响应不再生成 D01 V3 账本，旧账本格式见下节历史记录。上线门槛见关联验收记录。
+部分失败时，且草稿修订及权限仍然有效，任务可返回已有检查点。客户端用现有草稿接口保存用户选择，之后按原流程校验并显式确认。新提取响应不再生成 D01 V3 账本，旧账本格式见下节历史记录。联调和验收以对应环境的测试记录为依据。
+
+<a id="d01-v3-账本契约已定稿-v1draft开关默认关闭"></a>
+<a id="d01-v3-账本影响评估待契约负责人确认"></a>
 
 #### D01 V3 账本契约（历史 v1 响应）
 
@@ -96,7 +91,6 @@
 | `GET /documents/{documentId}/versions` | 返回获授权的版本摘要列表。 | 无权者不返回历史正文或版本清单。 | SPEC-08 / AC08 |
 | `GET /documents/{documentId}/versions/{versionId}` | 返回指定版本、当前 `revision` 及授权范围内内容。 | 文书查看权；核验版本属于文书。 | SPEC-01/02/08 / AC01/02/08 |
 | `GET /documents/{documentId}/versions/{versionId}/form-fields` | 返回指定版本绑定的 `templateVersionId` 和按模板排序的 `fields`。每项包含 `code`、`required`，可带有 `label`、`hint`。D09、D10 公开原版字段可带 `group` 和 `options`，勾选字段沿用字符串值并校验是否属于选项。 | D01 须同时具备当前 `VIEW` 与 `EDIT`；按文书与版本归属校验，从版本绑定的已发布模板读取。 | SPEC-02/03 / AC02/03 |
-| `GET /documents/{documentId}/versions/{versionId}/trace` | 返回该版本的模板版本、审核结果 / 意见和关联任务的非密钥配置；任务可分页。 | 当前文书查看权；核验版本归属。无记录时如实返回空值 / 空列表，不开放独立的管理审计。 | SPEC-07/08 / AC07/08；D-17 |
 | `GET /documents/{documentId}/eligible-reviewers` | 返回该文书合格审核人的最小识别信息，支持分页。 | 向当前获准发起生成或送审者，以及具有该文书授权管理权的有效用户开放。候选账户须有效，具审核角色与必要文书权限，D01 候选须有该文书的 `VIEW` 与 `REVIEW`。提交时重新检查资格。 | SPEC-07 / AC07；D-17、D-23 |
 | `PATCH /documents/{documentId}/versions/{versionId}/draft` | **REV**；可含 `factText`、`elements`、`manualBody`；返回新版本状态与 `revision`。 | 有编辑权、可编辑且无活动生成。D01 须同时具有当前 `VIEW` 与 `EDIT`。事实或要素/正文变更使既有确认失效并转 `DRAFT`。`manualBody` 仅用于终态版本派生的新草稿。 | SPEC-02/03/08 / AC02/03/08 |
 
@@ -130,10 +124,8 @@ D01 每次登录建立独立会话，鸿蒙端用平台安全存储保存令牌�
 | 方法与路径 | 请求 / 主要响应 | 权限与规则 | 追踪 |
 |---|---|---|---|
 | `POST /documents/{documentId}/versions/{versionId}/review-submissions` | **REV**；输入 `snapshotId`、`reviewerId`；返回 `reviewTaskId`、`versionId`、`PENDING_REVIEW` 和新 `revision`。 | D01 须有当前 `VIEW`、`EDIT` 与 `GENERATE`。接受首稿及派生草稿的当前已确认快照，按绑定模板及已确认要素冻结正文，并在同一事务核验审核资格、创建任务。版本读回中的 `reviewTaskId` 对应已冻结的审核任务。`manualBody` 仍仅允许终态派生草稿写入。模型生成成功时由后台事务创建审核任务。 | SPEC-06/07/08 / AC06/07/08 |
-| `GET /documents/{documentId}/review-management/open-tasks` | 分页返回同一文书开放待审任务的最小信息。 | 仅当前有效且具有该文书授权管理权的用户可查询。只返回 `OPEN` 任务且版本为 `PENDING_REVIEW`，正文及独立审计权仍需分别授予。 | SPEC-07/10 / AC07/10；D-23 |
 | `GET /review-tasks` | 查询当前用户获授权的分配任务，支持状态和分页。 | 不显示他人的任务；撤销文书权后不返回正文。 | SPEC-07 / AC07 |
 | `POST /review-tasks/{reviewTaskId}/decisions` | **REV**；输入 `decision`、`opinion`；返回绑定版本的结论与新 `revision`。 | 版本待审、用户具有审核角色及该文书所需权限且本人被分配。D01 须有当前 `VIEW` 与 `REVIEW`；`REJECTED` 时 `opinion` 非空。 | SPEC-07 / AC07 |
-| `POST /review-tasks/{reviewTaskId}/reassignments` | **REV**；输入新 `reviewerId`、非空 `reason`；返回同一任务 / 版本、当前审核人和新 `revision`。 | 有效账户且具有该文书授权管理权；版本 `PENDING_REVIEW`、任务 `OPEN` 且尚无决定；目标账户有效、有审核角色及必要文书权限。改派、版本修订号及去敏审计同事务；不自动授权或赋予正文权。 | SPEC-07/08 / AC07/08；D-17 |
 | `POST /documents/{documentId}/versions/{versionId}/revisions` | **REV**；返回新 `versionId`、新 `versionNo`、`DRAFT`、`revision`。 | D01 须有当前 `VIEW` 与 `EDIT`。从已通过或已退回版本派生；新版本不继承审核结论，原版本和意见不变。 | SPEC-08 / AC08 |
 | `POST /documents/{documentId}/versions/{versionId}/exports` | 成功返回 DOCX 二进制流；失败在响应开始前返回 JSON 错误。 | 检查当前导出权，以及**该版本**的 `APPROVED` 状态和同版通过决定；开始写出前再次检查。D01 按下表执行独立导出判定；文件名包含类型和版本号。 | SPEC-09 / AC09 |
 
@@ -159,10 +151,7 @@ DOCX 的 `Content-Type` 为 `application/vnd.openxmlformats-officedocument.wordp
 
 | 方法与路径 | 主要用途 | 权限与边界 |
 |---|---|---|
-| `GET /admin/accounts`、`PATCH /admin/accounts/{accountId}` | 查看授权范围内账户，拟支持经确认的状态 / 角色维护。 | 单独账户管理权；不得返回密码哈希或令牌；细节待 Q-11。 |
 | `PUT /admin/documents/{documentId}/grants/{accountId}/{action}` | 设置该文书的动作授权 `active` 状态。 | 需要文书授权管理权；写入和撤销后记录审计，撤权保留历史，创建人已撤销的权限不会因其创建人身份自动恢复。 |
-| `POST /admin/templates/{templateId}/versions` | 为模板创建新版本，提交来源、适用范围、字段规则和栏目定义。 | 模板管理权；已发布或已被引用的旧版本不可覆盖，专业内容仍需核验。 |
-| `POST /admin/template-versions/{templateVersionId}/publications` | 发布经评审的模板版本。 | 模板发布权限与审批过程待确认；发布操作留审计。 |
 | `GET /admin/audit-events` | D01 试点按单份文书查询授权变更。必填 `documentId`，可选 UTC `from`（包含）、`to`（排除）、`limit`（1–100，默认 20）和 `cursor`。 | 需要独立的审计读取角色和该文书当前有效的 `MANAGE_GRANTS`。只返回 `DOCUMENT_GRANT_CHANGED` 元数据，不返回凭据、正文或其他文书的审计。 |
 
 D01 授权审计的 `data` 包含 `events` 和 `nextCursor`。记录含 `eventId`、`actorId`、`documentId`、`accountId`、`grantAction`、`previousActive`（可空）、`newActive`、`result`、`occurredAt` 和 `requestId`（可空）。按时间和事件 ID 倒序分页。后续分页使用同一文书及时间范围，每页重新校验当前会话、角色和文书授权。
@@ -186,12 +175,10 @@ D01 授权审计的 `data` 包含 `events` 和 `nextCursor`。记录含 `eventId
 | 查询任务 | 无请求体。 | 公共字段见第 2 节。成功的 `EXTRACT` 在 `result` 中返回 `sourceRevision` 和 `elements`；成功的 `GENERATE` 返回 `versionId` 和 `reviewTaskId`，正文经版本读取接口取得。失败或超时返回安全的 `failureCode`。领取令牌和密钥永不返回。 |
 | 人工直送审 | `expectedRevision`、`snapshotId`、`reviewerId`。 | `reviewTaskId`、`versionId`、`status=PENDING_REVIEW`、新的 `revision`。 |
 | 审核决定 | `expectedRevision`、`decision`；`REJECTED` 时 `opinion` 必需且非空。此处 `expectedRevision` 是待审**版本**的修订号。 | `reviewTaskId`、`decisionId`、`versionId`、与决定相同的版本 `status`、新的 `revision`。 |
-| 改派待审任务 | 待审版本的 `expectedRevision`、新 `reviewerId`、非空 `reason`；原因不得包含秘密或完整文书正文。 | `reviewTaskId`、`versionId`、当前 `reviewerId`、`taskStatus=OPEN`、`status=PENDING_REVIEW`、新的 `revision`；不返回正文。 |
 | 派生版本 | 来源终态版本的 `expectedRevision`。 | `documentId`、新 `versionId`、`parentVersionId`、新 `versionNo`、`status=DRAFT`、新版本的 `revision`；成功 `201`。 |
 
 字段内容须做长度、类型、模板和权限校验；暂定的字符上限和意见长度须待 Q-05 及需求评审，不在此伪定数值。对于需要机器读取的 `code`，客户端依赖稳定代码而不匹配可变化的提示文字。
 
-改派不改变正文、`versionNo` 或任务标识；当前审核人、版本 `revision` 与包含原 / 新审核人、操作者、时间和原因的去敏审计在同一事务中更新。审核决定与改派按同一版本修订号及锁顺序竞争；相同原始修订号的并发写入最多一个成功。改派后原审核人不再满足本人分配条件。管理端通过同一文书的受限查询获取候选及开放任务信息，再以查询到的 `revision` 提交 `expectedRevision`。查询按当前权限和文书 ID 过滤，每次分页继续判权，游标绑定所查询的文书。已有查询结果或游标不代表当前授权。具体拒绝响应沿用第 6 节。
 
 ## 5. 端到端示例（格式演示，字段均为虚构）
 
@@ -256,7 +243,7 @@ D01 授权审计的 `data` 包含 `events` 和 `nextCursor`。记录含 `eventId
 
 `/v1` 内允许经评审新增可选响应字段；客户端应忽略未知字段，并对未知状态显示安全的通用提示而非误判通过。删除或改变既有字段语义、权限、状态含义属于破坏性变更，需更新 Spec / ADR 并评审，必要时使用新主版本；旧版本何时退役由团队决定。
 
-联调前按本清单形成 OpenAPI 或等价可机器验证的契约，并验证：状态 / 字段与[数据设计](data-design.md)一致；FR01–FR10 均可追踪；所有请求在不同权限、冲突与失败条件下符合 Spec；示例不包含真实信息。契约测试、鸿蒙联调和模型调用目前均**未执行**。
+契约和联调按三个模块的同版本证据执行。已有测试及验收边界见[结项记录](../05-planning/milestones.md#2026-12-11-结项与交付)。
 
 
 ## MVP-3 V3 增量

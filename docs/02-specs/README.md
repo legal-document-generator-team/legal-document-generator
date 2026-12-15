@@ -1,5 +1,7 @@
 # 功能 Spec 目录
 
+本目录定位 D01、D09、D10 的共用 SPEC 与对应 AC。现行实现见[三类文书系统说明](../current.md)。
+
 MVP-3 V3 以 D01、D09、D10 为首期，沿用 SPEC-01～10。普通与 AI 预览共用编辑、保存、显式送审、版本历史与同版 DOCX 导出。详见 [V3 验收映射](../00-project/requirements-traceability.md#v3-项目验收映射)。
 
 状态：阶段 1 待评审草稿。[D-17、D-22 和 D-23](../00-project/decisions-pending.md) 中单独确认的规则已同步到对应 Spec。SPEC-09 / AC09 的 C 阶段试点评审已按 D-26 登记，整体需求基线和其余业务行为依各自记录继续评审。每份文件的存在不代表功能已经实现或测试已经执行。

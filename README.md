@@ -1,12 +1,12 @@
 # 法律文书辅助生成系统
 
-六人课程项目采用鸿蒙原生 ArkTS / ArkUI Stage、Java 21 / Spring Boot 和 MySQL 8.4.13 LTS。MVP-3 V3 的课程首期范围已确认，目标为 2026-12-18 交付 D01 民间借贷纠纷民事起诉状、D09 工业品买卖合同和 D10 城镇住房租赁合同。原有编号和配置框架用于后续扩展。
+六人课程项目采用鸿蒙原生 ArkTS / ArkUI Stage、Java 21 / Spring Boot 和 MySQL 8.4.13 LTS。MVP-3 V3 的课程首期范围已确认，目标为 2026-12-18 交付 D01 民间借贷纠纷民事起诉状、D09 工业品买卖合同和 D10 城镇住房租赁合同。
 
 ## 当前状态
 
 2026-12-11 以当前进度结项。交付基线、本次构建结果与待验收事项见[结项记录](docs/05-planning/milestones.md#2026-12-11-结项与交付)。
 
-主线已接入三类配置驱动的普通和 AI 预览、人工编辑保存、显式审核、历史及同版 DOCX 导出。D01 法院版 v2 隔离发布与真机分段验证，以及 D09/D10 正式版式、受控登记和三类完整验收的状态见[集成报告](docs/06-quality/t07-d01-integration-report.md)。
+三个模块共用普通和 AI 预览、人工编辑保存、显式审核、版本历史及同版 DOCX 导出。使用方式见[三类文书系统说明](docs/current.md)。
 
 ## 快速开始
 
@@ -70,4 +70,4 @@ D01、D09、D10 的新提取任务共用原文摘录、逐段查漏、模板匹�
 
 当前真实证据、R01–R28 和剩余阻塞见[开发准备检查报告](docs/06-quality/readiness-checklist.md#11-2026-11-29-协作开发修复与验收)。任务编号及 D01 依赖见[任务清单](docs/05-planning/tasks.md)。
 
-成员接入与环境回报见[开发环境指南](docs/07-environment/setup-guide.md#10-成员首次依赖准备与独立复核)。项目历史报告、Wiki 和图源见[团队资料索引](docs/00-project/source-inventory.md#2026-12-02-github-团队共享资料)。
+成员接入与环境回报见[开发环境指南](docs/07-environment/setup-guide.md#10-成员首次依赖准备与独立复核)。项目报告和课程材料见[团队资料索引](docs/00-project/source-inventory.md#2026-12-02-github-团队共享资料)。
